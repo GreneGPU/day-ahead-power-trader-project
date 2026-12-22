@@ -1,6 +1,7 @@
 import re
 from pathlib import Path
 
+import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
@@ -54,3 +55,20 @@ def test_a_lab_preset_can_be_selected_and_sizing_presets_are_prop_only():
     assert response.json()["selected_strategy"] == "Forecast momentum"
     sized = next(p["name"] for p in load_presets() if p.get("sizing"))
     assert client.post("/api/compare", json={"trading_setup": "battery", "days": 6, "strategy": sized}).status_code == 422
+
+
+def test_battery_benchmark_trades_in_the_currency_of_its_fees():
+    """Fees are in DKK, so prices must be too: the front page's battery test and the benchmark then agree."""
+    battery = {"capacity_mwh": 100, "power_mw": 25, "charge_fee_per_mwh": 115.41, "discharge_fee_per_mwh": 10.71}
+    data = client.post("/api/compare", json={"trading_setup": "battery", "days": 6, "battery": battery}).json()
+    assert data["dataset"]["trading_price_currency"] == "DKK/MWh"
+    history, _, _ = _load_deployment_results()
+    window = history[history["HourUTC"] >= history["HourUTC"].max() - pd.Timedelta(days=6)].reset_index(drop=True)
+    series = data["strategy_series"]["Night long, evening short"]
+    assert [row["Actual_Price"] for row in series] == pytest.approx(window["Actual_Price_DKK"].tolist())
+    preset = next(p for p in load_presets() if p["name"] == "Night long, evening short")
+    request = preset_request(preset, "battery")
+    lab = run_custom_strategy(prepare_custom_signals(window, request), request)[1]["total_cashflow"]
+    row = next(row for row in data["strategies"] if row["Strategy"] == "Night long, evening short")
+    assert row["Cashflow"] == pytest.approx(lab)
+    assert all(row["Cashflow"] <= data["perfect_foresight_benchmark"]["Cashflow"] + 1e-6 for row in data["strategies"])

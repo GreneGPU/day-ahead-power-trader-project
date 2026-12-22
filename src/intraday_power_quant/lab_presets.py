@@ -79,13 +79,11 @@ def run_preset(
 ) -> pd.DataFrame:
     """Interval results of one preset over ``history`` with the benchmark's setup and costs.
 
-    ``history`` must hold the deployment frame's ``*_DKK``/``*_EUR`` price columns. Battery benchmarks are
-    settled on the thesis EUR basis, so the battery trades are re-priced in EUR after the DKK signals are made.
+    ``history`` must hold the deployment frame's ``*_DKK`` price columns: signals, prices and costs are all in DKK.
     """
     request = preset_request(preset, trading_setup, forecast_col)
     frame = prepare_custom_signals(history, request)
     if trading_setup == "battery":
-        frame["Actual_Price"] = frame["Actual_Price_EUR"]
         return run_custom_strategy(frame, request, battery=battery)[0]
     if trading_setup == "imbalance":
         frame = frame.copy()

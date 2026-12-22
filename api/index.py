@@ -311,7 +311,7 @@ def results(days: int | None = None) -> dict[str, Any]:
     return {
         "dataset": {
             **manifest,
-            "price_currency": "EUR/MWh for battery; DKK/MWh for Prop",
+            "price_currency": "EUR/MWh; columns ending in _DKK in DKK/MWh",
             "selected_rows": len(selected),
             "selected_start": selected["HourUTC"].min().isoformat(),
             "selected_end": selected["HourUTC"].max().isoformat(),
@@ -617,12 +617,11 @@ def compare_strategies(payload: StrategyComparisonRequest) -> dict[str, Any]:
             detail=f"Strategy is battery-only and unavailable in {trading_setup} mode: {payload.strategy}",
         )
     forecasts, metrics, manifest = _load_deployment_results()
-    if is_directional:
-        # Copy first: the loaded frame is cached, and converting it in place leaked DKK prices into
-        # later battery (EUR) requests on the same server instance.
-        forecasts = forecasts.copy()
-        for column in ["Actual_Price", *FORECAST_COLUMNS]:
-            forecasts[column] = forecasts[f"{column}_DKK"]
+    # Every setup trades in DKK, the currency of the fees and costs. Copy first: the loaded frame is cached and
+    # must keep its EUR columns.
+    forecasts = forecasts.copy()
+    for column in ["Actual_Price", *FORECAST_COLUMNS]:
+        forecasts[column] = forecasts[f"{column}_DKK"]
     history = _select_window(forecasts, payload.days)
     selected = history
     train: pd.DataFrame | None = None
@@ -975,9 +974,7 @@ def compare_strategies(payload: StrategyComparisonRequest) -> dict[str, Any]:
         {
             "dataset": {
                 **manifest,
-                "trading_price_currency": (
-                    "DKK/MWh" if is_directional else "Legacy thesis EUR/MWh basis"
-                ),
+                "trading_price_currency": "DKK/MWh",
                 "history_rows": len(history),
                 "history_start": history["HourUTC"].min().isoformat(),
                 "history_end": history["HourUTC"].max().isoformat(),

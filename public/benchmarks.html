@@ -84,7 +84,7 @@
         <div><span>Largest drop</span><strong id="bestDrawdown">—</strong></div>
         <div><span>Place</span><strong id="bestStrategyNote">—</strong></div>
       </div>
-      <p class="chart-title">Price and forecast, <span id="priceUnit">DKK/MWh</span></p>
+      <p class="chart-title">Price and forecast, DKK/MWh</p>
       <canvas id="priceChart" role="img" aria-label="Actual price and forecast, with buying and selling periods in a strip underneath"></canvas>
       <div class="legend"><span style="--c:#1d2327">Price</span><span style="--c:#2457a6" id="forecastLegend">Forecast</span><span class="box" style="--c:#2a7d4f" id="buyLegend">Buying</span><span class="box" style="--c:#b83a4b" id="sellLegend">Selling</span></div>
       <p class="chart-title">Profit over time, DKK</p>
@@ -296,7 +296,6 @@ function renderPrice(){
   const buy=isProp()?colors.green:colors.charge,sell=isProp()?colors.red:colors.discharge;
   priceSeries.push({type:'ribbon',action:names.buy,up:true,color:buy},{type:'ribbon',action:names.sell,up:false,color:sell});
   drawLineChart($('#priceChart'),rows,priceSeries);
-  $('#priceUnit').textContent=isProp()?'DKK/MWh':'EUR/MWh';
   if(isProp()){
     drawLineChart($('#imbalanceChart'),rows,[{key:'Imbalance_Price_DKK',color:colors.imbalance,width:1.9},{type:'markers',key:'Imbalance_Price_DKK',action:'imbalance-close-long',shape:'down',color:colors.green},{type:'markers',key:'Imbalance_Price_DKK',action:'imbalance-close-short',shape:'up',color:colors.red}]);
     const settlements=rows.filter(row=>row.EOD_Imbalance_Settlement).length;
@@ -370,7 +369,7 @@ function renderComparison(){
 function renderSourceNote(){
   if(!state.results)return;
   const data=state.results.dataset;
-  $('#sourceNote').textContent=`Source: ${data.source_forecast_file}, ${data.rows.toLocaleString('en-GB')} saved prediction intervals, ${isProp()?'Prop prices are converted from EUR to DKK; realized Energinet DK1 imbalance prices settle only positions left open at the daily deadline. Synthetic proxy, not an executable financial-contract backtest.':'Battery results use the original pre-settlement thesis price basis and are isolated from imbalance settlement.'} Research tooling only.`;
+  $('#sourceNote').textContent='Built by Jakob Grene with data from ENTSO-E, Energinet, weather records and the gas market. Research on historical prices, not financial advice.';
 }
 
 function readyStatus(source='calculated'){

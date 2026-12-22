@@ -78,7 +78,7 @@ def test_deployment_results_use_real_predictions() -> None:
     assert payload["prices"][0]["Actual_Price"] == 25.370001
     assert math.isclose(payload["prices"][0]["Actual_Price_DKK"], 189.457796, abs_tol=1e-6)
     assert payload["prices"][0]["Imbalance_Price_DKK"] == 284.0
-    assert payload["dataset"]["price_currency"] == "EUR/MWh for battery; DKK/MWh for Prop"
+    assert payload["dataset"]["price_currency"] == "EUR/MWh; columns ending in _DKK in DKK/MWh"
 
 
 def test_strategy_comparison_uses_all_strategy_families() -> None:
@@ -280,7 +280,7 @@ def test_saved_comparisons_are_available_without_recalculation() -> None:
         assert len(payload["strategies"]) == expected_count + lab_count  # plus the Strategy Lab presets
         assert payload["request"]["days"] == 40  # matches the dashboard's default history window
         if setup == "battery":
-            assert math.isclose(_benchmark_rows(payload)[0]["Cashflow"], 4281.855638, rel_tol=1e-9)
+            assert math.isclose(_benchmark_rows(payload)[0]["Cashflow"], 319462.812092, rel_tol=1e-9)
         assert all(len(row["Walk_Forward_Blocks"]) == 2 for row in _benchmark_rows(payload))
         assert set(payload["strategy_series"]) == {
             row["Strategy"] for row in payload["strategies"]
