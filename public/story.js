@@ -35,6 +35,18 @@
     if(!row||now-Date.parse(row.time_utc)>36e5)throw new Error('No current price');
     $('nowPrice').innerHTML=`${whole.format(row.price_dkk_mwh)} <small>DKK/MWh</small>`;
   }
+  function showOutages({outages}){
+    if(!outages.length)return;
+    const borders={DE:'Lines to Germany',DK2:'Cable to eastern Denmark'},kinds={wind:'Wind farm',sun:'Solar park',plants:'Power plant'};
+    $('outageList').replaceChildren(...outages.slice(0,6).map(outage=>{
+      const item=document.createElement('li'),name=document.createElement('span'),amount=document.createElement('strong'),until=document.createElement('small');
+      name.textContent=outage.kind==='cable'?borders[outage.name]||`Cable to ${cables[outage.name]?.name||outage.name}`:`${kinds[outage.kind]} ${outage.name}`;
+      amount.textContent=`${whole.format(outage.missing_mw)}${outage.installed_mw?` of ${whole.format(outage.installed_mw)}`:''} MW`;
+      until.textContent=`${outage.planned?'Planned':'Not planned'}, expected back ${new Date(outage.until).toLocaleDateString('en-GB',{timeZone:'Europe/Copenhagen',day:'numeric',month:'long',year:'numeric'})}`;
+      item.append(name,amount,until);return item;
+    }));
+    $('outages').hidden=false;
+  }
   function chart(id,lines,{band,unit}){
     const canvas=$(id),box=canvas.getBoundingClientRect(),scale=devicePixelRatio||1,c=canvas.getContext('2d'),left=46,bottom=box.height-22,top=8;
     canvas.width=Math.round(box.width*scale);canvas.height=Math.round(box.height*scale);c.setTransform(scale,0,0,scale,0,0);
@@ -63,5 +75,6 @@
     drawDay(day);addEventListener('resize',()=>drawDay(day));
     return get('/api/power-now').then(showNow);
   }).catch(()=>{$('nowNote').textContent='The live readings are not available right now.'});
+  get('/api/outages').then(showOutages).catch(()=>{});
   get('/api/latest-dk1-prices').then(showPrice).catch(()=>{$('nowPrice').textContent='Not available'});
 })();

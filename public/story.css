@@ -17,10 +17,14 @@
 .system .note{margin-top:14px}
 .keys{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:14px;color:var(--muted);font-size:15px}
 .keys span{display:inline-flex;align-items:center;gap:7px}.keys i{width:14px;border-top:2px solid var(--c)}.keys .dot{width:8px;height:8px;border:0;border-radius:50%;background:var(--c)}
+.outages{margin-top:40px}.outages h3{font-size:18px}
+.outages ul{display:grid;grid-template-columns:1fr 1fr;gap:0 64px;margin:12px 0 0;padding:0;list-style:none}
+.outages li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 20px;padding:11px 0;border-top:1px solid var(--line);color:var(--ink)}
+.outages strong{font-weight:600;font-variant-numeric:tabular-nums}.outages li small{grid-column:1/-1;color:var(--muted);font-size:15px}
 .layers{padding-block:44px 0}.layers h2+p{margin-top:14px;max-width:66ch}
 .layer{display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px 48px;align-items:center;margin-inline:calc(var(--pad)*-1);padding:22px var(--pad);border-top:1px solid var(--line)}
 .layers>p+.layer{margin-top:28px}
 .layer p{margin-top:8px;font-size:16px}.layer canvas{display:block;width:100%;height:170px}
 .layer .keys{margin-top:10px}
-@media (max-width:1000px){.system-grid{grid-template-columns:1fr;gap:28px}#systemMap{max-height:520px}.layer{grid-template-columns:1fr;gap:14px}}
+@media (max-width:1000px){.system-grid{grid-template-columns:1fr;gap:28px}#systemMap{max-height:520px}.outages ul{grid-template-columns:1fr}.layer{grid-template-columns:1fr;gap:14px}}
 @media (prefers-reduced-motion:reduce){#systemMap .cable{animation:none!important}}

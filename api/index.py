@@ -36,6 +36,7 @@ from intraday_power_quant.custom_strategy import (
 from intraday_power_quant.forecast_risk import daily_risk
 from intraday_power_quant.latest_prices import latest_prices
 from intraday_power_quant.power_now import power_now
+from intraday_power_quant.outages_now import outages_now
 from intraday_power_quant.mcp_server import RateLimit, handle
 from intraday_power_quant.price_range import QUANTILES
 from intraday_power_quant.portfolio import book_period_summary, rolling_weights, simulate_battery_book, simulate_book
@@ -784,6 +785,17 @@ def get_power_now(response: Response) -> dict[str, Any]:
     except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
         raise HTTPException(status_code=502, detail="Energinet readings are temporarily unavailable. Try again later.") from exc
     response.headers["Cache-Control"] = "public, max-age=60, s-maxage=60, stale-while-revalidate=300"
+    return data
+
+
+@app.get("/api/outages")
+def get_outages(response: Response) -> dict[str, Any]:
+    """Cables and power plants in western Denmark that are out of service right now."""
+    try:
+        data = outages_now()
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise HTTPException(status_code=502, detail="Outage messages are temporarily unavailable. Try again later.") from exc
+    response.headers["Cache-Control"] = "public, max-age=300, s-maxage=600, stale-while-revalidate=1800"
     return data
 
 
