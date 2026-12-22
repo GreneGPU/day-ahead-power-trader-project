@@ -1,0 +1,58 @@
+# Checklist
+
+Goal: a dark site that shows the whole path from the physical power system, through a forecast with a range, to decisions. Western Denmark (DK1) only.
+
+A box is ticked when the step works, is tested, and is live. Steps are in build order: later ones use earlier ones.
+
+## 1. Look
+- [ ] Dark colours on both pages, charts and film
+- [ ] Thin lines framing the page and its parts
+- [ ] Display font for headings
+- [ ] Opening scene: wind turbines and sea drawn in text characters
+
+## 2. Forecast as a range, not one number
+- [ ] For every 15 minutes: a low, middle and high price, learned only from earlier forecast errors
+- [ ] Check on unseen days: does the 80% range hold about 80% of prices? Also by hour and on windy or calm days
+- [ ] Show the range as a band on the price chart
+- [ ] Add the check to the benchmarks page
+
+## 3. Risk from the forecast
+- [ ] Possible loss tomorrow for a position or battery plan, from the range (expected shortfall as well as value at risk)
+- [ ] Compare with the usual method that only looks at past prices
+- [ ] Count how often losses went past the limit
+
+## 4. Trading with the range
+- [ ] Smaller positions when the range is wide, none when the edge is inside it
+- [ ] Battery plan that accounts for uncertainty
+- [ ] Test both against the current rules on unseen days
+- [ ] Download the forecast as CSV for use in another model
+
+## 5. A forecast every day
+- [ ] Collect the day's inputs before the auction closes at 12:00
+- [ ] Run the model on a schedule and store each forecast with its time, so it cannot be changed afterwards
+- [ ] "Tomorrow" on the front page, and a running score against actual prices
+- [ ] Say clearly when inputs are missing or late
+
+## 6. Events before prices
+- [ ] Collect outage messages for power plants and cables, with the time each was published
+- [ ] Measure what prices did after earlier outages
+- [ ] Add outages as a model input; keep them only if unseen days improve
+- [ ] List of current events with their expected effect
+
+## 7. A model on every stage
+- [ ] Production: wind and solar output
+- [ ] Transport: flow on the cables to Norway, Sweden, Germany, the Netherlands and Great Britain
+- [ ] Storage: Nordic water reservoirs and gas stores
+- [ ] Demand: consumption
+- [ ] For each: score against the official forecast, and keep it only if it helps the price forecast
+
+## 8. Access for programs and AI agents
+- [ ] Documented address that returns the forecast, range and risk
+- [ ] MCP server, so an AI assistant can ask for them
+- [ ] Limits on use, and the time and version of the forecast in every answer
+
+## 9. Tell the story on the front page
+- [ ] Dotted map of DK1 with wind farms, cables and weather points
+- [ ] The stages from production to demand, each with its own live number
+- [ ] Three-layer picture (data, structure, range), drawn from real results
+- [ ] Contact button

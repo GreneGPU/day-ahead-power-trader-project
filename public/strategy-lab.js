@@ -11,7 +11,7 @@
   let replayFloat = 0, lastHeavyRender = 0;
   const axis = {key:'', price:null, signal:null};
   const triedRules = new Set();
-  const runs = [], runColors = ['#2457a6','#c2741a','#1c8c74','#b23a7d','#6b6f76'];
+  const runs = [], runColors = ['#7aa7e8','#e58b57','#4fc0b0','#d884b8','#a3a6ab'];
   const chartFont = '13px "Segoe UI",-apple-system,Arial,sans-serif';
   const dayLabel = new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Copenhagen',weekday:'short',day:'numeric'});
   // Strategy library. Thresholds sit near the 20th/80th percentiles of each signal in the saved DK1 data.
@@ -243,9 +243,9 @@
     const points = [0,...result.intervals.slice(0,replayCursor).map(row=>row.Cumulative_Cashflow)], now = points.at(-1);
     const low = Math.min(...points), high = Math.max(...points), pad = Math.max((high-low)*.1,1), min = low-pad, max = high+pad;
     const left = 65, right = rect.width-78, top = 4, bottom = rect.height-4, y = value => bottom-(value-min)/(max-min)*(bottom-top);
-    const slots = Math.max(96,replayCursor), x = i => left+i/slots*(right-left), colour = now<0?'#b83a4b':'#2a7d4f';
-    ctx.strokeStyle = '#c3cbd2'; ctx.beginPath(); ctx.moveTo(left,y(0)); ctx.lineTo(right,y(0)); ctx.stroke();
-    ctx.fillStyle = '#5c6670'; ctx.textAlign = 'right'; ctx.fillText('0',left-9,y(0)+4);
+    const slots = Math.max(96,replayCursor), x = i => left+i/slots*(right-left), colour = now<0?'#ee7d86':'#5fbf88';
+    ctx.strokeStyle = '#454a52'; ctx.beginPath(); ctx.moveTo(left,y(0)); ctx.lineTo(right,y(0)); ctx.stroke();
+    ctx.fillStyle = '#9fa0a3'; ctx.textAlign = 'right'; ctx.fillText('0',left-9,y(0)+4);
     ctx.strokeStyle = colour; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.beginPath();
     points.forEach((value,i)=>i?ctx.lineTo(x(i),y(value)):ctx.moveTo(x(i),y(value))); ctx.stroke();
     if (replayCursor) { ctx.fillStyle = colour; ctx.textAlign = 'left'; ctx.font = `600 ${chartFont}`; ctx.fillText(format(Math.round(now)),x(replayCursor)+8,Math.min(bottom-2,Math.max(top+11,y(now)+4))); }
@@ -266,7 +266,7 @@
     const slots=Math.max(2,Math.min(span,total,Math.max(96,pos*1.06))), origin=Math.max(0,pos-slots);
     const start=Math.max(0,Math.floor(origin)), rows=result.intervals.slice(start,cursor);
     const left=65,right=rect.width-16,width=right-left,top=16,priceBottom=rect.height*.55,signalTop=rect.height*.67,bottom=rect.height-28;
-    ctx.fillStyle='#5c6670';ctx.fillText('Signal, and the limits where the rule acts',left,signalTop-14);
+    ctx.fillStyle='#9fa0a3';ctx.fillText('Signal, and the limits where the rule acts',left,signalTop-14);
     if (!rows.length) {
       ctx.fillText('Press Play to start.',left,80);
       return;
@@ -297,7 +297,7 @@
       // Shading deepens with position size, so sized-up intervals stand out.
       const alpha=Math.min(.5,.2*(row.Size_Multiplier||1));
       const dir=direction(row);
-      ctx.fillStyle=dir>0?`rgba(42,125,79,${alpha})`:dir<0?`rgba(184,58,75,${alpha})`:'rgba(255,255,255,0)';
+      ctx.fillStyle=dir>0?`rgba(95,191,136,${alpha})`:dir<0?`rgba(238,125,134,${alpha})`:'rgba(255,255,255,0)';
       ctx.fillRect(x(i)-band/2,top,band,priceBottom-top);ctx.fillRect(x(i)-band/2,signalTop,band,bottom-signalTop);
     });
     // Copenhagen midnight separators, labelled when there is room.
@@ -306,39 +306,39 @@
     rows.forEach((row,i)=>{
       const label=result.dayLabels[start+i];
       if(i===0||label===result.dayLabels[start+i-1])return;
-      ctx.strokeStyle='#e3e7ea';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x(i),top-4);ctx.lineTo(x(i),bottom);ctx.stroke();
-      if(x(i)-lastLabelX>=56){ctx.fillStyle='#5c6670';ctx.textAlign='left';ctx.fillText(label,x(i)+4,top-4);lastLabelX=x(i);}
+      ctx.strokeStyle='#2a2d33';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x(i),top-4);ctx.lineTo(x(i),bottom);ctx.stroke();
+      if(x(i)-lastLabelX>=56){ctx.fillStyle='#9fa0a3';ctx.textAlign='left';ctx.fillText(label,x(i)+4,top-4);lastLabelX=x(i);}
     });
     ctx.restore();
-    ctx.strokeStyle='#e3e7ea';ctx.lineWidth=1;
+    ctx.strokeStyle='#2a2d33';ctx.lineWidth=1;
     // Gridlines at round prices (a 1/2/2.5/5 step), three to six of them.
     const rough=(priceMax-priceMin)/4,power=10**Math.floor(Math.log10(rough)),step=[1,2,2.5,5,10].map(m=>m*power).find(value=>value>=rough*.8);
     for(let value=Math.ceil(priceMin/step)*step;value<=priceMax;value+=step){
       const y=priceY(value);
-      ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(right,y);ctx.stroke();ctx.textAlign='right';ctx.fillStyle='#5c6670';ctx.fillText(compact(value+0),left-9,y+4);
+      ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(right,y);ctx.stroke();ctx.textAlign='right';ctx.fillStyle='#9fa0a3';ctx.fillText(compact(value+0),left-9,y+4);
     }
     for(const threshold of [result.settings.lower,result.settings.upper]){
-      ctx.setLineDash([4,5]);ctx.strokeStyle='#8a949d';ctx.beginPath();ctx.moveTo(left,signalY(threshold));ctx.lineTo(right,signalY(threshold));ctx.stroke();ctx.setLineDash([]);
+      ctx.setLineDash([4,5]);ctx.strokeStyle='#7d828a';ctx.beginPath();ctx.moveTo(left,signalY(threshold));ctx.lineTo(right,signalY(threshold));ctx.stroke();ctx.setLineDash([]);
       ctx.textAlign='right';ctx.fillText(format(threshold),left-9,signalY(threshold)+4);
     }
     function line(values,y,color,dash=[],lineWidth=2,headValue=null){ctx.strokeStyle=color;ctx.lineWidth=lineWidth;ctx.setLineDash(dash);ctx.beginPath();let connected=false;values.forEach((value,i)=>{if(!Number.isFinite(value)){connected=false;return;}if(connected)ctx.lineTo(x(i),y(value));else ctx.moveTo(x(i),y(value));connected=true;});if(connected&&Number.isFinite(headValue))ctx.lineTo(x(values.length-1+frac),y(headValue));ctx.stroke();ctx.setLineDash([]);}
     ctx.save();ctx.beginPath();ctx.rect(left,0,width+6,rect.height);ctx.clip();ctx.lineJoin='round';
-    line(forecasts,priceY,'#2457a6',[5,4],1.6,head.forecast);line(rows.map(row=>row.Actual_Price),priceY,'#1d2327',[],1.8,head.price);line(rows.map(row=>row.Custom_Signal),signalY,'#b8741a',[],2,head.signal);
+    line(forecasts,priceY,'#7aa7e8',[5,4],1.6,head.forecast);line(rows.map(row=>row.Actual_Price),priceY,'#f3f3ef',[],1.8,head.price);line(rows.map(row=>row.Custom_Signal),signalY,'#dda04f',[],2,head.signal);
     ctx.restore();
     const inspected=pointer==null?rows.length-1:Math.min(rows.length-1,Math.round(Math.max(0,Math.min(1,pointer))*(slots-1)));
     // The marker follows the moving head while playing, or the pointer when hovering.
     const atHead=pointer==null, markerX=atHead?x(rows.length-1+frac):x(inspected);
-    const row=rows[inspected];ctx.setLineDash([3,4]);ctx.strokeStyle='#8a949d';ctx.beginPath();ctx.moveTo(markerX,top);ctx.lineTo(markerX,bottom);ctx.stroke();ctx.setLineDash([]);
+    const row=rows[inspected];ctx.setLineDash([3,4]);ctx.strokeStyle='#7d828a';ctx.beginPath();ctx.moveTo(markerX,top);ctx.lineTo(markerX,bottom);ctx.stroke();ctx.setLineDash([]);
     const forecast=forecasts[inspected], markerForecast=atHead&&head.forecast!=null?head.forecast:forecast, markerPrice=atHead&&head.price!=null?head.price:row.Actual_Price;
-    if(Number.isFinite(markerForecast)){ctx.fillStyle='#2457a6';ctx.beginPath();ctx.arc(markerX,priceY(markerForecast),3,0,Math.PI*2);ctx.fill();}
-    ctx.fillStyle='#1d2327';ctx.beginPath();ctx.arc(markerX,priceY(markerPrice),3,0,Math.PI*2);ctx.fill();
+    if(Number.isFinite(markerForecast)){ctx.fillStyle='#7aa7e8';ctx.beginPath();ctx.arc(markerX,priceY(markerForecast),3,0,Math.PI*2);ctx.fill();}
+    ctx.fillStyle='#f3f3ef';ctx.beginPath();ctx.arc(markerX,priceY(markerPrice),3,0,Math.PI*2);ctx.fill();
     const stamp=row=>clock.format(new Date(row.HourUTC));
-    ctx.fillStyle='#5c6670';ctx.textAlign='left';ctx.fillText(stamp(rows[0]),left,rect.height-11);
+    ctx.fillStyle='#9fa0a3';ctx.textAlign='left';ctx.fillText(stamp(rows[0]),left,rect.height-11);
     ctx.textAlign='right';ctx.fillText(stamp(atHead?rows.at(-1):row),Math.min(right,Math.max(left+200,markerX)),rect.height-11);
     if(!atHead){  // hovering: the values at that moment
       const label=`Price ${compact(row.Actual_Price)}${Number.isFinite(forecast)?`, forecast ${compact(forecast)}`:''}`, wide=ctx.measureText(label).width;
-      const at=Math.min(right-wide,Math.max(left,markerX+8));ctx.fillStyle='rgba(255,255,255,.92)';ctx.fillRect(at-4,top,wide+8,20);
-      ctx.fillStyle='#1d2327';ctx.textAlign='left';ctx.fillText(label,at,top+15);
+      const at=Math.min(right-wide,Math.max(left,markerX+8));ctx.fillStyle='rgba(21,22,26,.92)';ctx.fillRect(at-4,top,wide+8,20);
+      ctx.fillStyle='#f3f3ef';ctx.textAlign='left';ctx.fillText(label,at,top+15);
     }
   }
   function render() {
@@ -486,7 +486,7 @@
     grid.lowers.forEach((lower,i)=>{
       const tr=document.createElement('tr'),th=document.createElement('th');th.textContent=compact(lower);tr.append(th);
       grid.pnl[i].forEach((value,j)=>{const td=document.createElement('td');td.textContent=value==null?'—':compact(value);
-        if(value!=null)td.style.background=value>=0?`rgba(42,125,79,${.06+.34*Math.abs(value)/maxAbs})`:`rgba(184,58,75,${.06+.34*Math.abs(value)/maxAbs})`;
+        if(value!=null)td.style.background=value>=0?`rgba(95,191,136,${.06+.34*Math.abs(value)/maxAbs})`:`rgba(238,125,134,${.06+.34*Math.abs(value)/maxAbs})`;
         if(i===2&&j===2){td.className='rb-self';td.title='Your rule';}tr.append(td);});
       tbody.append(tr);
     });
@@ -732,7 +732,7 @@
     members.forEach((run,i)=>{
       const tr=document.createElement('tr'),name=document.createElement('td');name.textContent=`${runs.indexOf(run)+1}. ${shownName(run.name)}`;tr.append(name);
       members.forEach((_,j)=>{const td=document.createElement('td'),value=i===j?1:correlation(hourly[i],hourly[j]);td.textContent=value==null?'—':format(value);
-        if(value!=null&&i!==j)td.style.background=value>=0?`rgba(36,87,166,${Math.min(.4,Math.abs(value)*.4)})`:`rgba(42,125,79,${Math.min(.5,Math.abs(value)*.5)})`;tr.append(td);});
+        if(value!=null&&i!==j)td.style.background=value>=0?`rgba(122,167,232,${Math.min(.4,Math.abs(value)*.4)})`:`rgba(95,191,136,${Math.min(.5,Math.abs(value)*.5)})`;tr.append(td);});
       tbody.append(tr);
     });
     table.append(thead,tbody);
@@ -752,8 +752,8 @@
     if(!path||!to)return;
     const n=path.dayOf.length,left=4,right=rect.width-70,top=10,bottom=rect.height-8,x=i=>left+i/(n-1)*(right-left);
     const max=Math.max(1.2,...path.days.flat())*1.08,y=value=>bottom-value/max*(bottom-top);
-    ctx.fillStyle='rgba(36,87,166,.06)';ctx.fillRect(x(from),top,Math.max(1,x(Math.max(from,to-1))-x(from)),bottom-top);
-    ctx.setLineDash([3,4]);ctx.strokeStyle='#8a949d';ctx.beginPath();ctx.moveTo(left,y(1));ctx.lineTo(right,y(1));ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle='rgba(122,167,232,.06)';ctx.fillRect(x(from),top,Math.max(1,x(Math.max(from,to-1))-x(from)),bottom-top);
+    ctx.setLineDash([3,4]);ctx.strokeStyle='#7d828a';ctx.beginPath();ctx.moveTo(left,y(1));ctx.lineTo(right,y(1));ctx.stroke();ctx.setLineDash([]);
     const ends=[];
     members.forEach((run,i)=>{
       ctx.strokeStyle=runColors[runs.indexOf(run)];ctx.lineWidth=2;ctx.beginPath();let last=0;
@@ -765,7 +765,7 @@
     ends.forEach((end,k)=>{if(k&&end.y-ends[k-1].y<11)end.y=ends[k-1].y+11;});
     const shift=Math.max(0,(ends.at(-1)?.y||0)-bottom);
     ctx.textAlign='left';
-    ends.forEach(end=>{ctx.fillStyle=runColors[runs.indexOf(end.run)];ctx.fillRect(right+6,end.y-shift-5,6,6);ctx.fillStyle='#1d2327';ctx.fillText(`${runs.indexOf(end.run)+1}: ${format(end.value)}`,right+16,end.y-shift+2);});
+    ends.forEach(end=>{ctx.fillStyle=runColors[runs.indexOf(end.run)];ctx.fillRect(right+6,end.y-shift-5,6,6);ctx.fillStyle='#f3f3ef';ctx.fillText(`${runs.indexOf(end.run)+1}: ${format(end.value)}`,right+16,end.y-shift+2);});
   }
   // ---- Book slots: five starter strategies when the book comes into view, each replaceable from its row ----
   const starterBook=['Cheapest 20% / priciest 20%','Forecast momentum','Night long, evening short','Daily z-score reversion','Power vs gas'];
@@ -881,13 +881,13 @@
     const values=[0,...bookCum,...sumCum,...equalCum],lo=Math.min(...values),hi=Math.max(...values),pad=Math.max((hi-lo)*.1,1),min=lo-pad,max=hi+pad;
     const y=value=>lineBottom-(value-min)/(max-min)*(lineBottom-top);
     // Shade the chart window the results refer to.
-    ctx.fillStyle='rgba(36,87,166,.06)';ctx.fillRect(x(from),top,Math.max(1,x(Math.max(from,to-1))-x(from)),bottom-top);
-    ctx.setLineDash([3,4]);ctx.strokeStyle='#8a949d';ctx.beginPath();ctx.moveTo(left,y(0));ctx.lineTo(right,y(0));ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle='rgba(122,167,232,.06)';ctx.fillRect(x(from),top,Math.max(1,x(Math.max(from,to-1))-x(from)),bottom-top);
+    ctx.setLineDash([3,4]);ctx.strokeStyle='#7d828a';ctx.beginPath();ctx.moveTo(left,y(0));ctx.lineTo(right,y(0));ctx.stroke();ctx.setLineDash([]);
     const path=(series,color,dash)=>{ctx.lineJoin='round';ctx.strokeStyle=color;ctx.lineWidth=dash.length?1.5:2.2;ctx.setLineDash(dash);ctx.beginPath();series.forEach((value,i)=>i?ctx.lineTo(x(i),y(value)):ctx.moveTo(x(i),y(value)));ctx.stroke();ctx.setLineDash([]);};
-    path(sumCum,'#8a949d',[5,4]);if(equalCum.length)path(equalCum,'#c2741a',[2,3]);path(bookCum,'#2457a6',[]);
+    path(sumCum,'#7d828a',[5,4]);if(equalCum.length)path(equalCum,'#e58b57',[2,3]);path(bookCum,'#7aa7e8',[]);
     const maxNet=Math.max(1,...book.net.map(Math.abs)),mid=(barTop+bottom)/2,barWidth=Math.max(1,width/n);
-    for(let t=0;t<to;t++){const h=book.net[t]/maxNet*(bottom-barTop)/2;if(!h)continue;ctx.fillStyle=h>0?'rgba(42,125,79,.6)':'rgba(184,58,75,.6)';ctx.fillRect(x(t),h>0?mid-h:mid,barWidth,Math.abs(h));}
-    ctx.fillStyle='#5c6670';ctx.textAlign='left';
+    for(let t=0;t<to;t++){const h=book.net[t]/maxNet*(bottom-barTop)/2;if(!h)continue;ctx.fillStyle=h>0?'rgba(95,191,136,.6)':'rgba(238,125,134,.6)';ctx.fillRect(x(t),h>0?mid-h:mid,barWidth,Math.abs(h));}
+    ctx.fillStyle='#9fa0a3';ctx.textAlign='left';
     ctx.fillText(compact(hi),right+8,top+8);ctx.fillText(compact(lo),right+8,lineBottom);ctx.fillText(`±${compact(maxNet)} ${book.soc?'MW':'MWh'}`,right+8,mid+4);
   }
   ['pfWeighting','pfCap','pfLoss','pfRollWindow','pfRollTilt','pfRollCap'].forEach(id=>el(id).addEventListener('input',()=>{if(result)renderPortfolio();}));

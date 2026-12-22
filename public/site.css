@@ -1,51 +1,55 @@
-/* Shared styles: plain page, dark ink, one blue. Buy is green, sell is red, everywhere. */
+/* Shared styles: dark page, light ink, one blue, thin lines between parts. Buy is green, sell is red, everywhere. */
 :root{
-  color-scheme:light;
-  --ink:#1d2327;--text:#3c444c;--muted:#5c6670;--line:#d9dee2;--soft:#f4f6f7;
-  --blue:#2457a6;--blue-dark:#1b4482;--buy:#2a7d4f;--sell:#b83a4b;--signal:#b8741a;
+  color-scheme:dark;
+  --bg:#15161a;--ink:#f3f3ef;--text:#c6c7c7;--muted:#9fa0a3;--line:#2c2f36;--edge:#4a4f59;--soft:#1d1f24;
+  --blue:#7aa7e8;--blue-dark:#a9c8f5;--buy:#5fbf88;--sell:#ee7d86;--signal:#dda04f;
   --font:"Segoe UI",-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
   --mono:Consolas,ui-monospace,SFMono-Regular,Menlo,monospace;
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;scroll-padding-top:20px}
-body{margin:0;background:#fff;color:var(--text);font:17px/1.6 var(--font);overflow-x:hidden}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 var(--font);overflow-x:hidden}
 [hidden]{display:none!important}
 a{color:var(--blue);text-underline-offset:3px}
 a:hover{color:var(--blue-dark)}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-h1,h2,h3{margin:0;color:var(--ink);font-weight:600;line-height:1.2;text-wrap:balance}
+h1,h2,h3{margin:0;color:var(--ink);font-weight:500;line-height:1.2;text-wrap:balance}
 h1{font-size:clamp(32px,4.2vw,46px);line-height:1.12;letter-spacing:-.015em}
 h2{font-size:clamp(25px,2.6vw,31px);letter-spacing:-.01em}
 h3{font-size:18px}
 p{margin:0}
-.wrap{width:min(1120px,100% - 56px);margin-inline:auto}
-.skip-link{position:absolute;z-index:50;left:16px;top:-100px;background:#fff;padding:10px 14px;border:1px solid var(--line)}.skip-link:focus{top:12px}
+.wrap{--pad:32px;width:min(1184px,100%);margin-inline:auto;padding-inline:var(--pad)}
+/* Thin lines frame the page: down both sides, and edge to edge between parts (.band). */
+main.wrap,.site-header .wrap,.site-footer .wrap{padding-block:28px 44px;border-inline:1px solid var(--line)}
+.site-header{border-bottom:1px solid var(--line)}
+.band{margin-inline:calc(var(--pad)*-1);padding-inline:var(--pad);border-top:1px solid var(--line)}
+.skip-link{position:absolute;z-index:50;left:16px;top:-100px;background:var(--soft);padding:10px 14px;border:1px solid var(--line)}.skip-link:focus{top:12px}
 .positive{color:var(--buy)!important}.negative{color:var(--sell)!important}
 
 /* Header and footer */
-.site-header .wrap{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 28px;padding:22px 0}
+.site-header .wrap{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 28px;padding-block:22px}
 .brand{margin-right:auto;color:var(--ink);font-weight:600;font-size:18px;text-decoration:none}
 .site-nav{display:flex;flex-wrap:wrap;gap:4px 24px}
 .site-nav a{padding:4px 0;color:var(--text);font-size:16px;text-decoration:none;white-space:nowrap}
 .site-nav a:hover{color:var(--blue);text-decoration:underline}
 .site-nav a[aria-current=page]{color:var(--ink);font-weight:600}
-.site-footer{margin-top:88px;padding:28px 0 44px;border-top:1px solid var(--line);color:var(--muted);font-size:15px}
-.site-footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px 32px}
+.site-footer{border-top:1px solid var(--line);color:var(--muted);font-size:15px}
+.site-footer .wrap{padding-block:28px 44px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px 32px}
 .site-footer p{max-width:64ch}
 
 /* Buttons and fields */
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:8px 18px;border:1px solid var(--line);border-radius:4px;background:#fff;color:var(--ink);font:600 16px/1.2 var(--font);text-decoration:none;white-space:nowrap;cursor:pointer}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:8px 18px;border:1px solid var(--line);border-radius:4px;background:none;color:var(--ink);font:600 16px/1.2 var(--font);text-decoration:none;white-space:nowrap;cursor:pointer}
 .btn:hover{border-color:var(--muted);color:var(--ink)}
-.btn-primary{border-color:var(--blue);background:var(--blue);color:#fff}
-.btn-primary:hover{border-color:var(--blue-dark);background:var(--blue-dark);color:#fff}
+.btn-primary{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.btn-primary:hover{border-color:#fff;background:#fff;color:var(--bg)}
 .btn:disabled{opacity:.55;cursor:wait}
 label{display:block;margin:14px 0 5px;color:var(--ink);font-size:15px;font-weight:600}
-input,select{width:100%;min-width:0;min-height:42px;padding:7px 10px;border:1px solid #b9c1c8;border-radius:4px;background:#fff;color:var(--ink);font:16px var(--font)}
+input,select{width:100%;min-width:0;min-height:42px;padding:7px 10px;border:1px solid var(--edge);border-radius:4px;background:var(--soft);color:var(--ink);font:16px var(--font)}
 input[type=checkbox]{width:18px;min-height:18px;accent-color:var(--blue)}
-.switch{display:inline-flex;justify-self:start;border:1px solid #b9c1c8;border-radius:4px;overflow:hidden}
-.switch button{min-height:40px;padding:6px 16px;border:0;background:#fff;color:var(--text);font:16px var(--font);cursor:pointer}
-.switch button+button{border-left:1px solid #b9c1c8}
-.switch button[aria-pressed=true]{background:var(--ink);color:#fff}
+.switch{display:inline-flex;justify-self:start;border:1px solid var(--edge);border-radius:4px;overflow:hidden}
+.switch button{min-height:40px;padding:6px 16px;border:0;background:none;color:var(--text);font:16px var(--font);cursor:pointer}
+.switch button+button{border-left:1px solid var(--edge)}
+.switch button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .switch button:disabled{cursor:wait}
 
 /* Expandable rows: everything a visitor does not need straight away */
@@ -73,8 +77,8 @@ th:last-child,td:last-child{padding-right:0}
 @media (max-width:1000px){.more>.body{padding-left:0}}
 @media (max-width:640px){
   body{font-size:16px}
-  .wrap{width:calc(100% - 36px)}
-  .site-header .wrap{padding:16px 0}
+  .wrap{--pad:18px}
+  .site-header .wrap{padding-block:16px}
   .site-nav{gap:2px 18px}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}

@@ -6,8 +6,8 @@
   if (!root) return;
   const el = id => document.getElementById(id);
   const canvas = el('filmCanvas'), ctx = canvas.getContext('2d'), stage = canvas.parentElement;
-  const C = {bg:'#f4f6f7', panel:'#ffffff', line:'#cfd6db', text:'#1d2327', muted:'#5c6670', train:'#b4bfc8', direct:'#b8741a', transfer:'#2457a6',
-    price:'#2457a6', green:'#2a7d4f', amber:'#b8741a', pink:'#b83a4b', cyan:'#1c8c74'};
+  const C = {bg:'#1b1d22', panel:'#262930', line:'#3a3e46', text:'#f3f3ef', muted:'#9fa0a3', train:'#5b626c', direct:'#dda04f', transfer:'#7aa7e8',
+    price:'#7aa7e8', green:'#5fbf88', amber:'#dda04f', pink:'#ee7d86', cyan:'#4fc0b0'};
   const SANS = '"Segoe UI",-apple-system,"Helvetica Neue",Arial,sans-serif', MONO = SANS;
   let W = 960, H = 540, narrow = false, fade = 1;
 

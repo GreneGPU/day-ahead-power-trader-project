@@ -49,7 +49,7 @@
     </figure>
   </section>
 
-  <section class="findings" aria-labelledby="findings-title">
+  <section class="findings band" aria-labelledby="findings-title">
     <h2 id="findings-title">What I found</h2>
     <div class="findings-list">
       <div><h3>The forecast beats the obvious guess</h3><p>It misses by 18.5 EUR/MWh on average, when the price averages 96. Guessing that tomorrow repeats today misses by 25.2. Both are measured on 112 days the model had never seen.</p></div>
@@ -59,7 +59,7 @@
   </section>
 
   <form id="labForm">
-  <section id="lab" aria-labelledby="lab-title">
+  <section id="lab" class="band" aria-labelledby="lab-title">
     <div class="lab-head">
       <div><h2 id="lab-title">Try a strategy</h2><p>Pick a rule and watch it trade on real prices from February and March 2026. Green is when it buys, red is when it sells.</p></div>
       <div class="switch" role="group" aria-label="Trade as"><button type="button" data-setup="prop" aria-pressed="true">Trader</button><button type="button" data-setup="battery" aria-pressed="false">Battery owner</button></div>
@@ -80,7 +80,7 @@
           <p id="replayLaunchStatus" class="chart-message" role="status">Loading prices&#8230;</p>
           <input id="replayCursor" type="range" min="0" max="1" value="0" step="1" aria-label="Position in the test">
         </div>
-        <div class="legend" aria-hidden="true"><span><i style="color:#1d2327"></i>Price</span><span><i style="color:#2457a6;border-top-style:dashed"></i>Forecast</span><span><i style="color:#b8741a"></i>Signal</span><span><i class="box" style="background:rgba(42,125,79,.28)"></i>Buying</span><span><i class="box" style="background:rgba(184,58,75,.25)"></i>Selling</span></div>
+        <div class="legend" aria-hidden="true"><span><i style="color:#f3f3ef"></i>Price</span><span><i style="color:#7aa7e8;border-top-style:dashed"></i>Forecast</span><span><i style="color:#dda04f"></i>Signal</span><span><i class="box" style="background:rgba(95,191,136,.28)"></i>Buying</span><span><i class="box" style="background:rgba(238,125,134,.25)"></i>Selling</span></div>
         <div class="replay-controls">
           <button type="button" class="btn btn-primary" id="replayPlay">Play</button>
           <button type="button" class="btn" id="replayEnd">Skip to the end</button>
@@ -94,7 +94,7 @@
     </div>
   </section>
 
-  <section class="deeper" aria-label="More detail">
+  <section class="deeper band" aria-label="More detail">
     <h2>For the curious</h2>
 
     <details class="more" id="robustDetails"><summary><b>Is it skill or luck?</b><span>The same rule on earlier days, with other settings, and against chance</span></summary>
@@ -217,7 +217,7 @@
             <div><span>Diversification</span><strong id="pfDiversification">&#8212;</strong><small>above 1 means the rules offset each other</small></div>
           </div>
           <div class="pf-chart"><p class="profit-title">Combined profit, DKK</p><canvas id="portfolioCanvas" role="img" aria-label="Combined profit against running the rules separately, with the net position underneath"></canvas>
-          <div class="legend" aria-hidden="true"><span><i style="color:#2457a6"></i>Combined</span><span><i style="color:#8a949d;border-top-style:dashed"></i>Separately</span><span id="pfLegendEqual" hidden><i style="color:#c2741a;border-top-style:dotted"></i>With equal weights</span><span><i class="box" style="background:rgba(42,125,79,.6)"></i>Buying</span><span><i class="box" style="background:rgba(184,58,75,.6)"></i>Selling</span></div></div>
+          <div class="legend" aria-hidden="true"><span><i style="color:#7aa7e8"></i>Combined</span><span><i style="color:#7d828a;border-top-style:dashed"></i>Separately</span><span id="pfLegendEqual" hidden><i style="color:#e58b57;border-top-style:dotted"></i>With equal weights</span><span><i class="box" style="background:rgba(95,191,136,.6)"></i>Buying</span><span><i class="box" style="background:rgba(238,125,134,.6)"></i>Selling</span></div></div>
           <div class="pf-chart" id="pfWeightChart" hidden><p class="profit-title">Weights over time (dashed line: equal)</p><canvas id="pfWeightCanvas" role="img" aria-label="Weight of each rule by day"></canvas></div>
           <h3>How alike are the rules?</h3><p class="note">Correlation of hourly results. Near 1 they win and lose together, below 0 they balance each other.</p>
           <div class="table-wrap"><table id="pfCorr"></table></div>

@@ -13,7 +13,7 @@
     .page-head p{margin-top:14px;max-width:66ch;font-size:18px}
     .status{display:flex;flex-wrap:wrap;gap:0 12px;margin-top:22px;padding:12px 16px;background:var(--soft);font-size:16px}
     .status.ok{display:none}.status strong{color:var(--ink)}.status.bad strong{color:var(--sell)}
-    .board{display:grid;grid-template-columns:330px minmax(0,1fr);gap:52px;margin:34px 0 64px}
+    .board{display:grid;grid-template-columns:330px minmax(0,1fr);gap:52px;margin-block:34px 64px}
     .board h2{font-size:22px}
     .ranking{display:grid;margin-top:12px}
     .rank-row{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:4px 6px;padding:10px 10px 11px;border:0;border-left:3px solid var(--line);background:none;color:var(--ink);font:16px/1.35 var(--font);text-align:left;cursor:pointer}
@@ -86,7 +86,7 @@
       </div>
       <p class="chart-title">Price and forecast, DKK/MWh</p>
       <canvas id="priceChart" role="img" aria-label="Actual price and forecast, with buying and selling periods in a strip underneath"></canvas>
-      <div class="legend"><span style="--c:#1d2327">Price</span><span style="--c:#2457a6" id="forecastLegend">Forecast</span><span class="box" style="--c:#2a7d4f" id="buyLegend">Buying</span><span class="box" style="--c:#b83a4b" id="sellLegend">Selling</span></div>
+      <div class="legend"><span style="--c:#f3f3ef">Price</span><span style="--c:#7aa7e8" id="forecastLegend">Forecast</span><span class="box" style="--c:#5fbf88" id="buyLegend">Buying</span><span class="box" style="--c:#ee7d86" id="sellLegend">Selling</span></div>
       <p class="chart-title">Profit over time, DKK</p>
       <canvas id="cashflowChart" role="img" aria-label="Cumulative profit of the selected strategy"></canvas>
     </section>
@@ -174,7 +174,7 @@ function rememberSetup(setup){
 }
 const state = { results:null, comparison:null, tradingSetup:initialSetup(), dirty:false, savedComparisons:new Map(), requestCache:new Map() };
 const dkk = new Intl.NumberFormat('en-GB',{maximumFractionDigits:0});
-const colors = { actual:'#1d2327', forecast:'#2457a6', imbalance:'#b8741a', charge:'#2a7d4f', discharge:'#b83a4b', grid:'#e3e7ea', muted:'#5c6670', green:'#2a7d4f', red:'#b83a4b' };
+const colors = { actual:'#f3f3ef', forecast:'#7aa7e8', imbalance:'#dda04f', charge:'#5fbf88', discharge:'#ee7d86', grid:'#2a2d33', muted:'#9fa0a3', green:'#5fbf88', red:'#ee7d86' };
 const modelNames = { Prediction:'Walk-forward champion', Hourly_Baseline:'Hourly baseline only', Direct_15min_Prediction:'Direct 15-min ensemble', Transfer_Residual_Prediction:'TL residual simple average' };
 // Plain wording for text stored with the results.
 const ruleNotes={}; fetch('/strategy-presets.json').then(response=>response.json()).then(list=>{list.forEach(rule=>{ruleNotes[rule.name]=rule.desc});if(state.comparison)renderComparison()}).catch(()=>{});
@@ -262,7 +262,7 @@ function drawLineChart(canvas,rows,series){
   const innerW=width-margin.l-margin.r,innerH=height-margin.t-margin.b;
   const x=i=>margin.l+(rows.length===1?0:i/(rows.length-1))*innerW; const y=v=>margin.t+(1-(v-min)/(max-min))*innerH;
   ctx.font='13px "Segoe UI",-apple-system,Arial,sans-serif'; ctx.fillStyle=colors.muted; ctx.textAlign='right'; ctx.textBaseline='middle';
-  for(let value=min;value<=max+step/2;value+=step){const yy=y(value);ctx.strokeStyle=Math.abs(value)<step/1e3?'#c3ccd9':colors.grid;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(margin.l,yy);ctx.lineTo(width-margin.r,yy);ctx.stroke();ctx.fillText(dkk.format(value),margin.l-8,yy)}
+  for(let value=min;value<=max+step/2;value+=step){const yy=y(value);ctx.strokeStyle=Math.abs(value)<step/1e3?'#454a52':colors.grid;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(margin.l,yy);ctx.lineTo(width-margin.r,yy);ctx.stroke();ctx.fillText(dkk.format(value),margin.l-8,yy)}
   ctx.textBaseline='top'; const ticks=5;
   for(let i=0;i<ticks;i++){ctx.textAlign=i===0?'left':i===ticks-1?'right':'center';const idx=Math.round(i*(rows.length-1)/(ticks-1));const label=new Date(rows[idx].HourUTC).toLocaleDateString('en-GB',{month:'short',day:'numeric'});ctx.fillText(label,x(idx),height-26)}
   ctx.lineJoin='round';
@@ -276,14 +276,14 @@ function drawLineChart(canvas,rows,series){
     if(s.type==='markers'){
       rows.forEach((row,i)=>{
         if(row.Action!==s.action)return; const v=Number(row[s.key]); if(!Number.isFinite(v))return;
-        const xx=x(i),yy=y(v),size=s.size||5.5; ctx.save();ctx.fillStyle=s.color;ctx.strokeStyle='#ffffff';ctx.lineWidth=1.5;ctx.beginPath();
+        const xx=x(i),yy=y(v),size=s.size||5.5; ctx.save();ctx.fillStyle=s.color;ctx.strokeStyle='#15161a';ctx.lineWidth=1.5;ctx.beginPath();
         if(s.shape==='down'){ctx.moveTo(xx-size,yy-size);ctx.lineTo(xx+size,yy-size);ctx.lineTo(xx,yy+size)}else{ctx.moveTo(xx-size,yy+size);ctx.lineTo(xx+size,yy+size);ctx.lineTo(xx,yy-size)}
         ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
       });
       return;
     }
     ctx.strokeStyle=s.color;ctx.lineWidth=s.width||1.8;ctx.setLineDash(s.dash||[]);
-    if(s.fill){const shade=ctx.createLinearGradient(0,margin.t,0,margin.t+innerH);shade.addColorStop(0,s.fill);shade.addColorStop(1,'rgba(255,255,255,0)');const zero=y(Math.min(max,Math.max(min,0)));ctx.fillStyle=shade;ctx.beginPath();ctx.moveTo(x(0),zero);rows.forEach((row,i)=>ctx.lineTo(x(i),y(Number(row[s.key])||0)));ctx.lineTo(x(rows.length-1),zero);ctx.closePath();ctx.fill()}
+    if(s.fill){const shade=ctx.createLinearGradient(0,margin.t,0,margin.t+innerH);shade.addColorStop(0,s.fill);shade.addColorStop(1,'rgba(95,191,136,0)');const zero=y(Math.min(max,Math.max(min,0)));ctx.fillStyle=shade;ctx.beginPath();ctx.moveTo(x(0),zero);rows.forEach((row,i)=>ctx.lineTo(x(i),y(Number(row[s.key])||0)));ctx.lineTo(x(rows.length-1),zero);ctx.closePath();ctx.fill()}
     ctx.beginPath();let started=false;rows.forEach((row,i)=>{const v=Number(row[s.key]);if(!Number.isFinite(v))return;if(!started){ctx.moveTo(x(i),y(v));started=true}else ctx.lineTo(x(i),y(v))});ctx.stroke();ctx.setLineDash([]);
   });
 }
@@ -305,7 +305,7 @@ function renderPrice(){
 
 function renderCashflow(){
   const rows=state.comparison?.selected_strategy_series||[];
-  drawLineChart($('#cashflowChart'),rows,[{key:'Cumulative_Cashflow',color:colors.green,width:2.2,fill:'rgba(42,125,79,.12)'}]);
+  drawLineChart($('#cashflowChart'),rows,[{key:'Cumulative_Cashflow',color:colors.green,width:2.2,fill:'rgba(95,191,136,.12)'}]);
 }
 
 const isLab=row=>row.Source==='Strategy Lab', labTag=row=>isLab(row)?'<span class="fixed" title="A fixed rule from the front page">fixed rule</span>':'';

@@ -8,14 +8,15 @@
 .intro-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px;margin-top:28px}
 
 /* Findings: three plain columns */
-.findings{padding:0 0 80px}
-.findings h2{padding-top:36px;border-top:1px solid var(--line)}
-.findings-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 48px;margin-top:26px}
+.findings{padding-block:40px 0}
+.findings-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:30px calc(var(--pad)*-1) 0;border-top:1px solid var(--line)}
+.findings-list>*{padding:26px var(--pad) 40px}
+.findings-list>*+*{border-left:1px solid var(--line)}
 .findings-list h3{line-height:1.35}
 .findings-list p{margin-top:10px}
 
 /* Try it */
-.lab-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px 32px;align-items:end;padding-top:36px;border-top:1px solid var(--line)}
+.lab-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px 32px;align-items:end;padding-top:40px}
 .lab-head p{margin-top:10px;max-width:62ch}
 .workbench{display:grid;grid-template-columns:272px minmax(0,1fr);gap:44px;margin-top:30px}
 .rules-list{display:grid;align-content:start}
@@ -24,7 +25,7 @@
 .rule-option small{display:none;margin-top:4px;color:var(--text);font-size:15px;line-height:1.45}
 .rule-option[aria-pressed=true]{border-color:var(--blue);background:var(--soft);font-weight:600}
 .rule-option[aria-pressed=true] small{display:block;font-weight:400}
-.rule-option:disabled{color:#7b858d;cursor:default}
+.rule-option:disabled{color:#80858c;cursor:default}
 #labForm[aria-busy=true] .rule-option{color:var(--ink);cursor:wait}
 .rules-more{justify-self:start;margin:10px 0 0 12px;padding:4px 0;border:0;background:none;color:var(--blue);font:16px var(--font);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 
@@ -53,7 +54,7 @@
 #labChart{display:block;width:100%;height:130px;margin-top:6px}
 .caveat{margin-top:22px;padding:14px 18px;background:var(--soft);font-size:16px;max-width:none}
 
-.deeper{margin-top:56px}
+.deeper{margin-top:72px;padding-block:40px 72px}
 .deeper h2{margin-bottom:18px;font-size:24px}
 
 /* Write your own rule */
@@ -63,7 +64,7 @@
 .settings p{margin-top:8px;color:var(--muted);line-height:1.55;overflow-wrap:anywhere}
 .settings code{color:var(--ink);font:14px var(--mono)}
 .formula{margin-bottom:24px}
-.formula textarea{width:100%;min-height:48px;padding:11px 12px;border:1px solid #b9c1c8;border-radius:4px;color:var(--ink);font:16px/1.5 var(--mono);resize:vertical;field-sizing:content}
+.formula textarea{width:100%;min-height:48px;padding:11px 12px;border:1px solid var(--edge);border-radius:4px;background:var(--soft);color:var(--ink);font:16px/1.5 var(--mono);resize:vertical;field-sizing:content}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .feature-guide h4{margin:18px 0 4px;color:var(--ink);font-size:15px}
 .feature-guide dl{margin:0}
@@ -123,6 +124,8 @@
 @media (max-width:1000px){
   .intro{grid-template-columns:1fr;gap:36px;padding:24px 0 56px}
   .findings-list{grid-template-columns:1fr}
+  .findings-list>*{padding-block:22px 26px}
+  .findings-list>*+*{border-left:0;border-top:1px solid var(--line)}
   .workbench{grid-template-columns:1fr;gap:28px}
   .settings{grid-template-columns:1fr 1fr}
   .numbers{grid-template-columns:1fr 1fr}
