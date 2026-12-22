@@ -458,6 +458,13 @@ Adding the price range's errors directly to the plan was tried first and rejecte
 
 `GET /api/forecast.csv` returns the forecast, its range and the actual price for use in another model.
 
+### Access for programs and AI agents
+
+* `GET /api/forecast?day=YYYY-MM-DD&resolution=hour|quarter`, `GET /api/risk?rule=…&trade_as=trader|battery` and `GET /api/accuracy` return JSON. The full description is at `/api/openapi.json`.
+* `POST /api/mcp` is a read-only MCP server with the same three answers as tools (`src/intraday_power_quant/mcp_server.py`). It supports the 2026-07-28 revision and the earlier ones back to 2025-03-26, without sessions or streaming.
+* Every answer has `answered_at` and `forecast.version`, a fingerprint of the forecast files, plus the days covered. The forecast is historical until the daily run exists (step 5 in `CHECKLIST.md`).
+* The limit is 60 requests a minute per address. It is counted per running server instance, so it discourages heavy use but is not a hard guarantee.
+
 ### Side project: oil stocks from space
 
 `public/oil.html` estimates the crude oil stored at Cushing, Oklahoma, from shadows inside 355 tanks with floating roofs. `scripts/build_oil_storage.py` collects the data (no keys needed) and `src/intraday_power_quant/oil_storage.py` holds the method.

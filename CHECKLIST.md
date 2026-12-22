@@ -47,9 +47,9 @@ A box is ticked when the step works, is tested, and is live. Steps are in build 
 - [ ] For each: score against the official forecast, and keep it only if it helps the price forecast
 
 ## 8. Access for programs and AI agents
-- [ ] Documented address that returns the forecast, range and risk
-- [ ] MCP server, so an AI assistant can ask for them
-- [ ] Limits on use, and the time and version of the forecast in every answer
+- [x] Documented address that returns the forecast, range and risk
+- [x] MCP server, so an AI assistant can ask for them
+- [x] Limits on use, and the time and version of the forecast in every answer
 
 ## 9. Tell the story on the front page
 - [ ] Dotted map of DK1 with wind farms, cables and weather points

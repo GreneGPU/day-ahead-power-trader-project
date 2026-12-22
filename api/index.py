@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from dataclasses import asdict, replace
+from datetime import date, datetime, timezone
 from functools import lru_cache
 import gzip
+import hashlib
 import json
 import math
 import os
@@ -11,7 +13,7 @@ import sys
 from typing import Any, Literal
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 
@@ -33,9 +35,10 @@ from intraday_power_quant.custom_strategy import (
 )
 from intraday_power_quant.forecast_risk import daily_risk
 from intraday_power_quant.latest_prices import latest_prices
+from intraday_power_quant.mcp_server import RateLimit, handle
 from intraday_power_quant.price_range import QUANTILES
 from intraday_power_quant.portfolio import book_period_summary, rolling_weights, simulate_battery_book, simulate_book
-from intraday_power_quant.lab_presets import LAB_NOTE, preset_rule_text, presets_for_setup, run_presets
+from intraday_power_quant.lab_presets import LAB_NOTE, preset_request, preset_rule_text, presets_for_setup, run_presets
 from intraday_power_quant.significance import significance_tests
 from intraday_power_quant.tuning import (
     DailyPnlCapture,
@@ -372,6 +375,168 @@ def price_range(days: int = Query(default=40, ge=1, le=120)) -> dict[str, Any]:
         **{name: selected[f"{column}_DKK"].round(1).tolist()
            for name, column in {"low": "Range_P10", "middle": "Range_P50", "high": "Range_P90"}.items()},
     })
+
+
+_public_limit = RateLimit()
+
+
+def _check_rate(request: Request) -> None:
+    caller = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else "")
+    if not _public_limit.allow(caller):
+        raise HTTPException(status_code=429, detail="At most 60 requests a minute.", headers={"Retry-After": "60"})
+
+
+@lru_cache(maxsize=1)
+def _forecast_label() -> dict[str, Any]:
+    """Which forecast an answer comes from: the same version always means the same numbers."""
+    history, _, manifest = _load_deployment_results()
+    data_dir = PROJECT_ROOT / "deployment_data"
+    digest = hashlib.sha256()
+    for name in ("predictions.csv.gz", "price_ranges.csv.gz"):
+        digest.update((data_dir / name).read_bytes())
+    days = _complete_dates(history)
+    return {"version": digest.hexdigest()[:12], "first_day": str(days[0]), "last_day": str(days[-1]),
+            "method": manifest["forecast_method"], "status": "Historical research. Not updated daily and not financial advice."}
+
+
+def _answer(content: dict[str, Any]) -> dict[str, Any]:
+    return _clean_json({"answered_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                        "forecast": _forecast_label(), **content})
+
+
+def _public_forecast(day: str | None = None, resolution: str = "hour") -> dict[str, Any]:
+    history, _, _ = _load_deployment_results()
+    label = _forecast_label()
+    if resolution not in ("hour", "quarter"):
+        raise ValueError("resolution must be hour or quarter.")
+    try:
+        wanted = date.fromisoformat(day or label["last_day"])
+    except (TypeError, ValueError):
+        raise ValueError("day must look like 2026-03-04.") from None
+    local = history["HourUTC"].dt.tz_convert("Europe/Copenhagen")
+    rows = history.loc[local.dt.date == wanted]
+    if rows.empty:
+        raise ValueError(f"No forecast for {wanted}. Days covered: {label['first_day']} to {label['last_day']}.")
+    table = pd.DataFrame({"time": rows["HourUTC"], "forecast": rows["Prediction_EUR"], "low": rows["Range_P10"],
+                          "middle": rows["Range_P50"], "high": rows["Range_P90"], "actual": rows["Actual_Price_EUR"]})
+    if resolution == "hour":
+        table = table.groupby(table["time"].dt.floor("h")).mean().drop(columns="time").reset_index()
+    table["time"] = table["time"].dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return _answer({"area": "DK1", "day": str(wanted), "resolution": resolution, "unit": "EUR/MWh",
+                    "range": "The price should land between low and high 8 times out of 10. Empty for the first 21 days.",
+                    "prices": table.round(2).astype(object).to_dict("records")})
+
+
+@lru_cache(maxsize=32)
+def _rule_risk(rule: str, trade_as: str) -> dict[str, Any]:
+    preset = next(p for p in presets_for_setup(trade_as) if p["name"] == rule)
+    request = preset_request(preset, trade_as)
+    history, _, _ = _load_deployment_results()
+    frame = prepare_custom_signals(history, request)
+    finite = pd.to_numeric(frame["Custom_Signal"], errors="coerce").notna()
+    frame = frame.loc[finite.idxmax():].reset_index(drop=True)
+    return {"rule_text": preset["desc"], **daily_risk(frame, run_custom_strategy(frame, request)[0], trade_as)}
+
+
+def _public_risk(rule: str | None = None, trade_as: str = "trader") -> dict[str, Any]:
+    setups = {"trader": "prop", "battery": "battery"}
+    if trade_as not in setups:
+        raise ValueError("trade_as must be trader or battery.")
+    names = [preset["name"] for preset in presets_for_setup(setups[trade_as])]
+    rule = rule or names[0]
+    if rule not in names:
+        raise ValueError(f"Unknown rule. Choose one of: {'; '.join(names)}.")
+    risk = _rule_risk(rule, setups[trade_as])
+    content: dict[str, Any] = {"rule": rule, "explanation": risk["rule_text"], "trade_as": trade_as, "unit": "DKK",
+                               "rules": names, "days_checked": risk["checked_days"]}
+    if not risk["enough_days"]:
+        return _answer({**content, "limits": None, "note": "This rule trades on too few days to say."})
+    last = risk["days"][-1]
+    return _answer({**content, "day": last["date"], "result": last["result"], "limits": [
+        {"chance": check["chance"], "limit": known["limit"], "average_result_beyond": known["beyond"],
+         "days_past_limit": check["past_limit"], "expected_days_past_limit": check["expected"]}
+        for known, check in zip(last["forecast"], risk["methods"]["forecast"])]})
+
+
+def _public_accuracy() -> dict[str, Any]:
+    _, metrics, _ = _load_deployment_results()
+    main = metrics[0]
+    check = json.loads((PROJECT_ROOT / "deployment_data" / "price_range_check.json").read_text(encoding="utf-8"))
+    return _answer({"unit": "EUR/MWh", "average_miss": round(main["MAE"], 2), "rows": main["Test_Rows"],
+                    "range": {"aim": 0.8, "held": round(check["all"]["inside"], 3), "days": check["days"],
+                              "likely_between": [round(value, 3) for value in check["inside_interval"]]}})
+
+
+def _tool(title: str, description: str, run: Any, **properties: dict[str, Any]) -> dict[str, Any]:
+    return {"title": title, "description": description, "run": run,
+            "inputSchema": {"type": "object", "properties": properties, "additionalProperties": False}}
+
+
+MCP_TOOLS = {
+    "get_price_forecast": _tool(
+        "Price forecast for one day",
+        "Forecast day-ahead electricity prices in western Denmark (DK1) for one delivery day, with a likely range and the actual "
+        "price. Historical days only; without a day it returns the last one covered.", _public_forecast,
+        day={"type": "string", "description": "Danish delivery day, such as 2026-03-04"},
+        resolution={"type": "string", "enum": ["hour", "quarter"], "description": "Default hour"}),
+    "get_rule_risk": _tool(
+        "Possible loss of a trading rule",
+        "How much a simple trading rule could lose in a day, known before the day, and how often the limit was passed. "
+        "The answer lists all rule names.", _public_risk,
+        rule={"type": "string", "description": "Exact rule name; leave out for the first one"},
+        trade_as={"type": "string", "enum": ["trader", "battery"], "description": "Default trader"}),
+    "get_accuracy": _tool("Accuracy of the forecast", "Average miss of the forecast and how often prices landed in the range.",
+                          _public_accuracy),
+}
+
+
+@app.get("/api/forecast")
+def public_forecast(request: Request, day: str | None = Query(default=None, max_length=10),
+                    resolution: Literal["hour", "quarter"] = "hour") -> dict[str, Any]:
+    """Forecast, likely range and actual price for one Danish delivery day."""
+    _check_rate(request)
+    try:
+        return _public_forecast(day, resolution)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/risk")
+def public_risk(request: Request, rule: str | None = Query(default=None, max_length=80),
+                trade_as: Literal["trader", "battery"] = "trader") -> dict[str, Any]:
+    """Possible loss of one ready-made rule on the last day, and how often its limits were passed."""
+    _check_rate(request)
+    try:
+        return _public_risk(rule, trade_as)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/accuracy")
+def public_accuracy(request: Request) -> dict[str, Any]:
+    """Average miss of the forecast, and how often prices landed in the range."""
+    _check_rate(request)
+    return _public_accuracy()
+
+
+@app.post("/api/mcp")
+async def mcp(request: Request) -> Response:
+    """MCP server for AI assistants: the same three answers as tools."""
+    origin = request.headers.get("origin")
+    if origin and origin.split("://")[-1] != request.headers.get("host"):
+        return Response(status_code=403)  # another website must not use a visitor's browser to call this
+    _check_rate(request)
+    raw = await request.body()
+    try:
+        if len(raw) > 20_000:
+            raise ValueError
+        body = json.loads(raw)
+    except ValueError:
+        return Response(json.dumps({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Send valid JSON under 20 kB."}}),
+                        status_code=400, media_type="application/json")
+    status, answer = handle(body, request.headers, MCP_TOOLS)
+    return Response(json.dumps(answer) if answer is not None else None, status_code=status,
+                    media_type="application/json" if answer is not None else None)
 
 
 @app.get("/api/forecast.csv")
