@@ -2,8 +2,10 @@
 
     python scripts/build_oil_storage.py            # collect what is missing, then rebuild the page's data
     python scripts/build_oil_storage.py --offline  # rebuild from the images already collected
+    python scripts/build_oil_storage.py --update   # the daily job: add new images, never change old estimates
+    python scripts/build_oil_storage.py --tanks    # also fetch the tank outlines again
 
-Needs Pillow for the picture. Images are kept in data/satellite (not in git). Free sources, no keys:
+A rebuild needs Pillow for the pictures. Images are kept in data/satellite (not in git). Free sources, no keys:
 Sentinel-2 through Microsoft's Planetary Computer, tank outlines from OpenStreetMap, stocks from the
 US Energy Information Administration.
 """
@@ -33,12 +35,15 @@ from intraday_power_quant.oil_storage import (  # noqa: E402
 )
 
 CACHE = ROOT / "data" / "satellite"
+TANKS = Path(__file__).with_name("cushing_tanks.json")  # in git, so every run measures the same tanks
 OUTPUT = ROOT / "public" / "data"
 PLANETARY = "https://planetarycomputer.microsoft.com/api"
 LEFT, BOTTOM, RIGHT, TOP = 701300, 3977800, 706300, 3988600  # metres, UTM zone 14 north
 SERIES = "PET.W_EPC0_SAX_YCUOK_MBBL.W"
 SMALLEST_TANK_M = 35
 FIRST_YEAR, FIRST_ESTIMATE = 2018, "2021-01-01"
+TILE = "14SPE"
+WORST_MISS = 4.0  # million barrels; an update that scores worse than this is stopped
 
 
 def _read(url: str, body: dict | None = None, form: dict | None = None) -> bytes:
@@ -55,6 +60,17 @@ def _read(url: str, body: dict | None = None, form: dict | None = None) -> bytes
     raise RuntimeError("unreachable")
 
 
+def scene_details(item: dict) -> dict:
+    """What is needed from one catalogue entry. The names of the sun's position changed in December 2026."""
+    info = item["properties"]
+    zenith, azimuth = info.get("s2:mean_solar_zenith"), info.get("s2:mean_solar_azimuth")
+    if zenith is None and info.get("view:sun_elevation") is not None:
+        zenith = 90 - info["view:sun_elevation"]
+    return {"id": item["id"], "date": info["datetime"], "zen": zenith,
+            "azi": azimuth if azimuth is not None else info.get("view:sun_azimuth"),
+            "base": info.get("s2:processing_baseline", "0")}
+
+
 def collect_scenes() -> None:
     """The newest processing of every image with under 35% cloud over the whole tile."""
     newest: dict[str, tuple] = {}
@@ -62,14 +78,16 @@ def collect_scenes() -> None:
         found = json.loads(_read(f"{PLANETARY}/stac/v1/search", body={
             "collections": ["sentinel-2-l2a"], "intersects": {"type": "Point", "coordinates": [-96.74, 35.97]},
             "datetime": f"{year}-01-01/{year}-12-31", "limit": 500,
-            "query": {"eo:cloud_cover": {"lt": 35}, "s2:mgrs_tile": {"eq": "14SPE"}}}))
+            "query": {"eo:cloud_cover": {"lt": 35}}}))
         for item in found["features"]:
-            info = item["properties"]
-            key = (info.get("s2:processing_baseline", "0"), item["id"])
-            day = info["datetime"][:10]
+            if f"_T{TILE}_" not in item["id"]:  # the neighbouring tile overlaps this one
+                continue
+            scene = scene_details(item)
+            key, day = (scene["base"], scene["id"]), scene["date"][:10]
             if day not in newest or key > newest[day][0]:
-                newest[day] = (key, {"id": item["id"], "date": info["datetime"], "zen": info.get("s2:mean_solar_zenith"),
-                                     "azi": info.get("s2:mean_solar_azimuth"), "base": key[0]})
+                newest[day] = (key, scene)
+    if not newest:
+        raise ValueError("The image catalogue gave no images.")
     scenes = [entry for _, (_, entry) in sorted(newest.items())]
     (CACHE / "scenes.json").write_text(json.dumps(scenes), encoding="utf-8")
 
@@ -93,7 +111,7 @@ def collect_scenes() -> None:
 def collect_tanks() -> None:
     query = '[out:json][timeout:60];(way["man_made"="storage_tank"](35.89,-96.82,36.03,-96.70););out geom tags;'
     found = json.loads(_read("https://overpass-api.de/api/interpreter", form={"data": query}))
-    (CACHE / "osm_tanks.json").write_text(json.dumps(found["elements"]), encoding="utf-8")
+    save_tanks(found["elements"])
 
 
 def collect_stock() -> None:
@@ -130,16 +148,21 @@ def to_metres(lat: np.ndarray, lon: np.ndarray) -> tuple[np.ndarray, np.ndarray]
     return 500000 + scale * x, scale * y
 
 
-def load_tanks() -> np.ndarray:
+def save_tanks(ways: list[dict]) -> None:
+    """Middle and diameter in metres of every tank large enough to measure."""
     rows = []
-    for way in json.loads((CACHE / "osm_tanks.json").read_text(encoding="utf-8")):
+    for way in ways:
         x, y = to_metres(np.array([p["lat"] for p in way["geometry"]]), np.array([p["lon"] for p in way["geometry"]]))
         rows.append(((x.min() + x.max()) / 2, (y.min() + y.max()) / 2, (np.ptp(x) + np.ptp(y)) / 2))
     tanks = np.array(rows)
     edge = 200
     inside = ((tanks[:, 0] > LEFT + edge) & (tanks[:, 0] < RIGHT - edge)
               & (tanks[:, 1] > BOTTOM + edge) & (tanks[:, 1] < TOP - edge))
-    return tanks[inside & (tanks[:, 2] >= SMALLEST_TANK_M)]
+    TANKS.write_text(json.dumps(np.round(tanks[inside & (tanks[:, 2] >= SMALLEST_TANK_M)], 2).tolist()), encoding="utf-8")
+
+
+def load_tanks() -> np.ndarray:
+    return np.array(json.loads(TANKS.read_text(encoding="utf-8")))
 
 
 def measure(tanks: np.ndarray):
@@ -164,9 +187,43 @@ def measure(tanks: np.ndarray):
     return days, np.array([scene["zen"] for scene in scenes]), depth, reference, images
 
 
-def build() -> dict:
-    from PIL import Image
+def check_update(old: dict, new: dict) -> None:
+    """Stop rather than publish when something went missing or the numbers make no sense."""
+    problems = []
+    if not set(old["days"]) <= set(new["days"]):
+        problems.append("images used before are missing")
+    if len(new["stock"]) < len(old["stock"]) or new["stock"][-1][0] < old["stock"][-1][0]:
+        problems.append("official figures are missing")
+    highest = max(value for _, value in new["stock"])
+    if any(not 0 < value < 1.3 * highest for _, value in new["estimates"]):
+        problems.append("an estimate is outside what the tanks could hold")
+    if new["scores"]["estimate"]["miss"] > WORST_MISS:
+        problems.append("the estimates miss by too much")
+    if new["tanks"] != old["tanks"]:
+        problems.append("the number of tanks changed")
+    if problems:
+        raise ValueError("Not updated: " + "; ".join(problems) + ".")
 
+
+def stock_is_due(newest: str, today: date) -> bool:
+    """A Friday's figure is published the Wednesday after, so the next one is out 12 days after the newest Friday."""
+    return (today - date.fromisoformat(newest)).days >= 7 + PUBLISHED_AFTER_DAYS
+
+
+def refresh_stock(old: dict) -> None:
+    """Ask for official figures only when a new one is due, and go on with the published ones if that fails."""
+    if stock_is_due(old["stock"][-1][0], date.today()):
+        try:
+            collect_stock()
+            return
+        except (OSError, ValueError, zlib.error) as error:
+            print(f"::warning::No new official figures: {error}")
+    rows = [[day.replace("-", ""), value * 1000] for day, value in old["stock"]]
+    (CACHE / "stock.json").write_text(json.dumps(rows), encoding="utf-8")
+
+
+def build(old: dict | None = None) -> dict:
+    """The page's data. With ``old``, only add to it: estimates that were published stay as they were."""
     tanks = load_tanks()
     days, zenith, depth, reference, images = measure(tanks)
     rows = json.loads((CACHE / "stock.json").read_text(encoding="utf-8"))
@@ -181,6 +238,14 @@ def build() -> dict:
     scored = np.abs((stock.index[place] - days).days) <= 3
     estimate = estimate_as_known(number, depth, zenith, np.where(scored, actual, np.nan),
                                  np.where(scored, actual_day, np.inf), (pd.Timestamp(FIRST_ESTIMATE) - start).days)
+    live = list(old.get("live", [])) if old else []
+    if old:
+        published = dict(old["estimates"])
+        for index, day in enumerate(str(day.date()) for day in days):
+            if day in published:
+                estimate[index] = published[day]
+            elif np.isfinite(estimate[index]):
+                live.append([day, round(estimate[index], 2), date.today().isoformat()])
     use = np.isfinite(estimate) & scored
     train = (days.year <= 2022) & scored
     frozen = fit_predict(depth, zenith, actual, train, np.arange(len(days)))
@@ -201,7 +266,15 @@ def build() -> dict:
         # One character per tank: 0 to 9, from the emptiest to the fullest it has been, or - when it was not there.
         "full": ["".join(str(min(9, int(v * 10))) if np.isfinite(v) else "-" for v in row) for row in full],
         "missing": int(np.isnan(depth).any(axis=0).sum()),
+        # Estimates made by the daily job: the image's day, the estimate and the day it was made.
+        "live": live,
     }
+    if old:
+        result["example"] = old["example"]
+        check_update(old, result)
+        return result
+    from PIL import Image
+
     OUTPUT.mkdir(parents=True, exist_ok=True)
     # One large tank with a low sun, at its fullest and its emptiest.
     winter = np.flatnonzero(zenith > 50)
@@ -215,17 +288,31 @@ def build() -> dict:
         row, col = int((TOP - tanks[tank, 1]) / 10), int((tanks[tank, 0] - LEFT) / 10)
         crop = np.clip(images[index][row - 9:row + 10, col - 9:col + 10] / 7000, 0, 1) ** 0.8 * 255
         Image.fromarray(crop.astype("uint8")).resize((380, 380), Image.Resampling.BICUBIC).save(OUTPUT / f"tank-{name}.webp", quality=80)
-    (OUTPUT / "oil-storage.json").write_text(json.dumps(result, separators=(",", ":"), allow_nan=False), encoding="utf-8")
     picture = (np.clip(reference / 6000, 0, 1) ** 0.8 * 255).astype("uint8")
     Image.fromarray(picture).resize((1000, 2160), Image.Resampling.BICUBIC).save(OUTPUT / "cushing.webp", quality=72)
     return result
 
 
-if __name__ == "__main__":
+def main() -> None:
     CACHE.mkdir(parents=True, exist_ok=True)
+    page = OUTPUT / "oil-storage.json"
+    old = json.loads(page.read_text(encoding="utf-8")) if "--update" in sys.argv else None
     if "--offline" not in sys.argv:
+        jobs = [collect_scenes, (lambda: refresh_stock(old)) if old else collect_stock] + ([collect_tanks] if "--tanks" in sys.argv or not TANKS.exists() else [])
         with ThreadPoolExecutor(3) as pool:
-            for job in [pool.submit(collect_scenes), pool.submit(collect_tanks), pool.submit(collect_stock)]:
+            for job in [pool.submit(job) for job in jobs]:
                 job.result()
-    built = build()
-    print(json.dumps({key: built[key] for key in ("tanks", "images", "first", "last", "missing", "example", "scores")}, indent=1))
+    built = build(old)
+    if old and (built["days"], built["stock"]) == (old["days"], old["stock"]):
+        print("Nothing new.")
+        return
+    page.write_text(json.dumps(built, separators=(",", ":"), allow_nan=False), encoding="utf-8")
+    if old:
+        print("New images:", ", ".join(day for day in built["days"] if day not in old["days"]) or "none",
+              "| newest official figure:", built["stock"][-1][0])
+    else:
+        print(json.dumps({key: built[key] for key in ("tanks", "images", "first", "last", "missing", "example", "scores")}, indent=1))
+
+
+if __name__ == "__main__":
+    main()

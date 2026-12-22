@@ -71,3 +71,44 @@ def test_saved_page_data_is_complete():
     actual, scores = dict(data["stock"]), data["scores"]
     assert scores["estimate"]["images"] <= len(data["estimates"]) and min(actual.values()) > 0
     assert scores["last_week"]["miss"] < scores["estimate"]["miss"] < scores["year_ago"]["miss"]  # as the page says
+
+
+@pytest.fixture
+def job(monkeypatch):
+    import sys
+
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    sys.modules.pop("build_oil_storage", None)
+    import build_oil_storage
+
+    return build_oil_storage
+
+
+def test_both_ways_the_catalogue_names_the_sun_are_read(job):
+    common = {"datetime": "2026-12-19T17:17:31Z", "s2:processing_baseline": "05.13"}
+    old = job.scene_details({"id": "a", "properties": {**common, "s2:mean_solar_zenith": 60.9, "s2:mean_solar_azimuth": 163.6}})
+    new = job.scene_details({"id": "a", "properties": {**common, "view:sun_elevation": 29.1, "view:sun_azimuth": 163.6}})
+    assert new["zen"] == pytest.approx(old["zen"]) and new["azi"] == old["azi"]
+
+
+def test_an_update_that_loses_data_or_makes_no_sense_is_stopped(job):
+    page = json.loads((ROOT / "public" / "data" / "oil-storage.json").read_text(encoding="utf-8"))
+    job.check_update(page, page)
+    for change in ({"days": page["days"][1:]}, {"stock": page["stock"][:-1]}, {"tanks": page["tanks"] - 1},
+                   {"estimates": [*page["estimates"], ["2027-01-01", 400.0]]}):
+        with pytest.raises(ValueError, match="Not updated"):
+            job.check_update(page, page | change)
+
+
+def test_official_figures_are_only_asked_for_when_due_and_a_refusal_is_survived(job, monkeypatch, tmp_path):
+    from datetime import date
+
+    assert not job.stock_is_due("2026-12-11", date(2026, 12, 22)) and job.stock_is_due("2026-12-11", date(2026, 12, 23))
+
+    def refuse():
+        raise OSError("403")
+
+    monkeypatch.setattr(job, "CACHE", tmp_path)
+    monkeypatch.setattr(job, "collect_stock", refuse)
+    job.refresh_stock({"stock": [["2020-01-03", 35.5]]})
+    assert json.loads((tmp_path / "stock.json").read_text(encoding="utf-8")) == [["20200103", 35500.0]]

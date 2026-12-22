@@ -478,6 +478,8 @@ Adding the price range's errors directly to the plan was tried first and rejecte
 
 `scripts/build_story.py` builds `public/data/story.json`: the dotted map (region outlines and wind turbines from OpenStreetMap) and one ordinary forecast day, chosen because its average error is closest to the usual one. `GET /api/power-now` returns Energinet's latest five-minute reading for DK1, kept for a minute: production, the flow on each cable, and demand as production plus net import.
 
+`GET /api/price-today` explains the day's price in a few sentences (`src/intraday_power_quant/price_today.py`): the average against the past 30 days, the wind forecast against its usual level, Germany's price, and the cheapest and most expensive hour. Wind is only named as the likely reason when its forecast was more than 25% from usual and the price moved the other way, which was the case on 85% of such days from 30 August to 23 December 2026. If the data is missing or not from today, the page shows its general text instead.
+
 ### Outages
 
 Companies must publish outages of cables and power plants as market messages, free from Nord Pool. `scripts/collect_outages.py` downloads every version for DK1, and `src/intraday_power_quant/outages.py` rebuilds what was known at 11:30 the day before each delivery day, counting each unit once. `GET /api/outages` lists what is out of service now.
@@ -488,7 +490,9 @@ Companies must publish outages of cables and power plants as market messages, fr
 
 `public/oil.html` estimates the crude oil stored at Cushing, Oklahoma, from shadows inside 355 tanks with floating roofs. `scripts/build_oil_storage.py` collects the data (no keys needed) and `src/intraday_power_quant/oil_storage.py` holds the method.
 
-* **Data:** 269 almost cloud-free Sentinel-2 images since 2018 (10 m pixels), tank outlines from OpenStreetMap, weekly stocks from the US Energy Information Administration.
+The page updates itself: `.github/workflows/oil.yml` runs `python scripts/build_oil_storage.py --update` every day at 17:43 UTC and commits `public/data/oil-storage.json` when there is a new clear image or official figure, which also deploys the site. Images appear about two days after a satellite pass (every two to five days) and cloudy ones are skipped. Published estimates are never changed; `live` in the file lists those made by the daily job, with the day each was made. The update stops without publishing if data is missing or the numbers make no sense. If the US statistics site refuses, the last official figures are kept.
+
+* **Data:** 269 almost cloud-free Sentinel-2 images since 2018 (10 m pixels) at the first build, more since, tank outlines from OpenStreetMap, weekly stocks from the US Energy Information Administration.
 * **Method:** line up each image, cut out each tank with the sun on the same side, compare the shaded with the lit side of the roof, divide by the sun's angle, then a ridge regression to the total. Measurements from before a tank was built are left out.
 * **Score:** each of the 185 images since 2021 is estimated using only stock figures published before it. Average miss 2.3 million barrels, correlation 0.90. The last published figure misses by 1.2, so the images do not beat it, and adding them to it did not help. A figure from a year earlier misses by 8.4. If learning stops after 2022, the miss on later images is 3.5.
 * **Choices:** the shadow measure and penalty were chosen on 2018 to 2022, but first results for later years had already been seen by then.

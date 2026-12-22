@@ -45,6 +45,7 @@
   <div class="page-head">
     <h1>How much oil is in the tanks?</h1>
     <p id="lede">Cushing, Oklahoma, is where US crude oil futures are delivered. Its tanks have roofs that float on the oil: when a tank empties, the roof sinks and the wall throws a longer shadow on it. I measure those shadows in free satellite images to estimate the stock.</p>
+    <p class="note" id="fresh" hidden></p>
   </div>
   <div class="board">
     <section aria-labelledby="map-title">
@@ -78,7 +79,7 @@
   </div></details>
   <details class="more"><summary><b>How it works</b><span>From image to barrels</span></summary><div class="body">
     <p>I use Sentinel-2 images with almost no cloud or snow over the tanks. One pixel is 10 metres, so a large tank is only 6 to 8 pixels wide. Each image is lined up with the others, and each tank is cut out and turned so the sun is always on the same side.</p>
-    <p>The shadow is how much darker the sunny side of the roof is than the far side, divided by how low the sun stands. A regression then turns all the shadows into one total. It is refitted for every image, using only official figures published before that image was taken.</p>
+    <p>The shadow is how much darker the sunny side of the roof is than the far side, divided by how low the sun stands. A regression then turns all the shadows into one total. It is refitted for every image, using only official figures published before that image was taken. Images arrive about two days after the satellite passes, and cloudy ones are skipped. A published estimate is never changed afterwards.</p>
     <p>I chose the method on 2018 to 2022, but I had already seen first results for later years when I did. Small changes to it made little difference.</p>
   </div></details>
 </main>
@@ -112,7 +113,8 @@ function drawChart(){
 function pick(){
   const day=data.days[shown],estimate=data.estimates.find(row=>row[0]===day),stock=data.stock.reduce((a,b)=>Math.abs(time(b[0])-time(day))<Math.abs(time(a[0])-time(day))?b:a);
   $('dayText').textContent=date(day);$('day').setAttribute('aria-valuetext',date(day));
-  $('dayNote').textContent=estimate?`Estimate ${one(estimate[1])} million barrels. Official figure that week: ${one(stock[1])}.`:`Official figure that week: ${one(stock[1])} million barrels. Images before 2021 were only used to learn from.`;
+  const official=Math.abs(time(stock[0])-time(day))<=3*864e5?`Official figure that week: ${one(stock[1])}.`:'The official figure for that week is not in yet.';
+  $('dayNote').textContent=estimate?`Estimate ${one(estimate[1])} million barrels. ${official}`:`${official} Images before 2021 were only used to learn from.`;
   drawMap();drawChart();
 }
 fetch('/data/oil-storage.json').then(response=>{if(!response.ok)throw new Error();return response.json()}).then(loaded=>{
@@ -121,6 +123,8 @@ fetch('/data/oil-storage.json').then(response=>{if(!response.ok)throw new Error(
   $('verdict').textContent=`From ${s.estimate.images} images since 2021, the shadows follow the official stock well. They do not beat it: repeating the last published figure misses by only ${one(s.last_week.miss)}. The method would be worth more in places that report rarely, though it needs some official figures to learn from.`;
   $('rows').innerHTML=[['Shadows in the image',s.estimate],['Last published figure',s.last_week],['The figure from a year earlier',s.year_ago],['Shadows, learning stopped after 2022',s.frozen]].map(([name,row])=>`<tr><td>${name}</td><td class="num">${row.images}</td><td class="num">${one(row.miss)}</td><td class="num">${row.correlation.toFixed(2)}</td></tr>`).join('');
   $('compare').textContent=`Misses are in million barrels. The last row stops learning after 2022 and is scored on 2023 onwards, where the refitted version misses by ${one(s.refitted_same.miss)}. So the shadows alone keep working for years, but drift: that version came out ${one(Math.abs(s.frozen.bias))} too ${s.frozen.bias<0?'low':'high'} on average.`;
+  const newest=data.estimates.at(-1),lastWeek=data.stock.at(-1);
+  $('fresh').textContent=`Checked for new images every day. The newest clear one is from ${date(newest[0])} and gives ${one(newest[1])} million barrels. The newest official figure is ${one(lastWeek[1])}, for ${date(lastWeek[0])}.`;$('fresh').hidden=false;
   if(data.example){$('fullText').textContent=`High roof, short shadow. ${date(data.example.full)}`;$('emptyText').textContent=`Low roof, long shadow. ${date(data.example.empty)}`}
   $('day').max=data.days.length-1;$('day').value=shown=data.days.length-1;pick();
   picture.onload=drawMap;picture.src='/data/cushing.webp';

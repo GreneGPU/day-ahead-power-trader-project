@@ -56,6 +56,7 @@ A box is ticked when the step works, is tested, and is live. Steps are in build 
 - [ ] Weather points on the map
 - [x] The stages from production to demand, each with its own live number
 - [x] Three-layer picture (data, structure, range), drawn from real results
+- [x] What set the price today, explained from the day's data
 - [ ] Contact button
 
 ## 10. Side project: oil stocks from space
@@ -65,3 +66,4 @@ Cushing, Oklahoma, stores much of the US crude oil in tanks with floating roofs.
 - [x] Estimate the total stock, scored on later weeks against the official US figures
 - [x] Compare with simply repeating last week's figure
 - [x] A page with the tanks, the estimate and the score
+- [ ] Updates itself every day when there is a new clear image or official figure
