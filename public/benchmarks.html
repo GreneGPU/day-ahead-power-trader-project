@@ -130,7 +130,7 @@
     <div data-setup-control="prop" hidden><label for="startingCapital">Starting capital DKK</label><input id="startingCapital" type="number" min="1000" step="10000" value="100000"></div>
     <div data-setup-control="prop" hidden><label for="positionSize">Position size MWh</label><input id="positionSize" type="number" min="0.1" step="1" value="10"></div>
     <div data-setup-control="prop" hidden><label for="transactionCost">Trading cost DKK/MWh</label><input id="transactionCost" type="number" min="0" step="0.01" value="0.41"></div>
-    <div data-setup-control="prop" hidden><label for="dailyLossLimit">Daily loss limit DKK</label><input id="dailyLossLimit" type="number" min="0" step="500" value="5000"></div>
+    <div data-setup-control="prop" hidden><label for="dailyLossLimit">Daily loss limit DKK (0 is off)</label><input id="dailyLossLimit" type="number" min="0" step="500" value="0"></div>
     <button id="run" class="btn btn-primary">Recalculate</button>
     </div>
     <p class="note" style="margin-top:14px">Recalculating takes one to three minutes.</p>
@@ -259,7 +259,7 @@ function updateSetupUI(){
   document.querySelectorAll('[data-setup-control]').forEach(control=>{control.hidden=!control.dataset.setupControl.split(' ').includes(state.tradingSetup)});
   $('#batteryNote').hidden=state.tradingSetup!=='battery'; $('#propNote').hidden=!isProp(); $('#imbalanceChartCard').hidden=!isProp(); $('#forecastLegend').hidden=false;
   $('#pageLede').textContent=isProp()?'Each strategy buys and sells 10 MWh at a time, using the same price forecast. Settings are chosen on earlier days, then tested on 20 later days.':'Each strategy runs the same battery (100 MWh, 25 MW) with the same price forecast. Settings are chosen on earlier days, then tested on 20 later days.';
-  $('#whyDifferent').textContent=`The front page tests the same fixed rules over 30 days, so its profits differ from these 20 days.${isProp()?' Traders here also stop for the day after losing 5,000 DKK, which the front page does not do.':''}`;
+  $('#whyDifferent').textContent=`The front page tests the same fixed rules over 30 days, so its profits differ from these 20 days.`;
   $('#buyLegend').textContent=isProp()?'Buying':'Charging'; $('#sellLegend').textContent=isProp()?'Selling':'Selling';
   $('#strategyGuideIntro').textContent=isProp()?'Forecasts decide when to buy and sell. Real prices decide what that earned. Anything still open at the end of the day is settled at the imbalance price.':'Charging means buying electricity and storing it, discharging means selling it. Forecasts decide when, and real prices decide what that earned.';
   $('#tradeLogTitle').textContent=isProp()?'Every trade':'Every charge and discharge';

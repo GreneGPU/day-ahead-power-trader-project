@@ -56,3 +56,11 @@ A box is ticked when the step works, is tested, and is live. Steps are in build 
 - [ ] The stages from production to demand, each with its own live number
 - [ ] Three-layer picture (data, structure, range), drawn from real results
 - [ ] Contact button
+
+## 10. Side project: oil stocks from space
+Cushing, Oklahoma, stores much of the US crude oil in tanks with floating roofs. The lower the roof, the longer the shadow inside the tank.
+- [ ] Collect free satellite images (Sentinel-2) and tank outlines
+- [ ] Measure the shadow in each tank
+- [ ] Estimate the total stock, scored on later weeks against the official US figures
+- [ ] Compare with simply repeating last week's figure
+- [ ] A page with the tanks, the estimate and the score

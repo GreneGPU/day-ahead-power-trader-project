@@ -451,7 +451,7 @@ Adding the price range's errors directly to the plan was tried first and rejecte
 
 ### Why the front page and the benchmarks differ
 
-The same fixed rule gives the same result on both when the settings match (`tests/test_forecast_risk.py` checks this). By default they do not: the front page covers the last 30 days without a daily loss limit, and the benchmarks cover the last 20 days with a trader's daily loss limit of 5,000 DKK.
+The same fixed rule gives the same result on both when the settings match (`tests/test_forecast_risk.py` checks this). By default only the period differs: the front page covers the last 30 days and the benchmarks the last 20. Neither uses a daily loss limit; both let you set one.
 
 ### Benchmark tuning
 

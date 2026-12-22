@@ -30,7 +30,7 @@ DEFAULT_PROP = {
     "initial_capital_dkk": 100_000,
     "position_size_mwh": 10,
     "transaction_cost_dkk_per_mwh": 0.41,
-    "max_daily_loss_dkk": 5_000,
+    "max_daily_loss_dkk": None,  # as on the front page
 }
 
 
