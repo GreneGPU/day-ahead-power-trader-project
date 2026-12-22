@@ -16,7 +16,7 @@ def modern(method, params=None, **headers):
     params = {**(params or {}), "_meta": {"io.modelcontextprotocol/protocolVersion": MODERN,
                                          "io.modelcontextprotocol/clientCapabilities": {}}}
     sent = {"MCP-Protocol-Version": MODERN, "Mcp-Method": method} | ({"Mcp-Name": params["name"]} if "name" in params else {})
-    return client.post("/api/mcp", json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params}, headers=sent | headers)
+    return client.post("/api/assistant", json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params}, headers=sent | headers)
 
 
 def test_forecast_for_a_day_has_version_range_and_actual():
@@ -58,17 +58,17 @@ def test_current_protocol_refusals():
         response = modern("tools/list", **bad)
         assert response.status_code == 400 and response.json()["error"]["code"] == -32020
     assert modern("tools/call", {"name": "get_accuracy"}, **{"Mcp-Name": "other"}).json()["error"]["code"] == -32020
-    old = client.post("/api/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, headers={"MCP-Protocol-Version": "1999-01-01"})
+    old = client.post("/api/assistant", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, headers={"MCP-Protocol-Version": "1999-01-01"})
     assert old.status_code == 400 and old.json()["error"]["code"] == -32022
-    assert client.post("/api/mcp", content="not json", headers={"Content-Type": "application/json"}).status_code == 422
-    assert client.post("/api/mcp", json=[]).status_code == 400
+    assert client.post("/api/assistant", content="not json", headers={"Content-Type": "application/json"}).status_code == 422
+    assert client.post("/api/assistant", json=[]).status_code == 400
     assert modern("tools/list", Origin="https://elsewhere.example").status_code == 403
-    assert client.get("/api/mcp").status_code == 405
+    assert client.get("/api/assistant").status_code == 405
 
 
 def test_earlier_protocol_with_a_handshake():
     def send(method, headers=None, **rest):
-        return client.post("/api/mcp", json={"jsonrpc": "2.0", "method": method, **rest}, headers=headers)
+        return client.post("/api/assistant", json={"jsonrpc": "2.0", "method": method, **rest}, headers=headers)
 
     hello = send("initialize", id=1, params={"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}})
     assert hello.json()["result"]["protocolVersion"] == "2025-06-18"

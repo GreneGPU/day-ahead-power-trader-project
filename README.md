@@ -461,9 +461,13 @@ Adding the price range's errors directly to the plan was tried first and rejecte
 ### Access for programs and AI agents
 
 * `GET /api/forecast?day=YYYY-MM-DD&resolution=hour|quarter`, `GET /api/risk?rule=…&trade_as=trader|battery` and `GET /api/accuracy` return JSON. The full description is at `/api/openapi.json`.
-* `POST /api/mcp` is a read-only MCP server with the same three answers as tools (`src/intraday_power_quant/mcp_server.py`). It supports the 2026-07-28 revision and the earlier ones back to 2025-03-26, without sessions or streaming.
+* `POST /api/assistant` is a read-only MCP server with the same three answers as tools (`src/intraday_power_quant/mcp_server.py`). It supports the 2026-07-28 revision and the earlier ones back to 2025-03-26, without sessions or streaming.
 * Every answer has `answered_at` and `forecast.version`, a fingerprint of the forecast files, plus the days covered. The forecast is historical until the daily run exists (step 5 in `CHECKLIST.md`).
 * The limit is 60 requests a minute per address. It is counted per running server instance, so it discourages heavy use but is not a hard guarantee.
+
+### The front page's map and layers
+
+`scripts/build_story.py` builds `public/data/story.json`: the dotted map (region outlines and wind turbines from OpenStreetMap) and one ordinary forecast day, chosen because its average error is closest to the usual one. `GET /api/power-now` returns Energinet's latest five-minute reading for DK1, kept for a minute: production, the flow on each cable, and demand as production plus net import.
 
 ### Side project: oil stocks from space
 

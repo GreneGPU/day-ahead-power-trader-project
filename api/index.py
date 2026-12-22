@@ -35,6 +35,7 @@ from intraday_power_quant.custom_strategy import (
 )
 from intraday_power_quant.forecast_risk import daily_risk
 from intraday_power_quant.latest_prices import latest_prices
+from intraday_power_quant.power_now import power_now
 from intraday_power_quant.mcp_server import RateLimit, handle
 from intraday_power_quant.price_range import QUANTILES
 from intraday_power_quant.portfolio import book_period_summary, rolling_weights, simulate_battery_book, simulate_book
@@ -519,10 +520,11 @@ def public_accuracy(request: Request) -> dict[str, Any]:
     return _public_accuracy()
 
 
-@app.post("/api/mcp")
+@app.post("/api/assistant")
+@app.post("/api/mcp", include_in_schema=False)
 def mcp(request: Request, body: Any = Body(default=None)) -> Response:
     """MCP server for AI assistants: the same three answers as tools."""
-    # Not an async function: on Vercel the only one in this app answered every request with an empty 200.
+    # Two addresses: on the live site, answers from /api/mcp arrived without their body in testing, cause unknown.
     origin = request.headers.get("origin")
     if origin and origin.split("://")[-1] != request.headers.get("host"):
         return Response(status_code=403)  # another website must not use a visitor's browser to call this
@@ -771,6 +773,17 @@ def get_latest_dk1_prices(response: Response):
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise HTTPException(status_code=502, detail="Energinet prices are temporarily unavailable. Try again later.") from exc
     response.headers["Cache-Control"] = "public, max-age=60, s-maxage=600"
+    return data
+
+
+@app.get("/api/power-now")
+def get_power_now(response: Response) -> dict[str, Any]:
+    """Production, cable flows and demand in western Denmark, at most a few minutes old."""
+    try:
+        data = power_now()
+    except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
+        raise HTTPException(status_code=502, detail="Energinet readings are temporarily unavailable. Try again later.") from exc
+    response.headers["Cache-Control"] = "public, max-age=60, s-maxage=60, stale-while-revalidate=300"
     return data
 
 

@@ -27,3 +27,4 @@ mlartifacts/
 !.env.example
 
 data/satellite/
+data/map/

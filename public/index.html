@@ -9,10 +9,12 @@
   <link rel="stylesheet" href="/site.css">
   <link rel="stylesheet" href="/strategy-lab.css">
   <link rel="stylesheet" href="/intro-film.css">
+  <link rel="stylesheet" href="/story.css">
   <script src="/analytics.js" defer></script>
   <script src="/replay-math.js" defer></script>
   <script src="/strategy-lab.js" defer></script>
   <script src="/intro-film.js" defer></script>
+  <script src="/story.js" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#lab">Skip to the strategy test</a>
@@ -48,6 +50,46 @@
       </div>
       <figcaption class="film-caption" id="filmCaption"></figcaption>
     </figure>
+  </section>
+
+  <section class="system band" aria-labelledby="system-title">
+    <div class="system-grid">
+      <div>
+        <svg id="systemMap" viewBox="0 0 100 116" role="img" aria-label="Map of western Denmark with its wind turbines and cables"></svg>
+        <div class="keys" aria-hidden="true"><span><i class="dot" style="--c:#dda04f"></i>Wind turbines</span><span><i style="--c:#7aa7e8"></i>Power coming in</span><span><i style="--c:#5fbf88"></i>Power going out</span></div>
+      </div>
+      <div>
+        <h2 id="system-title">What sets the price</h2>
+        <p>Western Denmark has <span id="turbines">thousands of</span> wind turbines and cables to six neighbouring areas. When the wind blows, power is cheap. When it drops, the price follows the plants and neighbours that fill the gap. This is the system right now.</p>
+        <dl class="stages">
+          <div><dt>Wind<small>On land and at sea</small></dt><dd id="nowWind">&#8212;</dd></div>
+          <div><dt>Sun</dt><dd id="nowSun">&#8212;</dd></div>
+          <div><dt>Power plants<small>Gas, coal, biomass and waste</small></dt><dd id="nowPlants">&#8212;</dd></div>
+          <div><dt>Cables<small id="nowCablesText">In minus out</small></dt><dd id="nowCables">&#8212;</dd></div>
+          <div><dt>Demand<small>Homes, industry and heating</small></dt><dd id="nowDemand">&#8212;</dd></div>
+          <div><dt>Price<small>Set yesterday at the daily auction</small></dt><dd id="nowPrice">&#8212;</dd></div>
+        </dl>
+        <p class="note" id="nowNote" role="status">Loading the latest readings&#8230;</p>
+        <p class="note" style="margin-top:4px">Map &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Cable routes are simplified.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="layers band" aria-labelledby="layers-title">
+    <h2 id="layers-title">From data to a range of prices</h2>
+    <p>One ordinary day, <span id="layerDay">from the test</span>, as the model saw it the day before. I picked it because its average error is close to the usual one.</p>
+    <div class="layer">
+      <div><h3>1. What is known the day before</h3><p>Forecasts of wind and sun, next to recent prices, demand, weather and gas.</p><div class="keys" aria-hidden="true"><span><i style="--c:#dda04f"></i>Wind</span><span><i style="--c:#5fbf88"></i>Sun, MW</span></div></div>
+      <canvas id="layerData" role="img" aria-label="Forecast wind and solar power through the day, in megawatts"></canvas>
+    </div>
+    <div class="layer">
+      <div><h3>2. The pattern in it</h3><p>Prices have a daily rhythm. The model has learned it, and departs from it when the day looks different.</p><div class="keys" aria-hidden="true"><span><i style="--c:#9fa0a3"></i>Usual day</span><span><i style="--c:#7aa7e8"></i>Forecast, EUR/MWh</span></div></div>
+      <canvas id="layerPattern" role="img" aria-label="Average price of the 21 days before, and the forecast for this day, in euros per megawatt-hour"></canvas>
+    </div>
+    <div class="layer">
+      <div><h3>3. How sure it is</h3><p>The range comes from earlier errors and should hold 80% of prices. On this day it held <span id="layerHeld">most of them</span>.</p><div class="keys" aria-hidden="true"><span><i class="dot" style="--c:rgba(122,167,232,.5)"></i>Likely range</span><span><i style="--c:#f3f3ef"></i>Actual price, EUR/MWh</span></div></div>
+      <canvas id="layerRange" role="img" aria-label="The likely price range and the actual price through the day, in euros per megawatt-hour"></canvas>
+    </div>
   </section>
 
   <section class="findings band" aria-labelledby="findings-title">

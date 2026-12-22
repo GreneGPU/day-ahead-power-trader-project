@@ -52,9 +52,10 @@ A box is ticked when the step works, is tested, and is live. Steps are in build 
 - [x] Limits on use, and the time and version of the forecast in every answer
 
 ## 9. Tell the story on the front page
-- [ ] Dotted map of DK1 with wind farms, cables and weather points
-- [ ] The stages from production to demand, each with its own live number
-- [ ] Three-layer picture (data, structure, range), drawn from real results
+- [x] Dotted map of DK1 with wind turbines and cables
+- [ ] Weather points on the map
+- [x] The stages from production to demand, each with its own live number
+- [x] Three-layer picture (data, structure, range), drawn from real results
 - [ ] Contact button
 
 ## 10. Side project: oil stocks from space
