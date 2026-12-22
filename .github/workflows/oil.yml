@@ -43,6 +43,8 @@ jobs:
           path: data/satellite/images
           key: cushing-images-${{ steps.update.outputs.count }}-${{ github.run_id }}
       - run: python -m pytest -q tests/test_oil_storage.py
+        env:
+          PYTHONPATH: src
       - name: Publish
         run: |
           if git diff --quiet -- public/data/oil-storage.json; then echo "Nothing new."; exit 0; fi
