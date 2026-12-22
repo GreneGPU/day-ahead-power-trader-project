@@ -37,6 +37,7 @@ from intraday_power_quant.forecast_risk import daily_risk
 from intraday_power_quant.latest_prices import latest_prices
 from intraday_power_quant.power_now import power_now
 from intraday_power_quant.outages_now import outages_now
+from intraday_power_quant.price_today import price_today
 from intraday_power_quant.mcp_server import RateLimit, handle
 from intraday_power_quant.price_range import QUANTILES
 from intraday_power_quant.portfolio import book_period_summary, rolling_weights, simulate_battery_book, simulate_book
@@ -773,7 +774,7 @@ def get_latest_dk1_prices(response: Response):
         data = latest_prices()
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise HTTPException(status_code=502, detail="Energinet prices are temporarily unavailable. Try again later.") from exc
-    response.headers["Cache-Control"] = "public, max-age=60, s-maxage=600"
+    response.headers["Cache-Control"] = "public, max-age=60, s-maxage=600, stale-while-revalidate=3600"
     return data
 
 
@@ -785,6 +786,17 @@ def get_power_now(response: Response) -> dict[str, Any]:
     except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
         raise HTTPException(status_code=502, detail="Energinet readings are temporarily unavailable. Try again later.") from exc
     response.headers["Cache-Control"] = "public, max-age=60, s-maxage=60, stale-while-revalidate=300"
+    return data
+
+
+@app.get("/api/price-today")
+def get_price_today(response: Response) -> dict[str, Any]:
+    """What set today's price in western Denmark, compared with the past 30 days."""
+    try:
+        data = price_today()
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise HTTPException(status_code=502, detail="Today's explanation is temporarily unavailable. Try again later.") from exc
+    response.headers["Cache-Control"] = "public, max-age=300, s-maxage=900, stale-while-revalidate=3600"
     return data
 
 

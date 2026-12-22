@@ -1,7 +1,7 @@
 /* Front page: the power system right now, and one day from data to range. */
 .system{padding-block:44px 56px}
 .system-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:64px;align-items:center}
-.system h2+p{margin-top:14px;max-width:54ch}
+.system h2~p:not(.note){margin-top:14px;max-width:54ch}#priceToday{color:var(--ink)}
 #systemMap{display:block;width:100%;height:auto;max-height:600px}
 #systemMap .land{fill:#454a54}#systemMap .wind{fill:var(--signal)}
 #systemMap .cable{fill:none;stroke:var(--edge);stroke-width:.5}

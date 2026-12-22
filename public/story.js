@@ -35,6 +35,13 @@
     if(!row||now-Date.parse(row.time_utc)>36e5)throw new Error('No current price');
     $('nowPrice').innerHTML=`${whole.format(row.price_dkk_mwh)} <small>DKK/MWh</small>`;
   }
+  function showPriceToday(today){
+    const danish=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Copenhagen'}).format(new Date());
+    if(today.day!==danish)return;  // never show yesterday's reasons as today's
+    $('system-title').textContent='What set the price today';
+    $('priceToday').textContent=`${new Date(`${today.day}T00:00Z`).toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'long',day:'numeric',month:'long'})}. ${today.text}`;
+    $('priceToday').hidden=false;
+  }
   function showOutages({outages}){
     if(!outages.length)return;
     const borders={DE:'Lines to Germany',DK2:'Cable to eastern Denmark'},kinds={wind:'Wind farm',sun:'Solar park',plants:'Power plant'};
@@ -76,5 +83,8 @@
     return get('/api/power-now').then(showNow);
   }).catch(()=>{$('nowNote').textContent='The live readings are not available right now.'});
   get('/api/outages').then(showOutages).catch(()=>{});
-  get('/api/latest-dk1-prices').then(showPrice).catch(()=>{$('nowPrice').textContent='Not available'});
+  // One after the other: both need the same prices, and the second then finds them already loaded.
+  // Energinet can be busy for a minute, so each is tried once more after that.
+  const patiently=url=>get(url).catch(()=>new Promise(resolve=>setTimeout(resolve,65e3)).then(()=>get(url)));
+  patiently('/api/latest-dk1-prices').then(showPrice).catch(()=>{$('nowPrice').textContent='Not available'}).then(()=>patiently('/api/price-today')).then(showPriceToday).catch(()=>{});
 })();
