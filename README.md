@@ -438,6 +438,21 @@ Result: the hourly baseline is champion in all 8 blocks (MAE 18.48 EUR/MWh). The
 
 On 91 unseen days the 80% range held 80.0% of prices (95% interval 76% to 84%, resampling whole days). It is slightly too narrow on calm days (77%) and too wide on windy days (83%). The same recipe around "tomorrow repeats today" needs a range 53% wider. The recipe's settings were picked after comparing 13 variants on these same days; their scores were close (80% ranges held 78% to 83%), but the check is not fully independent of that choice. The range is only for the main forecast, and it does not foresee rare price spikes.
 
+### Risk before the day
+
+`src/intraday_power_quant/forecast_risk.py` sets a limit before each day that a rule's result should fall below 1 day in 10 (and 1 in 20), with the average result beyond it (value at risk and expected shortfall). The rules decide from forecasts, so the day's plan is known before its prices are. Two methods are compared, both on earlier days only:
+
+* **Forecast:** what the forecast says the plan will make, plus how far the rule's earlier days ended from that, scaled by plan size.
+* **Past prices:** today's plan at the prices of each earlier day (historical simulation, the usual method).
+
+Adding the price range's errors directly to the plan was tried first and rejected: rules that buy the cheapest forecast hours pick the hours where the forecast is most wrong, and results fell past the 1 in 10 limit on 17% of trader days. With the forecast method above it is 9% for both the trader and battery rules, and 5% for the 1 in 20 limit. Scored on how well the limits fit (quantile loss, about 90 days), it beats past prices by about 18% for the battery rules but is about 20% worse for the trader rules, which only depend on price changes within the day. Rules with fewer than 15 checked days show no limits.
+
+`POST /api/custom-strategy/risk` takes the same request as `/api/custom-strategy` and always checks the whole history, without the daily loss limit. The front page shows it under *How much could it lose in a day?*
+
+### Why the front page and the benchmarks differ
+
+The same fixed rule gives the same result on both when the settings match (`tests/test_forecast_risk.py` checks this). By default they do not: the front page covers the last 30 days without a daily loss limit, and the benchmarks cover the last 20 days with a trader's daily loss limit of 5,000 DKK.
+
 ### Benchmark tuning
 
 The benchmark dashboard tunes strategies **walk-forward**: before each 10-day test block, every strategy picks the parameter setting with the best *neighbour-smoothed* P&L over the 20 days before the block (the setting averaged with its adjacent grid settings, so a stable region beats a lone peak) and trades it unchanged on the block. One sweep over the window records each setting's daily P&L, so no fold re-simulates. **OOS kept** reports out-of-sample P&L per day as a share of tuned P&L per day. The default window is the last 40 days (2 blocks). The optimizer loops were moved from per-row pandas indexing to NumPy arrays (identical results, about 9x faster for Prop), and a bug where Prop requests converted the cached price frame to DKK for later battery requests was fixed.

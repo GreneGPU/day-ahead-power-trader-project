@@ -103,6 +103,10 @@
 .rb-sig :is(th,td):last-child{text-align:right;white-space:nowrap}
 .p-strong{color:var(--buy);font-weight:600}.p-weak{color:var(--signal);font-weight:600}.p-none{color:var(--sell);font-weight:600}
 
+#riskCanvas{display:block;width:100%;height:190px;margin-top:6px}
+#risk h3{margin-top:30px}
+#risk td:nth-child(2),#risk th:nth-child(2){text-align:left}
+
 /* Combine strategies */
 .pf-controls{display:flex;flex-wrap:wrap;gap:6px 22px;margin:18px 0}
 .pf-controls label{margin:0;font-weight:400;color:var(--muted)}

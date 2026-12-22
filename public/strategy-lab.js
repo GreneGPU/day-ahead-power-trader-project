@@ -362,6 +362,7 @@
     draw();
     // The detail sections only do their work while they are open.
     renderRobustness(); renderPortfolio();
+    renderRisk();
     if(!el('numbersDetails').open)return;
     el('labPnl').textContent=format(s.total_cashflow); el('labPnl').className=s.total_cashflow>=0?'positive':'negative';
     el('labDrawdown').textContent=format(s.max_drawdown);
@@ -435,6 +436,55 @@
     el('rkBreakevenNote').textContent=breakeven==null?'no trades yet':`DKK/MWh, against ${format(rate)} assumed`;
     el('rkTurnover').textContent=format(turnover);
     el('rkCostNote').textContent=`MWh, costing ${format(costs)} DKK`;
+  }
+
+  // ---- Risk: the possible loss before each day, fetched when the section is opened ----
+  let riskShown='';
+  async function runRisk(run) {
+    run.risk={status:'loading'};
+    try{
+      const response=await fetch('/api/custom-strategy/risk',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(run.request),signal:AbortSignal.timeout(60000)});
+      const data=await response.json();
+      if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:`The risk check failed (${response.status}).`);
+      run.risk={status:'ready',data};
+    }catch(error){run.risk={status:'error',message:error.message};}
+    if(run===result)renderRisk();
+  }
+  function renderRisk() {
+    if(!el('riskDetails').open||!result)return;
+    if(!result.risk)runRisk(result);
+    const risk=result.risk, ready=risk.status==='ready'&&risk.data.enough_days;
+    // Replaying calls this on every step: only redraw for another result or chart width.
+    const shown=`${result.runId}|${risk.status}|${el('risk').clientWidth}`;
+    if(shown===riskShown)return;
+    riskShown=shown;
+    el('riskBody').hidden=!ready;el('riskStatus').hidden=ready;
+    if(!ready){el('riskStatus').textContent=risk.status==='loading'?'Working out the limits…':risk.status==='error'?risk.message:'This rule trades on too few days to say how much it could lose.';return;}
+    const {days,methods,checked_days:checked}=risk.data, last=days.at(-1), {limit,beyond}=last.forecast[0], [f]=methods.forecast, [p]=methods.past_prices;
+    const dkk=value=>format(Math.round(Math.abs(value))), when=dateOnly.format(new Date(`${last.date}T12:00:00Z`));
+    const chance=limit<0?`a 1 in 10 chance of losing more than ${dkk(limit)} DKK, and about ${dkk(beyond)} on average if that happened`:`a 1 in 10 chance of making less than ${dkk(limit)} DKK`;
+    el('riskVerdict').textContent=`Take ${when}, the last day this rule traded. Before it started, ${shownName(result.name)} had ${chance}. It ended with a ${last.result<0?'loss':'profit'} of ${dkk(last.result)} DKK.`;
+    const row=(name,m)=>{const tr=document.createElement('tr');[name,m.chance===.1?'1 in 10':'1 in 20',`${m.past_limit} of ${checked}`,format(Math.round(m.expected*10)/10),format(Math.round(m.average_limit)),m.p_value<.001?'< 0.001':m.p_value.toFixed(2)].forEach((value,i)=>{const td=document.createElement('td');td.textContent=value;if(i===5&&m.p_value<.05)td.className='p-none';tr.append(td);});return tr;};
+    el('riskRows').replaceChildren(...methods.forecast.map(m=>row('The forecast',m)),...methods.past_prices.map(m=>row('Past prices',m)));
+    const ratio=f.loss/p.loss, held=f.p_value>=.05?'about as often as they should':f.past_limit>f.expected?'too seldom, so losses were larger than promised':'more often than they should, so they were too careful';
+    const money=value=>`${value<0?'a loss':'a profit'} of ${dkk(value)} DKK`;
+    el('riskCompare').textContent=`The 1 in 10 limits from the forecast held ${held}. ${f.past_limit?`On the ${f.past_limit===1?'day':`${f.past_limit} days`} past the limit, the average was ${money(f.actual_beyond)}, against ${money(f.predicted_beyond)} predicted. `:''}${ratio<.95?'They fitted this rule better than limits from past prices.':ratio>1.05?'Limits from past prices fitted this rule better, so here the forecast does not help to judge risk.':'Limits from past prices did about equally well.'}`;
+    drawRisk(days);
+  }
+  function drawRisk(days) {
+    const canvas=el('riskCanvas'), rect=canvas.getBoundingClientRect(), scale=window.devicePixelRatio||1;
+    if(!rect.width)return;
+    canvas.width=Math.round(rect.width*scale);canvas.height=Math.round(rect.height*scale);
+    const ctx=canvas.getContext('2d');ctx.scale(scale,scale);ctx.font=chartFont;
+    const limits=days.map(day=>day.forecast[0].limit), values=[0,...days.map(day=>day.result),...limits], low=Math.min(...values), high=Math.max(...values), pad=(high-low)*.05||1;
+    const left=70,right=rect.width-8,top=8,bottom=rect.height-24,y=value=>bottom-(value-low+pad)/(high-low+2*pad)*(bottom-top),slot=(right-left)/days.length;
+    const rough=(high-low)/3,power=10**Math.floor(Math.log10(rough||1)),step=[1,2,2.5,5,10].map(m=>m*power).find(value=>value>=rough*.8);
+    ctx.textAlign='right';
+    for(let value=Math.ceil(low/step)*step;value<=high;value+=step){ctx.strokeStyle=Math.abs(value)<step/1e3?'#454a52':'#2a2d33';ctx.beginPath();ctx.moveTo(left,y(value));ctx.lineTo(right,y(value));ctx.stroke();ctx.fillStyle='#9fa0a3';ctx.fillText(compact(value+0),left-9,y(value)+4);}
+    days.forEach((day,i)=>{ctx.fillStyle=day.result<limits[i]?'#ee7d86':'#5b626c';const from=y(0),to=y(day.result);ctx.fillRect(left+i*slot+slot*.15,Math.min(from,to),Math.max(1,slot*.7),Math.max(1,Math.abs(to-from)));});
+    ctx.strokeStyle='#dda04f';ctx.lineWidth=2;ctx.beginPath();limits.forEach((value,i)=>{ctx.lineTo(left+i*slot,y(value));ctx.lineTo(left+(i+1)*slot,y(value));});ctx.stroke();
+    ctx.fillStyle='#9fa0a3';const label=day=>dateOnly.format(new Date(`${day.date}T12:00:00Z`));
+    ctx.textAlign='left';ctx.fillText(label(days[0]),left,rect.height-5);ctx.textAlign='right';ctx.fillText(label(days.at(-1)),right,rect.height-5);
   }
 
   // ---- Robustness: out-of-sample period and threshold sensitivity, fetched after each backtest ----
@@ -978,7 +1028,7 @@
   el('replayCursor').addEventListener('input',()=>{if(!result)return;pauseReplay();replayCursor=Number(el('replayCursor').value);render();});
   window.addEventListener('pagehide',pauseReplay);
   // A detail section fills itself in when it is opened.
-  ['robustDetails','numbersDetails','bookDetails'].forEach(id=>el(id).addEventListener('toggle',()=>{if(el(id).open&&result)render();}));
+  ['robustDetails','riskDetails','numbersDetails','bookDetails'].forEach(id=>el(id).addEventListener('toggle',()=>{if(el(id).open&&result)render();}));
   el('chartWindow').addEventListener('change',()=>{if(result)render();});
   document.querySelectorAll('[data-setup]').forEach(button=>button.addEventListener('click',()=>{
     if(busy||readingFile||el('labSetup').value===button.dataset.setup)return;

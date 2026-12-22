@@ -124,6 +124,22 @@
       </div>
     </details>
 
+    <details class="more" id="riskDetails"><summary><b>How much could it lose in a day?</b><span>A limit set before each day, and how often losses went past it</span></summary>
+      <div class="body robust" id="risk">
+        <p class="note" id="riskStatus" role="status">Waiting for a result.</p>
+        <div id="riskBody" hidden>
+          <p id="riskVerdict"></p>
+          <p class="profit-title">Result each day and the limit set before it, DKK</p>
+          <canvas id="riskCanvas" role="img" aria-label="Daily results as bars, with the 1 in 10 limit as a line. Days past the limit are red."></canvas>
+          <div class="legend" aria-hidden="true"><span><i class="box" style="background:#5b626c"></i>Result</span><span><i class="box" style="background:#ee7d86"></i>Past the limit</span><span><i style="color:#dda04f"></i>1 in 10 limit</span></div>
+          <h3 id="riskCheckTitle">Did the limits hold?</h3>
+          <div class="table-wrap"><table><thead><tr><th>Limit based on</th><th>Chance</th><th>Days past it</th><th>Should be about</th><th>Average limit, DKK</th><th>p-value</th></tr></thead><tbody id="riskRows"></tbody></table></div>
+          <p class="rb-verdict" id="riskCompare"></p>
+          <p class="note">The rule decides from forecasts, so its plan is known before the day&#8217;s prices are. The forecast limit takes what the forecast says the plan will make, and adds how far the rule&#8217;s earlier days ended from that. The past-price limit runs the same plan on the prices of earlier days, which is the usual method. A low p-value means the number of days past the limit is hard to explain by chance. For a battery, electricity bought but not yet sold counts as a loss that day. A daily loss limit is ignored here, and rare price spikes can still cost more.</p>
+        </div>
+      </div>
+    </details>
+
     <details class="more" id="numbersDetails"><summary><b>All the numbers</b><span>Risk, costs and every trade</span></summary>
       <div class="body" id="labResults" hidden>
         <p class="note" id="labWindow"></p>

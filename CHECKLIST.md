@@ -17,9 +17,9 @@ A box is ticked when the step works, is tested, and is live. Steps are in build 
 - [x] Add the check to the benchmarks page
 
 ## 3. Risk from the forecast
-- [ ] Possible loss tomorrow for a position or battery plan, from the range (expected shortfall as well as value at risk)
-- [ ] Compare with the usual method that only looks at past prices
-- [ ] Count how often losses went past the limit
+- [x] Possible loss tomorrow for a position or battery plan, from the range (expected shortfall as well as value at risk)
+- [x] Compare with the usual method that only looks at past prices
+- [x] Count how often losses went past the limit
 
 ## 4. Trading with the range
 - [ ] Smaller positions when the range is wide, none when the edge is inside it

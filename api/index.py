@@ -31,6 +31,7 @@ from intraday_power_quant.custom_strategy import (
     requested_actions,
     run_custom_strategy,
 )
+from intraday_power_quant.forecast_risk import daily_risk
 from intraday_power_quant.latest_prices import latest_prices
 from intraday_power_quant.portfolio import book_period_summary, rolling_weights, simulate_battery_book, simulate_book
 from intraday_power_quant.lab_presets import LAB_NOTE, preset_rule_text, presets_for_setup, run_presets
@@ -443,6 +444,23 @@ def _robustness_periods(prepared: pd.DataFrame, evaluation: str) -> tuple[pd.Dat
     second_half = local_dates >= dates[len(dates) // 2]
     return (prepared[~second_half].reset_index(drop=True), prepared[second_half].reset_index(drop=True),
             prepared, ["First half", "Second half"])
+
+
+@app.post("/api/custom-strategy/risk")
+def custom_strategy_risk(payload: CustomStrategyRequest) -> dict[str, Any]:
+    """Possible loss before each day, and how often it was exceeded, over the whole history."""
+    try:
+        history, _, _ = _load_deployment_results()
+        frame = prepare_custom_signals(history, payload)
+        finite = pd.Series(pd.to_numeric(frame["Custom_Signal"], errors="coerce")).notna()
+        frame = frame.loc[finite.idxmax():].reset_index(drop=True) if finite.any() else frame
+        unlimited = payload.model_copy(deep=True)
+        if unlimited.prop is not None:
+            unlimited.prop.max_daily_loss_dkk = None
+        intervals, _ = run_custom_strategy(frame, unlimited)
+        return _clean_json(daily_risk(frame, intervals, payload.trading_setup, payload.forecast_col))
+    except (ValueError, TypeError, KeyError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.post("/api/custom-strategy/robustness")
