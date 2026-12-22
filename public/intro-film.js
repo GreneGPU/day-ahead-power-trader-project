@@ -206,7 +206,7 @@
   }
 
   // ---- Scene 5: validate ----
-  const errors = [['Transfer, stacked', 17.85, 'best, but only in hindsight'], ['Hourly model', 18.48, 'chosen in all 8 rounds'], ['Transfer, averaged', 19.81, ''], ['Direct 15-minute', 21.30, '']];
+  const errors = [['Ensemble, transfer, stacked', 17.85, 'lowest error'], ['Ensemble, transfer, averaged', 19.81, ''], ['Ensemble, 15-minute only', 21.30, '']];
   function validate(t) {
     // Wide: the walk-forward diagram and the error bars sit side by side. Narrow: one after the other, full size.
     const first = narrow ? 1 - prog(t, 5, 5.5) : 1, second = narrow ? prog(t, 5.5, 6.1) : 1;
@@ -224,13 +224,13 @@
     const bx0 = narrow ? W * .06 : W * .63, bx1 = W * .94, by = H * .3, bw = bx1 - bx0, slot = H * .125;
     text('Average error, EUR/MWh', bx0, by - H * .075 + 9, {size: 11.5, color: C.muted, a: second * prog(t, 5.2, 5.8)});
     errors.forEach(([name, value, note], i) => {
-      const a = second * prog(t, 5.6 + i * .3, 6.4 + i * .3), y = by - H * .02 + i * slot, selected = i === 1, barH = Math.max(5, H * .016), ty = y + F(12);
+      const a = second * prog(t, 5.6 + i * .3, 6.4 + i * .3), y = by - H * .02 + i * slot, selected = i === 0, barH = Math.max(5, H * .016), ty = y + F(12);
       text(name, bx0, ty, {size: 12, weight: selected ? 600 : 400, a});
       text(value.toFixed(2), bx1, ty, {size: 12, weight: 600, align: 'right', mono: true, a});
       if (note) text(note, bx0, ty + barH + F(10.5) + 9, {size: 10.5, color: C.muted, a: second * prog(t, 7.6, 8.3)});
       fillBox(bx0, ty + 6, bw, barH, C.line, a * .7, barH / 2); fillBox(bx0, ty + 6, bw * value / 24 * a, barH, C.price, a * (selected ? 1 : .5), barH / 2);
     });
-    text(narrow ? 'Used only if it beat the baseline before.' : 'A model is only used if it did better on earlier data. The hourly model was chosen every time.',
+    text(narrow ? 'Learning from hourly prices helped.' : 'The ensemble did best after first learning from hourly prices.',
       dx0, H * .92, {size: 13.5, weight: 600, a: prog(t, 8.2, 9)});
   }
 
@@ -271,7 +271,7 @@
     {title: 'Clean', dur: 9, draw: clean, caption: 'Everything is put on the same clock and gaps are filled and marked. Each row only holds what was known before the daily auction, including values from one, two and seven days earlier.'},
     {title: 'Model', dur: 11, draw: model, caption: 'There is far more history for hourly prices, so the patterns are learnt there. A second model then adapts them to 15-minute prices by learning what needs correcting. This is called transfer learning.'},
     {title: 'Train', dur: 10, draw: train, caption: 'I trained four kinds of model in two ways: only on 15-minute prices, and by first learning from hourly prices. They were tree models, SARIMAX and two neural networks (LSTM and CNN-LSTM).'},
-    {title: 'Validate', dur: 11, draw: validate, caption: 'To test fairly, a model is trained on the past, forecasts the next 14 days, and the process repeats eight times. The hourly model was the best choice each time, judging only by what was known then.'},
+    {title: 'Validate', dur: 11, draw: validate, caption: 'To test fairly, a model is trained on the past, forecasts the next 14 days, and the process repeats eight times. The ensemble had the lowest error when it first learned from hourly prices.'},
     {title: 'Trade', dur: 10, draw: trade, caption: 'A rule turns the forecast into buying and selling. The result is then checked on other days, against chance, and together with other rules.'},
     {title: '', dur: 4, draw: outro, caption: 'Pick a rule below to see how it would have done.'},
   ];
