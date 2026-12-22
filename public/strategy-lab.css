@@ -46,6 +46,7 @@
 .legend span{display:inline-flex;align-items:center;gap:7px}
 .legend i{width:16px;height:0;border-top:2px solid currentColor}
 .legend .box{width:12px;height:12px;border:0}
+#rangeNote{margin-top:6px}
 .replay-controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin-top:16px}
 .replay-controls label{display:inline-flex;align-items:center;gap:8px;margin:0;color:var(--muted);font-weight:400;white-space:nowrap}
 .replay-controls label:first-of-type{margin-left:auto}

@@ -5,16 +5,16 @@ Goal: a dark site that shows the whole path from the physical power system, thro
 A box is ticked when the step works, is tested, and is live. Steps are in build order: later ones use earlier ones.
 
 ## 1. Look
-- [ ] Dark colours on both pages, charts and film
-- [ ] Thin lines framing the page and its parts
+- [x] Dark colours on both pages, charts and film
+- [x] Thin lines framing the page and its parts
 - [ ] Display font for headings
 - [ ] Opening scene: wind turbines and sea drawn in text characters
 
 ## 2. Forecast as a range, not one number
-- [ ] For every 15 minutes: a low, middle and high price, learned only from earlier forecast errors
-- [ ] Check on unseen days: does the 80% range hold about 80% of prices? Also by hour and on windy or calm days
-- [ ] Show the range as a band on the price chart
-- [ ] Add the check to the benchmarks page
+- [x] For every 15 minutes: a low, middle and high price, learned only from earlier forecast errors
+- [x] Check on unseen days: does the 80% range hold about 80% of prices? Also by hour and on windy or calm days
+- [x] Show the range as a band on the price chart
+- [x] Add the check to the benchmarks page
 
 ## 3. Risk from the forecast
 - [ ] Possible loss tomorrow for a position or battery plan, from the range (expected shortfall as well as value at risk)

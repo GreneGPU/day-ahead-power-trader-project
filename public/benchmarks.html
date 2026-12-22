@@ -48,6 +48,7 @@
     .guide-heading{display:flex;gap:8px}.guide-heading h3{margin:0!important}.guide-rank{color:var(--muted);font-weight:600}
     .guide-item p{margin-top:6px;font-size:16px}.guide-result,.guide-settings{display:none}
     body.is-calculating .board{opacity:.5}
+    .range-table table{max-width:820px}.range-bar{position:relative;display:inline-block;width:150px;height:8px;margin-left:12px;background:var(--line);vertical-align:middle}.range-bar i{position:absolute;inset:0 auto 0 0;background:var(--blue)}.range-bar::after{content:"";position:absolute;left:80%;top:-4px;height:16px;border-left:2px solid var(--ink)}
     @media (max-width:1000px){.board{grid-template-columns:1fr;gap:40px}.controls,.detail-metrics{grid-template-columns:1fr 1fr}}
     @media (max-width:640px){.page-head{grid-template-columns:1fr;padding-top:20px}.controls,.strategy-guide{grid-template-columns:1fr}canvas{height:240px}}
   </style>
@@ -86,7 +87,7 @@
       </div>
       <p class="chart-title">Price and forecast, DKK/MWh</p>
       <canvas id="priceChart" role="img" aria-label="Actual price and forecast, with buying and selling periods in a strip underneath"></canvas>
-      <div class="legend"><span style="--c:#f3f3ef">Price</span><span style="--c:#7aa7e8" id="forecastLegend">Forecast</span><span class="box" style="--c:#5fbf88" id="buyLegend">Buying</span><span class="box" style="--c:#ee7d86" id="sellLegend">Selling</span></div>
+      <div class="legend"><span style="--c:#f3f3ef">Price</span><span style="--c:#7aa7e8" id="forecastLegend">Forecast</span><span class="box" style="--c:rgba(122,167,232,.35)" id="rangeLegend" hidden>Likely range</span><span class="box" style="--c:#5fbf88" id="buyLegend">Buying</span><span class="box" style="--c:#ee7d86" id="sellLegend">Selling</span></div>
       <p class="chart-title">Profit over time, DKK</p>
       <canvas id="cashflowChart" role="img" aria-label="Cumulative profit of the selected strategy"></canvas>
     </section>
@@ -151,6 +152,13 @@
 
   <details class="more" id="imbalanceChartCard" hidden><summary><b>End-of-day settlement prices</b><span id="imbalanceSubtitle"></span></summary><div class="body"><canvas id="imbalanceChart" role="img" aria-label="Imbalance settlement price over the test"></canvas></div></details>
 
+  <details class="more" id="price-range"><summary><b>Can you trust the price range?</b><span>How often prices landed inside it, and when it is too narrow</span></summary><div class="body">
+    <p id="rangeVerdict">Loading…</p>
+    <div class="table-wrap range-table"><table><thead><tr><th>When</th><th>Landed inside, aim 80%</th><th class="num">Below</th><th class="num">Above</th><th class="num">Width, EUR/MWh</th></tr></thead><tbody id="rangeRows"></tbody></table></div>
+    <p class="note" id="rangeOther"></p>
+    <p class="note">How it is made: the forecast, plus the spread of its own earlier errors at about the same time of day, with recent days counting more. Each day only uses errors from days before it. I compared 13 versions of this recipe on these same days. Their scores were close, and I kept a simple one.</p>
+  </div></details>
+
   <details class="more"><summary><b>How accurate are the forecasts?</b><span>All the models I tested, including the neural networks</span></summary><div class="body">
     <p class="note">The first six were tested on the same 112 days. SARIMAX, LSTM and CNN-LSTM come from the earlier thesis comparison, so compare those within a pair.</p>
     <div class="table-wrap"><table class="model-table"><thead><tr><th>Model</th><th>Type</th><th>Source</th><th class="num">Inputs</th><th class="num">MAE, EUR</th><th class="num">RMSE, EUR</th><th class="num">sMAPE</th><th class="num">R²</th><th class="num">Coverage</th></tr></thead><tbody id="modelRows"></tbody></table></div>
@@ -180,6 +188,17 @@ const modelNames = { Prediction:'Walk-forward champion', Hourly_Baseline:'Hourly
 const ruleNotes={}; fetch('/strategy-presets.json').then(response=>response.json()).then(list=>{list.forEach(rule=>{ruleNotes[rule.name]=rule.desc});if(state.comparison)renderComparison()}).catch(()=>{});
 const plain=text=>String(text||'').replaceAll(' · ',', ').replace('Walk-forward champion','main forecast');
 const describe=row=>ruleNotes[row.Strategy]&&row.Source==='Strategy Lab'?`${ruleNotes[row.Strategy]} The settings were never tuned, but I picked them while looking at the same price history, which gives it a small head start.`:plain(row.Description).split(' In the prop proxy,')[0];
+// The price range around the main forecast, and how often prices landed inside it.
+fetch('/api/price-range?days=120').then(response=>{if(!response.ok)throw new Error();return response.json()}).then(range=>{
+  range.byTime=new Map(range.times.map((time,i)=>[new Date(time).getTime(),i])); state.range=range;
+  const check=range.check,pct=value=>`${Math.round(value*100)}%`,level=aim=>pct(check.levels.find(row=>row.aim===aim).inside);
+  $('#rangeVerdict').textContent=`The range aims to hold 80% of prices. Over ${check.days} days it had not seen, it held ${pct(check.all.inside)}. With this few days, the true share is probably between ${pct(check.inside_interval[0])} and ${pct(check.inside_interval[1])}.`;
+  $('#rangeRows').innerHTML=[{name:'All days',...check.all},...check.groups].map(row=>`<tr><td>${row.name}</td><td>${pct(row.inside)}<span class="range-bar" aria-hidden="true"><i style="width:${row.inside*100}%"></i></span></td><td class="num">${pct(row.below)}</td><td class="num">${pct(row.above)}</td><td class="num">${fmt(row.width,0)}</td></tr>`).join('');
+  $('#rangeOther').textContent=`A narrower range aimed at 50% held ${level(.5)}, and a wider one aimed at 90% held ${level(.9)}. The same recipe around the guess that tomorrow repeats today needs a range ${pct(check.simple.width/check.all.width-1)} wider.`;
+  if(state.comparison)renderPrice();
+}).catch(()=>{$('#rangeVerdict').textContent='The price range could not be loaded. Reload the page to try again.'});
+// A link straight to the range: open it, and scroll once the results above it have their final height.
+let scrollToRange=location.hash==='#price-range'; if(scrollToRange)$('#price-range').open=true;
 let calculationTimer=null;
 
 function fmt(value,digits=2){ return value==null || !Number.isFinite(Number(value)) ? '—' : Number(value).toLocaleString('en-GB',{maximumFractionDigits:digits}); }
@@ -273,6 +292,12 @@ function drawLineChart(canvas,rows,series){
       rows.forEach((row,i)=>{if(row.Action===s.action)ctx.fillRect(x(i)-unit/2,s.up?mid-8:mid+1,Math.max(1,unit+.3),7)});
       return;
     }
+    if(s.type==='band-top')return; // only widens the axis
+    if(s.type==='band'){
+      const points=rows.map((row,i)=>[x(i),row[s.key],row[s.high]]).filter(point=>Number.isFinite(point[1])&&Number.isFinite(point[2]));
+      ctx.fillStyle=s.color;ctx.beginPath();points.forEach(point=>ctx.lineTo(point[0],y(point[2])));points.reverse().forEach(point=>ctx.lineTo(point[0],y(point[1])));ctx.closePath();ctx.fill();
+      return;
+    }
     if(s.type==='markers'){
       rows.forEach((row,i)=>{
         if(row.Action!==s.action)return; const v=Number(row[s.key]); if(!Number.isFinite(v))return;
@@ -295,7 +320,12 @@ function renderPrice(){
   const priceSeries=[{key:'Actual_Price',color:colors.actual,width:1.6},{key:'Forecast_Price',color:colors.forecast,width:1.8}];
   const buy=isProp()?colors.green:colors.charge,sell=isProp()?colors.red:colors.discharge;
   priceSeries.push({type:'ribbon',action:names.buy,up:true,color:buy},{type:'ribbon',action:names.sell,up:false,color:sell});
+  // The likely range belongs to the main forecast, so it is left out when another one is chosen.
+  const range=state.comparison?.forecast_col==='Prediction'?state.range:null;
+  if(range){rows.forEach(row=>{const at=range.byTime.get(new Date(row.HourUTC).getTime());if(at!=null){row.Range_Low=range.low[at];row.Range_High=range.high[at]}});priceSeries.unshift({type:'band',key:'Range_Low',high:'Range_High',color:'rgba(122,167,232,.24)'},{type:'band-top',key:'Range_High'})}
+  $('#rangeLegend').hidden=!range;
   drawLineChart($('#priceChart'),rows,priceSeries);
+  if(range&&scrollToRange){scrollToRange=false;setTimeout(()=>$('#price-range').scrollIntoView(),50)}
   if(isProp()){
     drawLineChart($('#imbalanceChart'),rows,[{key:'Imbalance_Price_DKK',color:colors.imbalance,width:1.9},{type:'markers',key:'Imbalance_Price_DKK',action:'imbalance-close-long',shape:'down',color:colors.green},{type:'markers',key:'Imbalance_Price_DKK',action:'imbalance-close-short',shape:'up',color:colors.red}]);
     const settlements=rows.filter(row=>row.EOD_Imbalance_Settlement).length;

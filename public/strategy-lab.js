@@ -274,13 +274,15 @@
     const extent=values=>{const lo=Math.min(...values),hi=Math.max(...values),pad=Math.max((hi-lo)*.12,1);return [lo-pad,hi+pad];};
     // The price forecast the strategy traded on, from the selected forecast model (known day-ahead).
     const forecasts=(result.factors?.forecast||[]).slice(start,cursor);
+    // The range the price should land in 8 times out of 10. Only the main forecast has one.
+    const lows=(result.factors?.low||[]).slice(start,cursor), highs=(result.factors?.high||[]).slice(start,cursor);
     // The axes ease towards a new range while playing, so a new high or low does not make the lines jump.
     const axisKey=`${result.runId}|${span}`, ease=(name,target)=>{
       const shown=axis[name];
       if(!replayTimer||axis.key!==axisKey||!shown)return axis[name]=target;
       return axis[name]=[shown[0]+(target[0]-shown[0])*.2,shown[1]+(target[1]-shown[1])*.2];
     };
-    const [priceMin,priceMax]=ease('price',extent([...rows.map(row=>row.Actual_Price),...forecasts.filter(Number.isFinite)]));
+    const [priceMin,priceMax]=ease('price',extent([...rows.map(row=>row.Actual_Price),...forecasts.filter(Number.isFinite),...lows.filter(Number.isFinite),...highs.filter(Number.isFinite)]));
     const signals=rows.map(row=>row.Custom_Signal).filter(Number.isFinite);
     const [signalMin,signalMax]=ease('signal',extent([...signals,result.settings.lower,result.settings.upper]));
     axis.key=axisKey;
@@ -323,6 +325,13 @@
     }
     function line(values,y,color,dash=[],lineWidth=2,headValue=null){ctx.strokeStyle=color;ctx.lineWidth=lineWidth;ctx.setLineDash(dash);ctx.beginPath();let connected=false;values.forEach((value,i)=>{if(!Number.isFinite(value)){connected=false;return;}if(connected)ctx.lineTo(x(i),y(value));else ctx.moveTo(x(i),y(value));connected=true;});if(connected&&Number.isFinite(headValue))ctx.lineTo(x(values.length-1+frac),y(headValue));ctx.stroke();ctx.setLineDash([]);}
     ctx.save();ctx.beginPath();ctx.rect(left,0,width+6,rect.height);ctx.clip();ctx.lineJoin='round';
+    ctx.fillStyle='rgba(122,167,232,.17)';
+    for(let i=0;i<lows.length;){
+      if(!Number.isFinite(lows[i])){i++;continue;}
+      let end=i;while(end+1<lows.length&&Number.isFinite(lows[end+1]))end++;
+      ctx.beginPath();for(let k=i;k<=end;k++)ctx.lineTo(x(k),priceY(highs[k]));for(let k=end;k>=i;k--)ctx.lineTo(x(k),priceY(lows[k]));ctx.closePath();ctx.fill();
+      i=end+1;
+    }
     line(forecasts,priceY,'#7aa7e8',[5,4],1.6,head.forecast);line(rows.map(row=>row.Actual_Price),priceY,'#f3f3ef',[],1.8,head.price);line(rows.map(row=>row.Custom_Signal),signalY,'#dda04f',[],2,head.signal);
     ctx.restore();
     const inspected=pointer==null?rows.length-1:Math.min(rows.length-1,Math.round(Math.max(0,Math.min(1,pointer))*(slots-1)));
@@ -336,7 +345,7 @@
     ctx.fillStyle='#9fa0a3';ctx.textAlign='left';ctx.fillText(stamp(rows[0]),left,rect.height-11);
     ctx.textAlign='right';ctx.fillText(stamp(atHead?rows.at(-1):row),Math.min(right,Math.max(left+200,markerX)),rect.height-11);
     if(!atHead){  // hovering: the values at that moment
-      const label=`Price ${compact(row.Actual_Price)}${Number.isFinite(forecast)?`, forecast ${compact(forecast)}`:''}`, wide=ctx.measureText(label).width;
+      const label=`Price ${compact(row.Actual_Price)}${Number.isFinite(forecast)?`, forecast ${compact(forecast)}${Number.isFinite(lows[inspected])?` (${compact(lows[inspected])} to ${compact(highs[inspected])})`:''}`:''}`, wide=ctx.measureText(label).width;
       const at=Math.min(right-wide,Math.max(left,markerX+8));ctx.fillStyle='rgba(21,22,26,.92)';ctx.fillRect(at-4,top,wide+8,20);
       ctx.fillStyle='#f3f3ef';ctx.textAlign='left';ctx.fillText(label,at,top+15);
     }
@@ -349,7 +358,7 @@
     const prop=!isBattery(result), s=ReplayMath.stats(windowed,result.settings.prop.initial_capital_dkk);
     renderReplay();
     el('labResults').hidden=false; el('labResults').classList.remove('stale'); el('labExport').disabled=false;
-    el('labResultTitle').textContent=shownName(result.name); el('labCaveat').textContent=isBattery(result)?caveats.battery:caveats.trader; el('labOutcome').textContent=outcome(result);
+    el('labResultTitle').textContent=shownName(result.name); el('rangeLegend').hidden=el('rangeNote').hidden=!result.factors?.low?.some(Number.isFinite); el('labCaveat').textContent=isBattery(result)?caveats.battery:caveats.trader; el('labOutcome').textContent=outcome(result);
     draw();
     // The detail sections only do their work while they are open.
     renderRobustness(); renderPortfolio();

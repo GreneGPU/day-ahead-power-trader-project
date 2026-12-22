@@ -11,7 +11,7 @@ import sys
 from typing import Any, Literal
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 
@@ -106,6 +106,7 @@ DEFAULT_SETTINGS: dict[str, dict[str, Any]] = {
     "Wind-confirmed optimizer": asdict(WindConfirmedOptimizerConfig()),
 }
 
+RANGE_COLUMNS = ["Range_P10", "Range_P50", "Range_P90"]
 FORECAST_COLUMNS = {
     "Prediction": "Walk-forward champion",
     "Hourly_Baseline": "Hourly baseline only",
@@ -194,6 +195,14 @@ def _load_deployment_results() -> tuple[pd.DataFrame, list[dict[str, Any]], dict
     forecasts = forecasts.merge(imbalance, on="HourUTC", how="left", validate="one_to_one")
     if forecasts["Imbalance_Price_DKK"].isna().any():
         raise ValueError("Imbalance prices do not cover all deployment predictions.")
+    ranges = pd.read_csv(data_dir / "price_ranges.csv.gz", parse_dates=["HourUTC"])
+    ranges["HourUTC"] = pd.to_datetime(ranges["HourUTC"], utc=True)
+    if not ranges["HourUTC"].isin(forecasts["HourUTC"]).all() or len(ranges) != len(forecasts):
+        raise ValueError("Price ranges do not match the predictions. Run scripts/build_price_ranges.py.")
+    forecasts = forecasts.merge(ranges.add_prefix("Range_").rename(columns={"Range_HourUTC": "HourUTC"}),
+                                on="HourUTC", how="left", validate="one_to_one")
+    for column in RANGE_COLUMNS:  # empty for the first days, before there are enough earlier errors
+        forecasts[f"{column}_DKK"] = forecasts[column] * forecasts["FX_DKK_per_EUR"]
     for column in ["Actual_Price", *FORECAST_COLUMNS]:
         forecasts[f"{column}_EUR"] = forecasts[column]
         forecasts[f"{column}_DKK"] = forecasts[column] * forecasts["FX_DKK_per_EUR"]
@@ -349,6 +358,20 @@ def _load_saved_comparison(trading_setup: str) -> dict[str, Any]:
         return json.load(handle)
 
 
+@app.get("/api/price-range")
+def price_range(days: int = Query(default=40, ge=1, le=120)) -> dict[str, Any]:
+    """Low (10%), middle and high (90%) price around the main forecast, in DKK/MWh, and how often it held."""
+    history, _, _ = _load_deployment_results()
+    selected = _select_window(history, days)
+    check = json.loads((PROJECT_ROOT / "deployment_data" / "price_range_check.json").read_text(encoding="utf-8"))
+    return _clean_json({
+        "forecast": "Prediction", "currency": "DKK/MWh", "check": check,
+        "times": [time.isoformat() for time in selected["HourUTC"]],
+        **{name: selected[f"{column}_DKK"].round(1).tolist()
+           for name, column in {"low": "Range_P10", "middle": "Range_P50", "high": "Range_P90"}.items()},
+    })
+
+
 @app.get("/api/saved-comparison/{trading_setup}")
 def saved_comparison(trading_setup: str) -> dict[str, Any]:
     normalized = trading_setup.lower().replace("-", "_")
@@ -381,6 +404,8 @@ def custom_strategy(payload: CustomStrategyRequest) -> dict[str, Any]:
                       "demand": "load_fc", "forecast": f"{payload.forecast_col}_DKK",
                       "baseline": "Hourly_Baseline_DKK", "temperature": "temperature_lag_96",
                       "gas": "gas_price_lag_96", "rank": "Forecast_Daily_Rank"}
+    if payload.forecast_col == "Prediction":  # the range belongs to the main forecast only
+        factor_columns |= {"low": "Range_P10_DKK", "high": "Range_P90_DKK"}
     by_time = frame.set_index("HourUTC").reindex(intervals["HourUTC"])
     factors = {name: by_time[column].tolist() for name, column in factor_columns.items() if column in by_time}
     return _clean_json({

@@ -414,6 +414,7 @@ The website's backtests run on **walk-forward out-of-sample forecasts** for 13 N
 pip install -e ".[training]"
 python -m intraday_power_quant.cli walk-forward --data-dir data/raw --output-dir outputs/walk_forward
 python scripts/export_walk_forward.py
+python scripts/build_price_ranges.py
 python scripts/enrich_deployment_features.py
 python scripts/import_imbalance_prices.py --from-api
 python scripts/export_formula_features.py <thesis final_15min_day_ahead_safe_modeling_dataset.csv>
@@ -430,6 +431,12 @@ The website's `Prediction` series is the **walk-forward champion**, chosen per b
 * **Training-CV gate:** a model trained on 15-minute data may only be champion if its time-series cross-validated MAE on that block's *training* data beats the hourly baseline's; otherwise the block falls back to the baseline.
 
 Result: the hourly baseline is champion in all 8 blocks (MAE 18.48 EUR/MWh). The transfer models were worse in the early, data-poor blocks and failed the gate in 7 of 8 blocks. In hindsight TL pure stacking scores best overall (17.85) and the configured TL average 19.81, but no rule using only past information would have selected them here. The gate is conservative (its early CV folds train on little data). A **candidate rule**, the same gate measured on the last 2 CV folds only, is evaluated alongside without being adopted: it passes the residual model more often (blocks 2-4), but nested selection still prefers the baseline in those blocks, so it also picks the baseline in all 8 blocks. Its per-block decisions are recorded (`Candidate_Champion` in `walk_forward_blocks.csv`, `candidate_champions` in the deployment manifest) so it can be validated on future data before replacing the official rule. The ungated transfer forecast remains available as `Transfer_Residual_Prediction`. Per-block champions, gate errors and train-CV vs test errors are written to `outputs/walk_forward/walk_forward_blocks.csv`.
+
+### Price range
+
+`src/intraday_power_quant/price_range.py` puts a range around the main forecast: the forecast plus the spread of its own earlier errors within two hours of the same time of day, where an error 21 days old counts half as much as yesterday's. Day D only uses errors from days before D, all of which are published before D's auction closes. The first 21 days have no range. `python scripts/build_price_ranges.py` writes `deployment_data/price_ranges.csv.gz` and `price_range_check.json`; run it whenever the forecasts change. `GET /api/price-range?days=40` returns the low (10%), middle and high (90%) price in DKK/MWh with the check.
+
+On 91 unseen days the 80% range held 80.0% of prices (95% interval 76% to 84%, resampling whole days). It is slightly too narrow on calm days (77%) and too wide on windy days (83%). The same recipe around "tomorrow repeats today" needs a range 53% wider. The recipe's settings were picked after comparing 13 variants on these same days; their scores were close (80% ranges held 78% to 83%), but the check is not fully independent of that choice. The range is only for the main forecast, and it does not foresee rare price spikes.
 
 ### Benchmark tuning
 

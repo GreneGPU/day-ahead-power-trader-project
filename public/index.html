@@ -80,7 +80,8 @@
           <p id="replayLaunchStatus" class="chart-message" role="status">Loading prices&#8230;</p>
           <input id="replayCursor" type="range" min="0" max="1" value="0" step="1" aria-label="Position in the test">
         </div>
-        <div class="legend" aria-hidden="true"><span><i style="color:#f3f3ef"></i>Price</span><span><i style="color:#7aa7e8;border-top-style:dashed"></i>Forecast</span><span><i style="color:#dda04f"></i>Signal</span><span><i class="box" style="background:rgba(95,191,136,.28)"></i>Buying</span><span><i class="box" style="background:rgba(238,125,134,.25)"></i>Selling</span></div>
+        <div class="legend" aria-hidden="true"><span><i style="color:#f3f3ef"></i>Price</span><span><i style="color:#7aa7e8;border-top-style:dashed"></i>Forecast</span><span id="rangeLegend" hidden><i class="box" style="background:rgba(122,167,232,.3)"></i>Likely range</span><span><i style="color:#dda04f"></i>Signal</span><span><i class="box" style="background:rgba(95,191,136,.28)"></i>Buying</span><span><i class="box" style="background:rgba(238,125,134,.25)"></i>Selling</span></div>
+        <p class="note" id="rangeNote" hidden>The price should land in the likely range 8 times out of 10. <a href="/benchmarks.html#price-range">See how often it did</a>.</p>
         <div class="replay-controls">
           <button type="button" class="btn btn-primary" id="replayPlay">Play</button>
           <button type="button" class="btn" id="replayEnd">Skip to the end</button>
