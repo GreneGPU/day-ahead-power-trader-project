@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Power Trading Research</title>
-  <meta name="description" content="A transfer-learning model for DK1 day-ahead power prices, from raw market data to signals and replayable bidding decisions.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x2='1' y2='1'%3E%3Cstop stop-color='%23ffb36b'/%3E%3Cstop offset='.45' stop-color='%23ff5fa2'/%3E%3Cstop offset='.85' stop-color='%237a5cff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='7' fill='url(%23g)'/%3E%3Cpath d='M6 21l6-6 5 4 9-10' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <title>Jakob Grene: forecasting Danish power prices</title>
+  <meta name="description" content="A model that forecasts tomorrow's electricity price in western Denmark for every 15 minutes, and a place to test trading rules on it. By Jakob Grene.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%231d2327'/%3E%3Cpath d='M5 22l7-7 5 4 10-11' fill='none' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/site.css">
   <link rel="stylesheet" href="/strategy-lab.css">
   <link rel="stylesheet" href="/intro-film.css">
@@ -13,325 +13,144 @@
   <script src="/replay-math.js" defer></script>
   <script src="/strategy-lab.js" defer></script>
   <script src="/intro-film.js" defer></script>
-  <style>
-    .cta-card{display:flex;align-items:center;justify-content:space-between;gap:28px;flex-wrap:wrap;padding:40px;border-radius:12px;background:var(--navy);color:var(--navy-text);box-shadow:var(--shadow)}
-    .cta-card h2{margin:10px 0 0;color:#fff;font-weight:300;font-size:clamp(28px,3.2vw,38px);letter-spacing:-.02em;line-height:1.15}
-    .cta-card h2 span{color:#a5b4fc}
-    .cta-card p{margin:10px 0 0;color:var(--navy-muted);max-width:60ch}
-    .lab-home{padding-bottom:72px}
-    @media (max-width:700px){.cta-card{padding:28px 22px}.lab-home .wrap{width:calc(100% - 20px)}}
-  </style>
 </head>
 <body>
-<a class="skip-link" href="#lab">Skip to the Strategy Lab</a>
+<a class="skip-link" href="#lab">Skip to the strategy test</a>
 <header class="site-header">
   <div class="wrap">
-    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">g</span><span class="brand-name">Jakob Grene</span> <small>Power research</small></a>
+    <a class="brand" href="/">Jakob Grene</a>
     <nav class="site-nav" aria-label="Site">
-      <a href="/#model">How it works</a>
-      <a href="/#lab">Strategy Lab</a>
+      <a href="#lab">Try a strategy</a>
       <a href="/benchmarks.html">Benchmarks</a>
+      <a href="https://github.com/GreneGPU/day-ahead-power-trader-project">Code</a>
     </nav>
-    <div class="header-actions"><a class="btn btn-ghost" href="/api/docs">API reference</a><a class="btn btn-primary" href="/benchmarks.html">View benchmarks <span class="chev" aria-hidden="true">&#8250;</span></a></div>
   </div>
 </header>
 
-<main>
-  <section class="hero hero-film" aria-labelledby="hero-title">
-    <div class="hero-guides" aria-hidden="true"></div>
-    <div class="ribbon" aria-hidden="true"></div>
-    <div class="wrap">
-      <div class="hero-copy">
-        <span class="eyebrow">Jakob Grene &#183; <b>Quantitative energy trading research</b></span>
-        <h1 class="display" id="hero-title">Day-ahead power, from forecast to bid. <span class="soft">A transfer-learning model that turns DK1 market data into 15-minute price forecasts, trading signals and decisions you can replay.</span></h1>
-        <div class="hero-actions"><a class="btn btn-primary" href="#lab">Try the Strategy Lab <span class="chev" aria-hidden="true">&#8250;</span></a><a class="btn btn-outline" href="#model">See how the model works</a></div>
-      </div>
-      <div class="hero-visual">
-        <figure class="film" id="introFilm" aria-label="Introduction: how the model works, in one minute">
-          <div class="film-stage">
-            <canvas id="filmCanvas" role="img" aria-label="Animated introduction in six chapters: gather, clean, model, train, validate, trade. The caption and transcript below carry the same content as text."></canvas>
-            <span class="film-chip" id="filmChip" aria-hidden="true"></span>
-            <button type="button" class="film-bigplay" id="filmBigPlay" aria-label="Play the introduction">&#9654;</button>
-            <div class="film-end" id="filmEnd" hidden><a class="btn btn-primary" href="#lab">Open the Strategy Lab <span class="chev" aria-hidden="true">&#8250;</span></a><button type="button" class="film-ghost" id="filmReplay">Replay</button></div>
-          </div>
-          <div class="film-nav">
-            <button type="button" class="film-play" id="filmPlay" aria-label="Play the introduction">&#9654;</button>
-            <div class="film-chapters" id="filmChapters" aria-label="Chapters"></div>
-          </div>
-          <figcaption class="film-caption" id="filmCaption"></figcaption>
-          <details class="film-transcript"><summary>Read the transcript</summary><ol id="filmTranscript"></ol></details>
-        </figure>
-      </div>
+<main class="wrap">
+  <section class="intro" id="model">
+    <div>
+      <h1>Forecasting tomorrow&#8217;s power price in Denmark</h1>
+      <p class="lead">I&#8217;m Jakob Grene. For my thesis I built a model that forecasts the electricity price in western Denmark for every 15 minutes of the next day. Then I tested what the forecasts would be worth to a trader or a battery owner.</p>
+      <p class="lead">The film explains the model in a minute. Below it you can try the trading rules yourself.</p>
+      <div class="intro-actions"><a class="btn btn-primary" href="#lab">Try a strategy</a><a href="https://github.com/GreneGPU/day-ahead-power-trader-project">Read the code</a></div>
     </div>
+    <figure class="film" id="introFilm" aria-label="How the model works, in one minute">
+      <div class="film-stage">
+        <canvas id="filmCanvas" role="img" aria-label="Animation in six chapters: gather, clean, model, train, validate, trade. The caption below says the same in words."></canvas>
+        <button type="button" class="film-bigplay" id="filmBigPlay" aria-label="Play the film">&#9654;</button>
+        <div class="film-end" id="filmEnd" hidden><a class="btn btn-primary" href="#lab">Try a strategy</a><button type="button" class="btn" id="filmReplay">Watch again</button></div>
+      </div>
+      <div class="film-nav">
+        <button type="button" class="film-play" id="filmPlay" aria-label="Play the film">&#9654;</button>
+        <div class="film-chapters" id="filmChapters" aria-label="Chapters"></div>
+      </div>
+      <figcaption class="film-caption" id="filmCaption"></figcaption>
+    </figure>
   </section>
 
-  <section class="band" aria-labelledby="band-title">
-    <div class="wrap">
-      <h2 id="band-title">Tested out of sample, one 15&#8209;minute interval at a time.</h2>
-      <div class="band-stats">
-        <div><strong id="statIntervals">&#8212;</strong><span>saved 15-minute prediction intervals</span></div>
-        <div><strong id="statMae">&#8212;</strong><span id="statMaeLabel">forecast MAE &#183; EUR/MWh</span></div>
-        <div><strong id="statStrategies">12</strong><span>ready-made strategies to press</span></div>
-        <div><strong id="statDays">&#8212;</strong><span id="statDaysLabel">days of out-of-sample forecast history</span></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="section" id="model" aria-labelledby="model-title">
-    <div class="wrap">
-      <div class="section-head">
-        <span class="kicker">01 / How it works</span>
-        <div><h2 class="display" id="model-title">From raw data to a bid. <span class="soft">Five steps turn market observations into a forecast, the forecast into a signal, and the signal into a position you can replay.</span></h2></div>
-      </div>
-      <div class="steps" role="tablist" aria-label="Model stages">
-        <button type="button" role="tab" id="tab-data" aria-selected="true" aria-controls="stage-data"><span class="num">01</span><span class="arrow" aria-hidden="true">&#8594;</span><b>Raw data</b><small>Observe the physical market.</small></button>
-        <button type="button" role="tab" id="tab-features" aria-selected="false" aria-controls="stage-features" tabindex="-1"><span class="num">02</span><span class="arrow" aria-hidden="true">&#8594;</span><b>Features</b><small>Align only what was known.</small></button>
-        <button type="button" role="tab" id="tab-forecast" aria-selected="false" aria-controls="stage-forecast" tabindex="-1"><span class="num">03</span><span class="arrow" aria-hidden="true">&#8594;</span><b>Forecast</b><small>Learn the 15-minute correction.</small></button>
-        <button type="button" role="tab" id="tab-signal" aria-selected="false" aria-controls="stage-signal" tabindex="-1"><span class="num">04</span><span class="arrow" aria-hidden="true">&#8594;</span><b>Signal</b><small>Express an idea as a rule.</small></button>
-        <button type="button" role="tab" id="tab-bidding" aria-selected="false" aria-controls="stage-bidding" tabindex="-1"><span class="num">05</span><span class="arrow" aria-hidden="true">&#8599;</span><b>Bidding &amp; replay</b><small>Size it, cost it, test it.</small></button>
-      </div>
-
-      <div class="step-view" id="stage-data" role="tabpanel" aria-labelledby="tab-data">
-        <span class="kicker">Selected view</span>
-        <div><h3>Start with the physical market.</h3><p>Historical DK1 day-ahead prices meet wind, solar and demand forecasts, weather, gas prices and system-balance history. Prices are the training target; forecasts and lagged observations are the inputs.</p><code>prices + fundamentals + timestamps</code></div>
-        <figure class="step-art" style="margin:0"><svg viewBox="0 0 340 170" fill="none" aria-hidden="true" font-family="ui-monospace,Consolas,monospace" font-size="9" fill-opacity="1">
-          <g fill="#5f6f86"><text x="0" y="22">WIND</text><text x="0" y="62">SOLAR</text><text x="0" y="102">DEMAND</text><text x="0" y="142">PRICE</text></g>
-          <path d="M60 30L80 18L100 24L120 10L140 16L160 28L180 20L200 12L220 22L240 30L260 18L280 14L300 24L320 16L340 20" stroke="#0891b2" stroke-width="1.8"/>
-          <path d="M60 68L120 68L140 60L160 52L180 50L200 56L220 66L240 68L340 68" stroke="#f5a524" stroke-width="1.8"/>
-          <path d="M60 108L80 102L100 96L120 98L140 92L160 94L180 100L200 104L220 96L240 90L260 92L280 98L300 104L320 100L340 96" stroke="#0a2540" stroke-width="1.8"/>
-          <path d="M60 142L80 136L100 140L120 128L140 132L160 146L180 138L200 126L220 134L240 144L260 130L280 124L300 136L320 128L340 132" stroke="#533afd" stroke-width="2.2"/>
-          <path d="M60 0V160" stroke="#e3e8ee"/>
-        </svg><figcaption>Every series is stored on one UTC clock before anything is learned.</figcaption></figure>
-      </div>
-
-      <div class="step-view" id="stage-features" role="tabpanel" aria-labelledby="tab-features" hidden>
-        <span class="kicker">Selected view</span>
-        <div><h3>Make every interval comparable.</h3><p>Align the data in UTC, check coverage, and build calendar and lagged features. At 15-minute resolution, lags of 96, 192 and 672 are one, two and seven days. Each row uses only information available before the decision.</p><code>raw observations &#8594; aligned feature matrix</code></div>
-        <figure class="step-art" style="margin:0"><svg viewBox="0 0 340 170" fill="none" aria-hidden="true" font-family="ui-monospace,Consolas,monospace" font-size="9">
-          <g fill="#5f6f86"><text x="70" y="14">t</text><text x="122" y="14">lag 96</text><text x="188" y="14">lag 192</text><text x="258" y="14">lag 672</text><text x="0" y="40">wind</text><text x="0" y="72">temp</text><text x="0" y="104">gas</text><text x="0" y="136">hour</text></g>
-          <g stroke="#e3e8ee" fill="#f6f9fc"><rect x="56" y="24" width="56" height="26" rx="3"/><rect x="120" y="24" width="60" height="26" rx="3"/><rect x="188" y="24" width="60" height="26" rx="3"/><rect x="256" y="24" width="60" height="26" rx="3"/><rect x="56" y="56" width="56" height="26" rx="3"/><rect x="188" y="56" width="60" height="26" rx="3"/><rect x="256" y="56" width="60" height="26" rx="3"/><rect x="56" y="88" width="56" height="26" rx="3"/><rect x="188" y="88" width="60" height="26" rx="3"/><rect x="256" y="88" width="60" height="26" rx="3"/><rect x="56" y="120" width="56" height="26" rx="3"/><rect x="120" y="120" width="60" height="26" rx="3"/><rect x="188" y="120" width="60" height="26" rx="3"/><rect x="256" y="120" width="60" height="26" rx="3"/></g>
-          <g stroke="#533afd" fill="#f1efff"><rect x="120" y="56" width="60" height="26" rx="3"/><rect x="120" y="88" width="60" height="26" rx="3"/></g>
-          <path d="M56 158H316" stroke="#cf2e5b" stroke-dasharray="3 3"/><text x="56" y="168" fill="#cf2e5b">nothing from after the decision enters a row</text>
-        </svg><figcaption>Highlighted: day-old weather and gas, known before the auction.</figcaption></figure>
-      </div>
-
-      <div class="step-view" id="stage-forecast" role="tabpanel" aria-labelledby="tab-forecast" hidden>
-        <span class="kicker">Selected view</span>
-        <div><h3>Transfer knowledge from hours to quarters.</h3><p>An ensemble trained on years of hourly data gives each quarter-hour an hourly baseline. A residual ensemble learns the 15-minute correction on top. A direct 15-minute model is kept as a benchmark, and every evaluation uses chronological splits.</p><code>15-minute forecast = hourly baseline + residual</code></div>
-        <figure class="step-art" style="margin:0"><svg viewBox="0 0 340 170" fill="none" aria-hidden="true">
-          <path d="M0 40H340M0 85H340M0 130H340" stroke="#eef1f6"/>
-          <path d="M0 120H56V108H112V88H168V76H224V92H280V62H340" stroke="#0a2540" stroke-width="1.6" stroke-dasharray="5 5"/>
-          <g fill="#533afd" fill-opacity=".14"><rect x="14" y="112" width="10" height="8"/><rect x="42" y="120" width="10" height="6"/><rect x="70" y="100" width="10" height="8"/><rect x="98" y="108" width="10" height="7"/><rect x="126" y="80" width="10" height="8"/><rect x="154" y="88" width="10" height="9"/><rect x="182" y="68" width="10" height="8"/><rect x="210" y="76" width="10" height="10"/><rect x="238" y="92" width="10" height="9"/><rect x="266" y="92" width="10" height="7"/><rect x="294" y="52" width="10" height="10"/><rect x="322" y="62" width="10" height="8"/></g>
-          <path d="M0 124L19 112L33 118L47 126L61 114L75 100L89 104L103 115L117 96L131 80L145 84L159 97L173 82L187 68L201 72L215 86L229 94L243 101L257 98L271 92L285 70L299 52L313 58L327 70L340 64" stroke="#533afd" stroke-width="2.4" stroke-linejoin="round"/>
-        </svg><figcaption>Dashed: hourly baseline. Solid: 15-minute forecast. Shaded: the learned residual.</figcaption></figure>
-      </div>
-
-      <div class="step-view" id="stage-signal" role="tabpanel" aria-labelledby="tab-signal" hidden>
-        <span class="kicker">Selected view</span>
-        <div><h3>A forecast becomes a rule you can test.</h3><p>Use the price forecast, its spread to the hourly baseline, or your own formula. Residual demand combines demand, wind and solar forecasts. Thresholds turn the signal into long, short or flat.</p><code>signal = demand - wind - solar</code></div>
-        <figure class="step-art" style="margin:0"><svg viewBox="0 0 340 170" fill="none" aria-hidden="true" font-family="ui-monospace,Consolas,monospace" font-size="9">
-          <rect x="96" y="10" width="64" height="150" fill="#0b8a5e" fill-opacity=".08"/><rect x="232" y="10" width="56" height="150" fill="#cf2e5b" fill-opacity=".08"/>
-          <path d="M0 48H340M0 122H340" stroke="#8193bf" stroke-dasharray="4 4"/>
-          <text x="2" y="42" fill="#5f6f86">+500 long</text><text x="2" y="136" fill="#5f6f86">&#8722;500 short</text>
-          <path d="M0 96L20 86L40 92L60 74L80 62L100 44L120 36L140 30L160 46L180 70L200 92L220 110L240 128L260 136L280 130L300 112L320 96L340 84" stroke="#f5a524" stroke-width="2.4" stroke-linejoin="round"/>
-        </svg><figcaption>Green: signal above the long threshold. Red: below the short threshold.</figcaption></figure>
-      </div>
-
-      <div class="step-view" id="stage-bidding" role="tabpanel" aria-labelledby="tab-bidding" hidden>
-        <span class="kicker">Selected view</span>
-        <div><h3>Size the position. Account for the outcome.</h3><p>Thresholds request a position; size, costs and loss limits shape the modeled execution. The Prop proxy settles on the next observed day-ahead move and closes any open position at the daily imbalance price. The lab simulates decisions &#8212; it never submits exchange bids.</p><code>signal &#8594; requested position &#8594; costs &amp; settlement</code><p style="margin-top:18px"><a class="btn btn-primary" href="#lab">Try it in the Strategy Lab <span class="chev" aria-hidden="true">&#8250;</span></a></p></div>
-        <figure class="step-art" style="margin:0"><svg viewBox="0 0 340 170" fill="none" aria-hidden="true">
-          <path d="M0 110H340" stroke="#e3e8ee"/>
-          <g fill="#0b8a5e" fill-opacity=".75"><rect x="96" y="92" width="14" height="18" rx="2"/><rect x="114" y="92" width="14" height="18" rx="2"/><rect x="132" y="92" width="14" height="18" rx="2"/><rect x="150" y="92" width="14" height="18" rx="2"/></g>
-          <g fill="#cf2e5b" fill-opacity=".75"><rect x="232" y="110" width="14" height="18" rx="2"/><rect x="250" y="110" width="14" height="18" rx="2"/><rect x="268" y="110" width="14" height="18" rx="2"/></g>
-          <path d="M0 70L96 70L112 64L128 60L146 52L164 48L232 48L248 40L266 42L284 34L340 34" stroke="#533afd" stroke-width="2.4" stroke-linejoin="round"/>
-          <text x="2" y="62" fill="#5f6f86" font-family="ui-monospace,Consolas,monospace" font-size="9">cumulative P&amp;L after costs</text>
-          <text x="96" y="150" fill="#0b8a5e" font-family="ui-monospace,Consolas,monospace" font-size="9">long</text><text x="232" y="150" fill="#cf2e5b" font-family="ui-monospace,Consolas,monospace" font-size="9">short</text>
-        </svg><figcaption>Positions only change the P&amp;L line when they are held.</figcaption></figure>
-      </div>
+  <section class="findings" aria-labelledby="findings-title">
+    <h2 id="findings-title">What I found</h2>
+    <div class="findings-list">
+      <div><h3>The forecast beats the obvious guess</h3><p>It misses by 18.5 EUR/MWh on average, when the price averages 96. Guessing that tomorrow repeats today misses by 25.2. Both are measured on 112 days the model had never seen.</p></div>
+      <div><h3>The simplest model won</h3><p>I tested models made for 15-minute prices against one trained on five years of hourly prices. In all eight test rounds, the evidence available beforehand favoured the hourly one.</p></div>
+      <div><h3>Easy profits are mostly habit</h3><p>Prices follow a similar pattern every day. A rule that only looks at the clock came out ahead on 92 of the 112 days, so every strategy here is checked against that pattern.</p></div>
     </div>
   </section>
 
   <form id="labForm">
-  <section class="section lab-home" id="lab" aria-labelledby="lab-title">
-    <div class="wrap">
-      <div class="section-head">
-        <span class="kicker">02 / Strategy Lab</span>
-        <div><h2 class="display" id="lab-title">Your idea, tested on real DK1 prices. <span class="soft">Press a ready-made strategy &#8212; like long the day&#8217;s cheapest 20% and short the priciest 20%, sized up in the extremes &#8212; or code your own, then replay it one 15-minute interval at a time.</span></h2></div>
-      </div>
-      <div class="signal-lab" id="replayWorkspace">
-        <div class="sl-head">
-          <h2>Finding signal <span>in complexity.</span></h2>
-          <div class="sl-head-tools"><div class="setup-toggle" role="group" aria-label="Trading setup"><button type="button" data-setup="prop" aria-pressed="true">Prop proxy</button><button type="button" data-setup="battery" aria-pressed="false">Battery</button></div><span class="sl-tag"><i class="live-dot" aria-hidden="true"></i>Real DK1 history &#183; DKK</span></div>
-        </div>
-
-        <div class="sl-library" aria-labelledby="libraryTitle">
-          <div class="sl-library-head"><span class="sl-label" id="libraryTitle">Strategy library &#183; press one to replay it</span><span class="sl-library-note">Each preset fills in the formula and thresholds below. Tweak them to make it your own.</span></div>
-          <div class="strategy-grid" id="strategyLibrary"></div>
-        </div>
-
-        <div class="factor-grid" id="factorGrid" aria-label="Saved model inputs at the replay time"></div>
-
-        <div class="sl-price">
-          <div>
-            <small>Day-ahead price</small>
-            <strong><span id="replayPrice">&#8212;</span> <em>DKK / MWh</em></strong>
-            <span class="sl-time" id="replayTime">Start of test</span>
-          </div>
-          <dl>
-            <div><dt id="replayPositionLabel">Position</dt><dd id="replayPosition">Flat</dd><dd class="sub" id="replayExposure"></dd></div>
-            <div><dt>Net P&amp;L &#183; DKK</dt><dd id="replayNetCashflow">0</dd><dd class="sub">after costs</dd></div>
-          </dl>
-        </div>
-
+  <section id="lab" aria-labelledby="lab-title">
+    <div class="lab-head">
+      <div><h2 id="lab-title">Try a strategy</h2><p>Pick a rule and watch it trade on real prices from February and March 2026. Green is when it buys, red is when it sells.</p></div>
+      <div class="switch" role="group" aria-label="Trade as"><button type="button" data-setup="prop" aria-pressed="true">Trader</button><button type="button" data-setup="battery" aria-pressed="false">Battery owner</button></div>
+    </div>
+    <div class="workbench" id="replayWorkspace">
+      <div class="rules-list" id="strategyLibrary" role="group" aria-label="Rules"></div>
+      <div>
+        <h3 class="run-title" id="labResultTitle">Loading&#8230;</h3>
+        <p class="run-outcome" id="labOutcome" role="status"></p>
+        <dl class="readings">
+          <div><dt>Time</dt><dd id="replayTime">&#8212;</dd></div>
+          <div><dt>Price</dt><dd><span id="replayPrice">&#8212;</span> <small>DKK/MWh</small></dd></div>
+          <div><dt id="replayPositionLabel">Position</dt><dd id="replayPosition">None</dd></div>
+          <div><dt>Profit so far</dt><dd><span id="replayNetCashflow">0</span> <small>DKK</small></dd></div>
+        </dl>
         <div class="sl-chart">
-          <canvas id="signalCanvas" role="img" aria-label="Historical day-ahead price and custom signal, with shaded long and short position intervals"></canvas>
-          <p id="replayLaunchStatus" class="sl-overlay" role="status">Loading the forecast-momentum replay&#8230;</p>
-          <input id="replayCursor" type="range" min="0" max="1" value="0" step="1" aria-label="Replay position">
+          <canvas id="signalCanvas" role="img" aria-label="Electricity price and forecast over time, with buying and selling periods shaded, and the rule's signal underneath"></canvas>
+          <p id="replayLaunchStatus" class="chart-message" role="status">Loading prices&#8230;</p>
+          <input id="replayCursor" type="range" min="0" max="1" value="0" step="1" aria-label="Position in the test">
         </div>
-        <div class="sl-legend" aria-hidden="true"><span class="lg-price">Day-ahead price</span><span class="lg-forecast">Price forecast</span><span class="lg-signal">Signal</span><span class="lg-threshold">Thresholds</span><span class="lg-long">Long</span><span class="lg-short">Short</span></div>
-
+        <div class="legend" aria-hidden="true"><span><i style="color:#1d2327"></i>Price</span><span><i style="color:#2457a6;border-top-style:dashed"></i>Forecast</span><span><i style="color:#b8741a"></i>Signal</span><span><i class="box" style="background:rgba(42,125,79,.28)"></i>Buying</span><span><i class="box" style="background:rgba(184,58,75,.25)"></i>Selling</span></div>
         <div class="replay-controls">
-          <button type="button" class="sl-btn sl-btn-primary" id="replayPlay">Play</button>
-          <button type="button" class="sl-btn" id="replayStep">Next interval</button>
-          <button type="button" class="sl-btn" id="replayReset">Restart</button>
-          <button type="button" class="sl-btn" id="replayEnd">Show full test</button>
-          <label class="sl-speed" for="chartWindow">Chart window <select id="chartWindow"><option value="96">1 day</option><option value="672" selected>1 week</option><option value="all">Whole test</option></select></label>
-          <label class="sl-speed sl-speed-rate" for="replaySpeed">Intervals / second <select id="replaySpeed"><option>1</option><option>4</option><option selected>16</option><option>96</option></select></label>
+          <button type="button" class="btn btn-primary" id="replayPlay">Play</button>
+          <button type="button" class="btn" id="replayEnd">Skip to the end</button>
+          <label for="chartWindow">Show <select id="chartWindow"><option value="96">1 day</option><option value="672" selected>1 week</option><option value="all">everything</option></select></label>
+          <label for="replaySpeed">Speed <select id="replaySpeed"><option value="16">slow</option><option value="48" selected>normal</option><option value="192">fast</option></select></label>
         </div>
-        <p id="signalChartStatus" class="sl-caption">Follow the price. Press Play to reveal the history.</p>
-
-        <div class="sl-code">
-          <div id="labFormulaFields">
-            <div class="sl-code-head">
-              <span class="sl-label">Try coding your own signals</span>
-            </div>
-            <div class="code-line"><span class="ln" aria-hidden="true">01</span><label class="visually-hidden" for="labFormula">Signal formula</label><textarea id="labFormula" maxlength="500" rows="1" spellcheck="false" required>signal = forecast_rank</textarea></div>
-          </div>
-          <p class="code-line source-note" id="labSourceNote" hidden></p>
-          <div class="code-line"><span class="ln" aria-hidden="true">02</span><code class="rule-code" id="labRuleSummary"></code><button type="button" class="code-link" id="editSignal">Edit thresholds &#8599;</button></div>
-          <div class="code-line"><span class="ln" aria-hidden="true">03</span><code class="rule-code" id="labSizeSummary"></code><button type="button" class="code-link" id="editSizing">Edit sizing &#8599;</button></div>
-          <div class="code-foot">
-            <span><span id="labStatus" role="status" aria-live="polite">Ready to test.</span> <span class="sl-replaying">Replaying: <code id="activeFormula">&#8212;</code> &#183; <span id="activeRule"></span></span></span>
-            <button type="submit" class="sl-btn sl-btn-primary" id="labRun">Run backtest</button>
-          </div>
-        </div>
-
-        <div class="sl-stats">
-          <div><small>Signal</small><strong id="replaySignal">&#8212;</strong></div>
-          <div><small>Directional strength</small><strong id="replayStrength">&#8212;</strong></div>
-          <div><small id="replayAfterLabel">After settlement</small><strong id="replayAfter">Flat</strong></div>
-          <div class="sl-equity"><small>Equity curve &#183; cumulative P&amp;L, DKK</small><canvas id="labChart" role="img" aria-label="Cumulative net cashflow for each strategy run through the replay time"></canvas></div>
-        </div>
-
-        <div class="sl-names">
-          <div><span class="sl-label">Names</span><span class="name-list"><button type="button" data-variable="wind">wind</button><button type="button" data-variable="solar">solar</button><button type="button" data-variable="demand">demand</button><button type="button" data-variable="forecast">forecast</button><button type="button" data-variable="baseline">baseline</button><button type="button" data-variable="forecast_rank">forecast_rank</button><button type="button" data-variable="forecast_z">forecast_z</button><button type="button" data-variable="forecast_spread">forecast_spread</button><button type="button" data-variable="hour">hour</button><button type="button" data-variable="temperature_lag_96">temperature_lag_96</button><button type="button" data-variable="gas_price_lag_96">gas_price_lag_96</button><a href="#strategyEditor" class="name-more">+ all inputs</a></span></div>
-          <div><span class="sl-label">Functions</span><span class="name-list mono">sign() &#183; abs() &#183; min() &#183; max() &#183; clamp() &#183; avg()</span></div>
-        </div>
-
-        <div class="sl-runs">
-          <div class="sl-runs-head"><span class="sl-label">Compare runs at the same replay time</span><label class="visually-hidden" for="replayRun">Inspect strategy run</label><select id="replayRun"></select></div>
-          <div class="table-wrap"><table id="replayRunsTable"><thead><tr><th>Run</th><th>Signal</th><th>Strength</th><th>Position</th><th data-window="96">P&amp;L &#183; 24 h</th><th data-window="672">P&amp;L &#183; 7 days</th><th data-window="all">P&amp;L &#183; whole test</th></tr></thead><tbody id="replayComparisons"></tbody></table></div>
-          <p class="sl-note">P&amp;L columns are in DKK after costs, each ending at the replay time; the highlighted one matches the chart window. Strength is the distance from the midpoint of your thresholds: +100% reaches the long threshold, &#8722;100% the short one. It is not a probability. Up to five runs stay in this tab; changing the test period starts a new comparison.</p>
-        </div>
-
-        <div class="sl-portfolio" id="portfolio" aria-labelledby="pfTitle">
-          <div class="sl-portfolio-head">
-            <div><span class="sl-label" id="pfTitle">Portfolio &#183; combine runs into one book</span><p class="sl-note" id="pfIntro">Positions from the selected runs are added up per 15-minute interval, so opposite trades cancel before costs. The book is re-simulated with the same rules: next day-ahead move, imbalance close at day end, costs on every MWh change. Results follow the chart window.</p></div>
-            <div class="pf-controls">
-              <label class="sl-speed" for="pfWeighting">Weights <select id="pfWeighting"><option value="equal">Equal size</option><option value="inverse_vol">Inverse volatility</option><option value="rolling">Rolling performance</option><option value="manual">Manual</option></select></label>
-              <label class="sl-speed pf-rolling" for="pfRollWindow" hidden>Window <select id="pfRollWindow"><option value="5">5 days</option><option value="10" selected>10 days</option><option value="20">20 days</option></select></label>
-              <label class="sl-speed pf-rolling" for="pfRollTilt" hidden>Tilt &#183; % <input id="pfRollTilt" type="number" min="0" max="100" step="10" value="50"></label>
-              <label class="sl-speed pf-rolling" for="pfRollCap" hidden>Max weight &#183; &#215; <input id="pfRollCap" type="number" min="1" max="10" step="0.5" value="2"></label>
-              <label class="sl-speed" for="pfCap"><span id="pfCapLabel">Net cap &#183; MWh</span> <input id="pfCap" type="number" min="0" step="any" value="0"></label>
-              <label class="sl-speed" for="pfLoss">Daily loss limit &#183; DKK <input id="pfLoss" type="number" min="0" step="any" value="0"></label>
-            </div>
-          </div>
-          <p class="pf-fill" id="pfFillStatus" role="status" aria-live="polite" hidden></p>
-          <p class="pf-empty" id="pfEmpty">Run at least two strategies (press two cards in the library) to build a portfolio.</p>
-          <div id="pfBody" hidden>
-            <div class="table-wrap"><table id="pfWeights"><thead><tr><th>Strategy &#183; pick to replace</th><th>In book</th><th id="pfWeightHead">Weight &#215;</th><th>Hourly P&amp;L <span class="keep-case">&#963;</span> &#183; DKK</th><th>Stand-alone P&amp;L &#183; window</th></tr></thead><tbody id="pfWeightRows"></tbody></table></div>
-            <div class="pf-stats">
-              <div><small>Portfolio P&amp;L &#183; window</small><strong id="pfPnl">&#8212;</strong><span id="pfPnlNote"></span></div>
-              <div><small>Sum of stand-alone runs</small><strong id="pfStandalone">&#8212;</strong><span>same weights, traded separately</span></div>
-              <div><small id="pfSavedLabel">Costs saved by netting</small><strong id="pfSaved">&#8212;</strong><span id="pfTurnover"></span></div>
-              <div><small>Max drawdown &#183; window</small><strong id="pfDrawdown">&#8212;</strong><span>portfolio, after costs</span></div>
-              <div><small id="pfExposureLabel">Net exposure &#183; avg / max</small><strong id="pfExposure">&#8212;</strong><span id="pfLimits"></span></div>
-              <div><small>Diversification ratio</small><strong id="pfDiversification">&#8212;</strong><span>&#931; weighted &#963; &#247; portfolio &#963; &#183; &gt;1 = diversified</span></div>
-            </div>
-            <div class="pf-chart"><div class="pf-chart-head"><span class="sl-label">Cumulative P&amp;L &#183; DKK</span><span class="pf-legend"><i class="pf-l-book"></i>Netted book <i class="pf-l-sum"></i>Sum of stand-alone <span id="pfLegendEqual" hidden><i class="pf-l-eq"></i>Equal-weight book</span> <i class="pf-l-exp"></i>Net exposure</span></div><canvas id="portfolioCanvas" role="img" aria-label="Cumulative portfolio P&amp;L against the sum of stand-alone runs, with net exposure bars"></canvas></div>
-            <div class="pf-chart pf-weight-chart" id="pfWeightChart" hidden><div class="pf-chart-head"><span class="sl-label">Weights over time &#183; &#215; base size</span><span class="pf-legend">Set each day from the previous days&#8217; profit &#183; dashed line: equal weight</span></div><canvas id="pfWeightCanvas" role="img" aria-label="Each run&#8217;s book weight over the test, by day"></canvas></div>
-            <div class="pf-corr"><span class="sl-label">Hourly P&amp;L correlation &#183; whole test</span><div class="table-wrap"><table id="pfCorr"></table></div></div>
-            <div class="pf-robust" aria-labelledby="pfRobustTitle">
-              <span class="sl-label" id="pfRobustTitle">Book robustness &#183; updates as you change the book</span>
-              <p class="pf-robust-status" id="pfRobustStatus" role="status" aria-live="polite">Include at least two runs to test the book.</p>
-              <div class="table-wrap"><table><thead><tr><th>Period</th><th>Days</th><th>Book P&amp;L &#183; DKK</th><th>Per day</th><th>Win rate</th><th>Max drawdown</th></tr></thead><tbody id="pfRobustPeriods"></tbody></table></div>
-              <div class="table-wrap"><table><thead><tr><th>Test &#183; book, test period</th><th>Evidence</th><th>p-value</th></tr></thead><tbody id="pfRobustSig"></tbody></table></div>
-              <p class="rb-verdict pf-robust-verdict" id="pfRobustVerdict"></p>
-            </div>
-            <p class="sl-note" id="pfNotes"></p>
-          </div>
-        </div>
+        <p class="profit-title">Profit over time, DKK</p>
+        <canvas id="labChart" role="img" aria-label="Cumulative profit of the selected rule"></canvas>
+        <p class="caveat" id="labCaveat">These are paper profits, useful for comparing rules and not as expected returns. All prices for a day are set in one auction the day before, so nobody could buy at 10:00 and sell at 10:15 at these prices.</p>
       </div>
     </div>
   </section>
 
-  <section class="section results-section" aria-label="Custom backtest results">
-    <div class="wrap">
-      <div class="result-heading"><div><span class="kicker">Backtest results</span><h2 class="display" id="labResultTitle">Waiting for the first run</h2><p id="labPeriod"></p><p class="window-note" id="labWindow"></p></div><button type="button" class="btn btn-outline" id="labExport">Download results CSV</button></div>
-      <div id="labResults" hidden>
-        <div class="metrics"><article><span>Net cashflow &#183; DKK</span><strong id="labPnl">&#8212;</strong><small id="labPnlNote">Through replay time, after costs</small></article><article><span>Maximum drawdown &#183; DKK</span><strong id="labDrawdown">&#8212;</strong><small id="labDrawdownNote">Through replay time</small></article><article><span>Active intervals</span><strong id="labActive">&#8212;</strong><small id="labWarmup"></small></article><article><span id="labLastLabel">Final stored energy &#183; MWh</span><strong id="labLast">&#8212;</strong><small id="labLastNote"></small></article></div>
-        <div class="metrics metrics-risk" aria-label="Risk and execution metrics">
-          <article><span>Win rate</span><strong id="rkWin">&#8212;</strong><small>Active intervals with positive P&amp;L</small></article>
-          <article><span>Profit factor</span><strong id="rkPf">&#8212;</strong><small>Gross gains &#247; gross losses</small></article>
-          <article><span>Sharpe &#183; annualised &#183; whole test</span><strong id="rkSharpe">&#8212;</strong><small id="rkSharpeNote">From daily P&amp;L over the whole test period</small></article>
-          <article><span>VaR / ES 95% &#183; hourly &#183; DKK</span><strong id="rkVar">&#8212;</strong><small>Historical loss in a bad hour / average beyond it</small></article>
-          <article><span>Break-even cost &#183; DKK/MWh</span><strong id="rkBreakeven">&#8212;</strong><small id="rkBreakevenNote">Trading cost at which the edge disappears</small></article>
-          <article><span>MWh traded</span><strong id="rkTurnover">&#8212;</strong><small id="rkCostNote"></small></article>
-        </div>
-        <article class="card robustness" id="robustness" aria-labelledby="rbTitle">
-          <div class="card-head"><h3 id="rbTitle">Robustness checks</h3><p>Is the edge real, or tuned to these days? Runs automatically after each backtest.</p></div>
-          <div class="rb-subject" id="rbSubject" hidden>
-            <span class="rb-swatch" id="rbSwatch" aria-hidden="true"></span>
-            <div><small>Testing</small><strong id="rbSubjectName"></strong><code id="rbSubjectRule"></code><span id="rbSubjectMeta"></span></div>
-          </div>
-          <p class="rb-status" id="rbStatus" role="status">Waiting for a backtest.</p>
-          <div class="rb-grid" id="rbBody" hidden>
-            <div class="rb-oos">
-              <h4>Out of sample &#183; same rule, earlier period</h4>
-              <div class="table-wrap"><table><thead><tr><th>Period</th><th>Days</th><th>P&amp;L &#183; DKK</th><th>Per day</th><th>Win rate</th><th>Max drawdown</th></tr></thead><tbody id="rbPeriods"></tbody></table></div>
-              <p class="rb-verdict" id="rbVerdict"></p>
-            </div>
-            <div class="rb-sens">
-              <h4>Threshold sensitivity &#183; P&amp;L, DKK</h4>
-              <div class="table-wrap"><table id="rbHeatmap"></table></div>
-              <p class="rb-verdict" id="rbPlateau"></p>
-              <p class="rb-note">Rows: lower threshold &#183; columns: upper threshold &#183; outlined: your rule. A robust edge shows a plateau of similar values around your rule, not a lone peak.</p>
-            </div>
-          </div>
-          <div class="rb-sig" id="rbSigBlock" hidden>
-            <h4>Significance &#183; could this P&amp;L be chance?</h4>
-            <div class="table-wrap"><table><thead><tr><th>Test</th><th>Null hypothesis</th><th>Evidence</th><th>p-value</th></tr></thead><tbody id="rbSig"></tbody></table></div>
-            <p class="rb-verdict" id="rbSigVerdict"></p>
-            <p class="rb-note">One-sided p-values on the backtest&#8217;s test period, complete days only. Daily P&amp;L is the honest unit: 15-minute P&amp;L is autocorrelated, so testing intervals would overstate significance. Permutation tests keep the strategy&#8217;s exact positions and only break their link to prices (2,000 draws, gross of costs).</p>
-          </div>
-        </article>
-        <article class="card log"><div class="card-head"><h3>Signal &amp; execution log</h3><p><span id="labLogCount"></span> <span class="positive">Long</span> / <span class="negative">Short</span>. Other intervals are collapsed below.</p></div><div class="table-wrap"><table><thead><tr><th>Time &#183; UTC</th><th>Signal</th><th>Requested</th><th>Executed</th><th>Cashflow &#183; DKK</th><th>Cumulative &#183; DKK</th></tr></thead><tbody id="labRows"></tbody></table></div><p id="labNoTrades" hidden>No executed positions through this replay time.</p><details id="labOtherIntervals" class="help-details"><summary id="labOtherCount">Other intervals</summary><div class="table-wrap"><table><thead><tr><th>Time &#183; UTC</th><th>Signal</th><th>Requested</th><th>Executed</th><th>Cashflow &#183; DKK</th><th>Cumulative &#183; DKK</th></tr></thead><tbody id="labOtherRows"></tbody></table></div></details></article>
-      </div>
-    </div>
-  </section>
+  <section class="deeper" aria-label="More detail">
+    <h2>For the curious</h2>
 
-  <section class="section soft" aria-label="Strategy settings">
-    <div class="wrap">
-      <details class="strategy-editor" id="strategyEditor"><summary><span><span class="kicker">Strategy settings</span><b>Signal source, thresholds, sizing and data uploads</b></span><span class="chev" aria-hidden="true">&#8250;</span></summary>
-        <div class="lab-columns">
-          <section class="card"><h3><span>01</span> Define the signal</h3>
+    <details class="more" id="robustDetails"><summary><b>Is it skill or luck?</b><span>The same rule on earlier days, with other settings, and against chance</span></summary>
+      <div class="body robust" id="robustness">
+        <p id="rbSubject" hidden>Testing <strong id="rbSubjectName"></strong>: <span id="rbSubjectRule"></span>.</p>
+        <p class="note" id="rbStatus" role="status">Waiting for a result.</p>
+        <div class="rb-grid" id="rbBody" hidden>
+          <div>
+            <h3>Does it work on earlier days?</h3>
+            <div class="table-wrap"><table><thead><tr><th>Period</th><th>Days</th><th>Profit, DKK</th><th>Per day</th><th>Win rate</th><th>Worst drop</th></tr></thead><tbody id="rbPeriods"></tbody></table></div>
+            <p class="rb-verdict" id="rbVerdict"></p>
+          </div>
+          <div>
+            <h3>Does it depend on exact settings?</h3>
+            <div class="table-wrap"><table id="rbHeatmap"></table></div>
+            <p class="rb-verdict" id="rbPlateau"></p>
+            <p class="note">Profit in DKK for nearby limits: the low limit down the side, the high limit along the top. Your rule is outlined. Similar numbers around it are a good sign.</p>
+          </div>
+        </div>
+        <div class="rb-sig" id="rbSigBlock" hidden>
+          <h3>Could it be chance?</h3>
+          <div class="table-wrap"><table><thead><tr><th>Test</th><th>Assumes that</th><th>Result</th><th>p-value</th></tr></thead><tbody id="rbSig"></tbody></table></div>
+          <p class="rb-verdict" id="rbSigVerdict"></p>
+          <p class="note">A low p-value means the result would be unusual if the assumption were true. The tests use whole days, because neighbouring 15-minute results are not independent. The shuffle tests use 2,000 random draws, before costs.</p>
+        </div>
+      </div>
+    </details>
+
+    <details class="more" id="numbersDetails"><summary><b>All the numbers</b><span>Risk, costs and every trade</span></summary>
+      <div class="body" id="labResults" hidden>
+        <p class="note" id="labWindow"></p>
+        <div class="numbers">
+          <div><span>Profit</span><strong id="labPnl">&#8212;</strong><small>DKK, after costs</small></div>
+          <div><span>Largest drop</span><strong id="labDrawdown">&#8212;</strong><small>DKK, from a peak</small></div>
+          <div><span>Win rate</span><strong id="rkWin">&#8212;</strong><small>of intervals with a position</small></div>
+          <div><span>Profit factor</span><strong id="rkPf">&#8212;</strong><small>gains divided by losses</small></div>
+          <div><span>Sharpe ratio</span><strong id="rkSharpe">&#8212;</strong><small id="rkSharpeNote"></small></div>
+          <div><span>Bad hour (VaR / ES 95%)</span><strong id="rkVar">&#8212;</strong><small>DKK lost, and average beyond that</small></div>
+          <div><span>Break-even cost</span><strong id="rkBreakeven">&#8212;</strong><small id="rkBreakevenNote"></small></div>
+          <div><span>Energy traded</span><strong id="rkTurnover">&#8212;</strong><small id="rkCostNote"></small></div>
+        </div>
+        <button type="button" class="btn" id="labExport">Download everything as CSV</button>
+        <div class="log"><h3>Trades <span class="note" id="labLogCount"></span></h3><div class="table-wrap"><table><thead><tr><th>Time (UTC)</th><th>Signal</th><th>Wanted</th><th>Did</th><th>Result, DKK</th><th>Total, DKK</th></tr></thead><tbody id="labRows"></tbody></table></div><p class="note" id="labNoTrades" hidden>No trades yet.</p></div>
+      </div>
+    </details>
+
+    <details class="more" id="strategyEditor"><summary><b>Write your own rule</b><span>Use wind, demand, gas prices or the forecast in a formula</span></summary>
+      <div class="body">
+        <div class="formula" id="labFormulaFields"><label for="labFormula">Formula</label><textarea id="labFormula" maxlength="500" rows="1" spellcheck="false" required>signal = forecast_rank</textarea></div>
+        <div class="settings">
+          <section><h3>Signal</h3>
             <label for="labName">Strategy name</label><input id="labName" maxlength="80" value="Forecast momentum" required>
-            <label for="labSignal">Signal source</label><select id="labSignal"><option value="formula">Write a formula</option><option value="baseline_spread">Forecast minus hourly baseline</option><option value="forecast">Forecast price</option><option value="forecast_change">Forecast change over prior intervals</option><option value="csv">My signal &#183; CSV upload</option></select>
+            <label for="labSignal">Signal source</label><select id="labSignal"><option value="formula">A formula</option><option value="baseline_spread">Forecast minus hourly baseline</option><option value="forecast">Forecast price</option><option value="forecast_change">Change in the forecast price</option><option value="csv">My own signal (CSV)</option></select>
             <div id="labFormulaExtras">
-              <p><strong>Upload required:</strong> <code>outages</code> in MW. Missing data is never assumed to be zero.</p>
               <section class="feature-guide" aria-label="Available feature types">
-                <h4>Features you can use</h4>
+                <h4>What you can use</h4>
                 <dl>
                   <dt>Power forecasts</dt><dd><code>wind</code>, <code>solar</code>, <code>demand</code> (or <code>load_fc</code>) in MW.</dd>
                   <dt>Price forecasts</dt><dd><code>forecast</code>, <code>baseline</code> in DKK/MWh.</dd>
@@ -342,86 +161,80 @@
                 </dl>
                 <p>Replace <code>*</code> with <code>96</code>, <code>192</code> or <code>672</code> for 1, 2 or 7 days earlier. Historical features keep their source units and existing lags.</p>
               </section>
-              <details class="feature-catalog"><summary>Saved model features (16) &#183; click to insert</summary><p>Names are exact. Values keep their source units and existing lags; they are not normalized or shifted again.</p><div class="feature-list"><button type="button" data-variable="system_balance_MWh_known_lag96">system_balance_MWh_known_lag96</button><button type="button" data-variable="temperature_lag_96">temperature_lag_96</button><button type="button" data-variable="temperature_lag_192">temperature_lag_192</button><button type="button" data-variable="temperature_lag_672">temperature_lag_672</button><button type="button" data-variable="humidity_lag_96">humidity_lag_96</button><button type="button" data-variable="humidity_lag_192">humidity_lag_192</button><button type="button" data-variable="humidity_lag_672">humidity_lag_672</button><button type="button" data-variable="weather_wind_speed_lag_96">weather_wind_speed_lag_96</button><button type="button" data-variable="weather_wind_speed_lag_192">weather_wind_speed_lag_192</button><button type="button" data-variable="weather_wind_speed_lag_672">weather_wind_speed_lag_672</button><button type="button" data-variable="gas_price_lag_96">gas_price_lag_96</button><button type="button" data-variable="gas_price_lag_192">gas_price_lag_192</button><button type="button" data-variable="gas_price_lag_672">gas_price_lag_672</button><button type="button" data-variable="gas_price_change_1d_known_lag96">gas_price_change_1d_known_lag96</button><button type="button" data-variable="gas_price_roll_mean_7d_known_lag96">gas_price_roll_mean_7d_known_lag96</button><button type="button" data-variable="load_fc">load_fc</button></div></details>
-              <details class="help-details"><summary>Formula syntax</summary><p>Use + &#8722; * / and parentheses. Functions: <code>abs(x)</code>, <code>sign(x)</code>, <code>min(x,y)</code>, <code>max(x,y)</code>, <code>avg(x,y)</code>, <code>clamp(x,low,high)</code>. Thresholds use the formula&#8217;s output units; inputs are not normalized.</p></details>
-              <details class="help-details"><summary>Upload optional data</summary><label for="labFundamentals">Fundamentals CSV &#183; optional</label><input id="labFundamentals" type="file" accept=".csv,text/csv">
-              <p><code>HourUTC,outages</code>; optionally add <code>demand,wind,solar</code> to replace the saved forecasts. Use forecasts or outage information known before each decision.</p>
-              <button type="button" class="btn btn-outline" id="labFundamentalTemplate">Download fundamentals template</button><p id="labFundamentalStatus" role="status">Using saved wind, solar, demand and lagged model features. Only outages need an upload.</p></details>
+              <details><summary>All 16 saved inputs</summary><p>Names are exact. Values keep their source units and existing lags; they are not normalized or shifted again.</p><div class="feature-list"><button type="button" data-variable="system_balance_MWh_known_lag96">system_balance_MWh_known_lag96</button><button type="button" data-variable="temperature_lag_96">temperature_lag_96</button><button type="button" data-variable="temperature_lag_192">temperature_lag_192</button><button type="button" data-variable="temperature_lag_672">temperature_lag_672</button><button type="button" data-variable="humidity_lag_96">humidity_lag_96</button><button type="button" data-variable="humidity_lag_192">humidity_lag_192</button><button type="button" data-variable="humidity_lag_672">humidity_lag_672</button><button type="button" data-variable="weather_wind_speed_lag_96">weather_wind_speed_lag_96</button><button type="button" data-variable="weather_wind_speed_lag_192">weather_wind_speed_lag_192</button><button type="button" data-variable="weather_wind_speed_lag_672">weather_wind_speed_lag_672</button><button type="button" data-variable="gas_price_lag_96">gas_price_lag_96</button><button type="button" data-variable="gas_price_lag_192">gas_price_lag_192</button><button type="button" data-variable="gas_price_lag_672">gas_price_lag_672</button><button type="button" data-variable="gas_price_change_1d_known_lag96">gas_price_change_1d_known_lag96</button><button type="button" data-variable="gas_price_roll_mean_7d_known_lag96">gas_price_roll_mean_7d_known_lag96</button><button type="button" data-variable="load_fc">load_fc</button></div></details>
+              <details><summary>Formula syntax</summary><p>Use + &#8722; * / and parentheses. Functions: <code>abs(x)</code>, <code>sign(x)</code>, <code>min(x,y)</code>, <code>max(x,y)</code>, <code>avg(x,y)</code>, <code>clamp(x,low,high)</code>. Thresholds use the formula&#8217;s output units; inputs are not normalized.</p></details>
             </div>
-            <div id="labForecastFields"><label for="labForecast">Forecast model</label><select id="labForecast"><option value="Prediction">Walk-forward champion (gated)</option><option value="Direct_15min_Prediction">Direct 15-minute ensemble</option><option value="Transfer_Residual_Prediction">Transfer residual ensemble (ungated)</option><option value="Hourly_Baseline">Hourly baseline</option></select></div>
-            <div id="labLookbackFields" hidden><label for="labLookback">Lookback &#183; 15-minute intervals</label><input id="labLookback" type="number" value="4" min="1" max="672" step="1" required></div>
-            <div id="labCsvFields" hidden><label for="labCsv">Signal CSV</label><input id="labCsv" type="file" accept=".csv,text/csv"><p>Columns: <code>HourUTC,Signal</code>. Use timestamps with a timezone, e.g. Z for UTC. Include every interval in your test period.</p><button type="button" class="btn btn-outline" id="labTemplate">Download CSV template</button><p id="labCsvStatus" role="status">No file loaded.</p></div>
+            <div id="labForecastFields"><label for="labForecast">Forecast model</label><select id="labForecast"><option value="Prediction">Main forecast</option><option value="Direct_15min_Prediction">15-minute model</option><option value="Transfer_Residual_Prediction">Transfer-learning model</option><option value="Hourly_Baseline">Hourly model</option></select></div>
+            <div id="labLookbackFields" hidden><label for="labLookback">Look back, in 15-minute steps</label><input id="labLookback" type="number" value="4" min="1" max="672" step="1" required></div>
+            <div id="labCsvFields" hidden><label for="labCsv">Signal CSV</label><input id="labCsv" type="file" accept=".csv,text/csv"><p>Columns: <code>HourUTC,Signal</code>. Use timestamps with a timezone, e.g. Z for UTC. Include every interval in your test period.</p><button type="button" class="btn" id="labTemplate">Download CSV template</button><p id="labCsvStatus" role="status">No file loaded.</p></div>
             <p id="labSignalHelp">Forecast minus the hourly baseline, in DKK/MWh. Negative values mean the forecast is lower.</p>
           </section>
-          <section class="card"><h3><span>02</span> Set the rules</h3>
-            <label for="labDirection">Rule direction</label><select id="labDirection"><option value="buy_low" selected>Long low / short high</option><option value="buy_high">Long high / short low</option></select>
-            <div class="pair"><div><label for="labLower">Lower threshold</label><input id="labLower" type="number" value="20" min="-1000000" max="1000000" step="any" required></div><div><label for="labUpper">Upper threshold</label><input id="labUpper" type="number" value="80" min="-1000000" max="1000000" step="any" required></div></div>
-            <label for="labSizing">Position sizing</label><select id="labSizing"><option value="fixed">Fixed size</option><option value="step">Step up beyond outer thresholds</option><option value="scaled">Scale up toward outer thresholds</option></select>
+          <section><h3>Rule</h3>
+            <label for="labDirection">What to do</label><select id="labDirection"><option value="buy_low" selected>Buy when low, sell when high</option><option value="buy_high">Buy when high, sell when low</option></select>
+            <div class="pair"><div><label for="labLower">Low is below</label><input id="labLower" type="number" value="20" min="-1000000" max="1000000" step="any" required></div><div><label for="labUpper">High is above</label><input id="labUpper" type="number" value="80" min="-1000000" max="1000000" step="any" required></div></div>
+            <label for="labSizing">Trade size</label><select id="labSizing"><option value="fixed">Always the same</option><option value="step">Jump up at the extremes</option><option value="scaled">Grow towards the extremes</option></select>
             <div id="labSizingFields" hidden>
-              <div class="pair"><div><label for="labOuterLower">Outer lower threshold</label><input id="labOuterLower" type="number" value="5" min="-1000000" max="1000000" step="any" required></div><div><label for="labOuterUpper">Outer upper threshold</label><input id="labOuterUpper" type="number" value="95" min="-1000000" max="1000000" step="any" required></div></div>
-              <label for="labMaxSize">Maximum size &#183; &#215; position size</label><input id="labMaxSize" type="number" value="2" min="1.01" max="10" step="any" required>
-              <p>Size is 1&#215; at the entry thresholds and reaches the maximum at the outer thresholds. <strong>Step</strong> jumps straight to the maximum beyond them; <strong>scale</strong> ramps up linearly in between. Costs apply to every change in MWh, including resizing. Prop proxy only.</p>
+              <div class="pair"><div><label for="labOuterLower">Extreme low</label><input id="labOuterLower" type="number" value="5" min="-1000000" max="1000000" step="any" required></div><div><label for="labOuterUpper">Extreme high</label><input id="labOuterUpper" type="number" value="95" min="-1000000" max="1000000" step="any" required></div></div>
+              <label for="labMaxSize">Largest size, times normal</label><input id="labMaxSize" type="number" value="2" min="1.01" max="10" step="any" required>
+              <p>Normal size at the limits above, largest size at the extremes. Every change in size pays the trading cost.</p>
             </div>
-            <label for="labEvaluation">Test period</label><select id="labEvaluation"><option value="last_10_days">Final 10 complete DK1 days &#183; quick replay</option><option value="last_30_days" selected>Final 30 complete DK1 days</option><option value="full">Whole walk-forward history (~3.5 months)</option></select>
-            <p>Repeated tuning on these dates is exploratory, not independent validation.</p>
+            <label for="labEvaluation">Test period</label><select id="labEvaluation"><option value="last_10_days">Last 10 days</option><option value="last_30_days" selected>Last 30 days</option><option value="full">All 112 days</option></select>
+            <p>The more settings you try on the same days, the more likely one looks good by luck.</p>
           </section>
-          <section class="card"><h3><span>03</span> Model execution</h3>
-            <label for="labSetup">Trading setup</label><select id="labSetup"><option value="prop">Prop proxy &#183; long / short</option><option value="battery">Battery &#183; charge / discharge</option></select>
-            <div id="labBatteryFields"><div class="pair"><div><label for="labCapacity">Capacity &#183; MWh</label><input id="labCapacity" type="number" value="100" min="0.01" max="100000" step="any" required></div><div><label for="labPower">Power &#183; MW</label><input id="labPower" type="number" value="25" min="0.01" max="100000" step="any" required></div></div>
-            <label for="labEfficiency">Round-trip efficiency &#183; %</label><input id="labEfficiency" type="number" value="90" min="0.01" max="100" step="any" required>
-            <div class="pair"><div><label for="labChargeFee">Buy fee &#183; DKK/MWh</label><input id="labChargeFee" type="number" value="115.41" min="0" max="100000" step="any" required></div><div><label for="labSellFee">Sell fee &#183; DKK/MWh</label><input id="labSellFee" type="number" value="10.71" min="0" max="100000" step="any" required></div></div><p>Starts empty. Remaining energy is excluded from cashflow.</p></div>
-            <div id="labPropFields" hidden><label for="labCapital">Starting capital &#183; DKK</label><input id="labCapital" type="number" value="1000000" min="1" max="1000000000000" step="any" required><label for="labPosition">Position size &#183; MWh</label><input id="labPosition" type="number" value="10" min="0.01" max="100000" step="any" required><label for="labCost">Transaction cost &#183; DKK/MWh</label><input id="labCost" type="number" value="0.41" min="0" max="100000" step="any" required><label for="labLoss">Daily loss limit &#183; DKK (0 = off)</label><input id="labLoss" type="number" value="0" min="0" max="1000000000000" step="any" required><p>Synthetic price-move test with daily imbalance settlement; not actual intraday execution.</p></div>
+          <section><h3>Size and costs</h3>
+            <select id="labSetup" hidden><option value="prop">Trading</option><option value="battery">Battery</option></select>
+            <div id="labBatteryFields"><div class="pair"><div><label for="labCapacity">Capacity, MWh</label><input id="labCapacity" type="number" value="100" min="0.01" max="100000" step="any" required></div><div><label for="labPower">Power, MW</label><input id="labPower" type="number" value="25" min="0.01" max="100000" step="any" required></div></div>
+            <label for="labEfficiency">Round-trip efficiency, %</label><input id="labEfficiency" type="number" value="90" min="0.01" max="100" step="any" required>
+            <div class="pair"><div><label for="labChargeFee">Buy fee, DKK/MWh</label><input id="labChargeFee" type="number" value="115.41" min="0" max="100000" step="any" required></div><div><label for="labSellFee">Sell fee, DKK/MWh</label><input id="labSellFee" type="number" value="10.71" min="0" max="100000" step="any" required></div></div><p>Starts empty. Remaining energy is excluded from cashflow.</p></div>
+            <div id="labPropFields" hidden><label for="labCapital">Starting capital, DKK</label><input id="labCapital" type="number" value="1000000" min="1" max="1000000000000" step="any" required><label for="labPosition">Trade size, MWh</label><input id="labPosition" type="number" value="10" min="0.01" max="100000" step="any" required><label for="labCost">Trading cost, DKK/MWh</label><input id="labCost" type="number" value="0.41" min="0" max="100000" step="any" required><label for="labLoss">Daily loss limit, DKK (0 is off)</label><input id="labLoss" type="number" value="0" min="0" max="1000000000000" step="any" required><p>Open positions are closed at the imbalance price at the end of each day.</p></div>
           </section>
         </div>
-        <div class="actions"><button type="submit" class="btn btn-primary">Run backtest</button><button type="button" class="btn btn-outline" id="labSave">Save rules on this device</button><button type="button" class="btn btn-outline" id="labLoad">Load saved rules</button></div>
-      </details>
-    </div>
+        <div class="actions"><button type="submit" class="btn btn-primary" id="labRun">Test this rule</button><span id="labStatus" role="status"></span></div>
+      </div>
+    </details>
+
+    <details class="more" id="bookDetails"><summary><b>Combine strategies</b><span>Run up to five rules together as one portfolio</span></summary>
+      <div class="body" id="portfolio">
+        <p class="note" id="pfIntro"></p>
+        <div class="pf-controls">
+          <label for="pfWeighting">Weights <select id="pfWeighting"><option value="equal">Equal</option><option value="inverse_vol">Less to volatile rules</option><option value="rolling">More to recent winners</option><option value="manual">Set by hand</option></select></label>
+          <label class="pf-rolling" for="pfRollWindow" hidden>Look back <select id="pfRollWindow"><option value="5">5 days</option><option value="10" selected>10 days</option><option value="20">20 days</option></select></label>
+          <label class="pf-rolling" for="pfRollTilt" hidden>How strongly, % <input id="pfRollTilt" type="number" min="0" max="100" step="10" value="50"></label>
+          <label class="pf-rolling" for="pfRollCap" hidden>Largest weight <input id="pfRollCap" type="number" min="1" max="10" step="0.5" value="2"></label>
+          <label for="pfCap"><span id="pfCapLabel">Position limit, MWh</span> <input id="pfCap" type="number" min="0" step="any" value="0"></label>
+          <label for="pfLoss">Daily loss limit, DKK <input id="pfLoss" type="number" min="0" step="any" value="0"></label>
+        </div>
+        <p class="note" id="pfFillStatus" role="status" aria-live="polite" hidden></p>
+        <p class="note" id="pfEmpty"></p>
+        <div id="pfBody" hidden>
+          <div class="table-wrap"><table id="pfWeights"><thead><tr><th>Rule</th><th>Include</th><th id="pfWeightHead">Weight</th><th>Hourly swing (&#963;), DKK</th><th>Profit alone, DKK</th></tr></thead><tbody id="pfWeightRows"></tbody></table></div>
+          <div class="numbers">
+            <div><span>Combined profit</span><strong id="pfPnl">&#8212;</strong><small id="pfPnlNote"></small></div>
+            <div><span>Run separately</span><strong id="pfStandalone">&#8212;</strong><small>DKK, same weights</small></div>
+            <div><span id="pfSavedLabel">Costs saved</span><strong id="pfSaved">&#8212;</strong><small id="pfTurnover"></small></div>
+            <div><span>Largest drop</span><strong id="pfDrawdown">&#8212;</strong><small>DKK, from a peak</small></div>
+            <div><span id="pfExposureLabel">Average / largest position</span><strong id="pfExposure">&#8212;</strong><small id="pfLimits"></small></div>
+            <div><span>Diversification</span><strong id="pfDiversification">&#8212;</strong><small>above 1 means the rules offset each other</small></div>
+          </div>
+          <div class="pf-chart"><p class="profit-title">Combined profit, DKK</p><canvas id="portfolioCanvas" role="img" aria-label="Combined profit against running the rules separately, with the net position underneath"></canvas>
+          <div class="legend" aria-hidden="true"><span><i style="color:#2457a6"></i>Combined</span><span><i style="color:#8a949d;border-top-style:dashed"></i>Separately</span><span id="pfLegendEqual" hidden><i style="color:#c2741a;border-top-style:dotted"></i>With equal weights</span><span><i class="box" style="background:rgba(42,125,79,.6)"></i>Buying</span><span><i class="box" style="background:rgba(184,58,75,.6)"></i>Selling</span></div></div>
+          <div class="pf-chart" id="pfWeightChart" hidden><p class="profit-title">Weights over time (dashed line: equal)</p><canvas id="pfWeightCanvas" role="img" aria-label="Weight of each rule by day"></canvas></div>
+          <h3>How alike are the rules?</h3><p class="note">Correlation of hourly results. Near 1 they win and lose together, below 0 they balance each other.</p>
+          <div class="table-wrap"><table id="pfCorr"></table></div>
+          <div class="pf-robust">
+            <h3>Does the combination hold up?</h3>
+            <p class="note" id="pfRobustStatus" role="status" aria-live="polite"></p>
+            <div class="table-wrap"><table><thead><tr><th>Period</th><th>Days</th><th>Profit, DKK</th><th>Per day</th><th>Win rate</th><th>Worst drop</th></tr></thead><tbody id="pfRobustPeriods"></tbody></table><table><thead><tr><th>Test</th><th>Result</th><th>p-value</th></tr></thead><tbody id="pfRobustSig"></tbody></table></div>
+            <p class="rb-verdict" id="pfRobustVerdict"></p>
+          </div>
+          <p class="note" id="pfNotes"></p>
+        </div>
+      </div>
+    </details>
   </section>
   </form>
-
-  <section class="section" aria-label="Latest prices">
-    <div class="wrap">
-      <details class="card help-details latest"><summary>Latest DK1 day-ahead prices</summary>
-        <p>Published auction prices for today and tomorrow when available. Separate from the historical replay; no live strategy signals or trades. Cached for 10 minutes.</p>
-        <button type="button" class="btn btn-outline" id="latestLoad">Load latest prices</button><p id="latestStatus" role="status">Not loaded.</p>
-        <div class="table-wrap"><table><thead><tr><th>Delivery time &#183; Copenhagen</th><th>DKK/MWh</th></tr></thead><tbody id="latestRows"></tbody></table></div>
-        <p><a href="https://www.energidataservice.dk/tso-electricity/DayAheadPrices" target="_blank" rel="noreferrer">Source: Energinet DayAheadPrices</a></p>
-      </details>
-    </div>
-  </section>
-
-  <section class="section" id="benchmarks" aria-labelledby="bench-cta-title">
-    <div class="wrap">
-      <div class="cta-card">
-        <div><span class="kicker" style="color:#a5b4fc">03 / Benchmarks</span><h2 id="bench-cta-title">Every strategy, <span>the same forecast.</span></h2><p>Compare battery and long/short strategy families out of sample: parameters tuned on earlier data, then tested unchanged on unseen DK1 days, with fees, drawdowns and a perfect-foresight ceiling.</p></div>
-        <a class="btn btn-primary" href="/benchmarks.html">Open benchmarks <span class="chev" aria-hidden="true">&#8250;</span></a>
-      </div>
-    </div>
-  </section>
 </main>
-<footer class="site-footer"><div class="wrap"><span>Historical research only. Use inputs known at decision time. Not financial advice.</span><span><a href="/#model">How it works</a> &#183; <a href="/#lab">Strategy Lab</a> &#183; <a href="/benchmarks.html">Benchmarks</a> &#183; <a href="/api/docs">API</a></span></div></footer>
-<script>
-(() => {
-  // Model walkthrough tabs: click or arrow keys switch the selected view.
-  const tabs = [...document.querySelectorAll('.steps [role=tab]')];
-  function select(tab, focus = false) {
-    tabs.forEach(item => {const active = item === tab; item.setAttribute('aria-selected', String(active)); item.tabIndex = active ? 0 : -1; document.getElementById(item.getAttribute('aria-controls')).hidden = !active;});
-    if (focus) tab.focus();
-  }
-  tabs.forEach((tab, index) => {
-    tab.addEventListener('click', () => select(tab));
-    tab.addEventListener('keydown', event => {const step = {ArrowRight:1, ArrowDown:1, ArrowLeft:-1, ArrowUp:-1}[event.key]; if (!step) return; event.preventDefault(); select(tabs[(index + step + tabs.length) % tabs.length], true);});
-  });
-  // Stat band: live dataset size and forecast accuracy from the saved deployment snapshot.
-  const fmt = (value, digits) => value == null || !Number.isFinite(Number(value)) ? '—' : Number(value).toLocaleString('en-GB', {maximumFractionDigits: digits});
-  fetch('/api/results?days=1').then(response => response.ok ? response.json() : Promise.reject()).then(data => {
-    document.getElementById('statIntervals').textContent = fmt(data.dataset.rows, 0);
-    const metric = data.model_metrics.find(row => row.Model === 'Walk-forward champion');
-    if (metric) {document.getElementById('statMae').textContent = fmt(metric.MAE, 2); document.getElementById('statMaeLabel').textContent = `MAE · EUR/MWh · ${metric.Model}`;}
-    const span = (Date.parse(data.dataset.end) - Date.parse(data.dataset.start)) / 86400000;
-    if (Number.isFinite(span)) document.getElementById('statDays').textContent = fmt(Math.round(span), 0);
-  }).catch(() => {});
-})();
-</script>
+
+<footer class="site-footer"><div class="wrap"><p>Built by Jakob Grene with data from ENTSO-E, Energinet, weather records and the gas market. Research on historical prices, not financial advice.</p><p><a href="https://github.com/GreneGPU/day-ahead-power-trader-project">Code on GitHub</a></p></div></footer>
 </body>
 </html>

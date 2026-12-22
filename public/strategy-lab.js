@@ -5,45 +5,33 @@
   // Decimals only where they carry information: none from 1,000 up.
   const format = value => value == null ? '—' : Number(value).toLocaleString('en-GB', {maximumFractionDigits: Math.abs(value) >= 1000 ? 0 : 2});
   const fields = ['labFormula','labName','labSignal','labForecast','labLookback','labDirection','labLower','labUpper','labSizing','labOuterLower','labOuterUpper','labMaxSize','labEvaluation','labSetup','labCapacity','labPower','labEfficiency','labChargeFee','labSellFee','labCapital','labPosition','labCost','labLoss'];
-  let fundamentals = null;
   let initialReplay = true;
   let replayCursor = 0, replayTimer = null, runSerial = 0;
   // While playing, the replay position is fractional (replayFloat) so the chart glides; replayCursor is its whole part.
   let replayFloat = 0, lastHeavyRender = 0;
   const axis = {key:'', price:null, signal:null};
   const triedRules = new Set();
-  const runs = [], runColors = ['#4fe0b0','#a5b4fc','#f5b54a','#ff8fab','#7dd3fc'];
-  const chartFont = '11px ui-monospace,SFMono-Regular,Consolas,monospace';
+  const runs = [], runColors = ['#2457a6','#c2741a','#1c8c74','#b23a7d','#6b6f76'];
+  const chartFont = '13px "Segoe UI",-apple-system,Arial,sans-serif';
   const dayLabel = new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Copenhagen',weekday:'short',day:'numeric'});
-  // Saved model inputs shown as tiles above the replay chart: [key in result.factors, label, unit].
-  const factorTiles = [['wind','Wind','MW'],['solar','Solar','MW'],['demand','Demand','MW'],['forecast','Price forecast','DKK'],
-    ['baseline','Hourly baseline','DKK'],['temperature','Temperature · 1d lag',''],['gas','Gas price · 1d lag',''],['rank','Forecast daily rank','/100']];
   // Strategy library. Thresholds sit near the 20th/80th percentiles of each signal in the saved DK1 data.
   // buy_low: long when signal <= lower, short when signal >= upper; buy_high is the mirror image.
   // Loaded from /strategy-presets.json at start-up; the benchmark comparison runs the same file as fixed rules.
   const presets = [];
-  function presetRule(p) {
-    const low=p.direction==='buy_low';
-    const sizing=p.sizing==='step'?` · ${p.maxSize}× beyond ${p.outerLower}/${p.outerUpper}`:p.sizing==='scaled'?` · up to ${p.maxSize}× at ${p.outerLower}/${p.outerUpper}`:'';
-    return `${(p.formula||'signal = forecast change, 1h').replace(/^signal = /,'')} · long ${low?'≤':'≥'} ${low?p.lower:p.upper} · short ${low?'≥':'≤'} ${low?p.upper:p.lower}${sizing}`;
-  }
-  function sizeSummary() {
-    const size=format(number('labPosition')), sizing=el('labSizing').value, max=format(number('labMaxSize'));
-    if(sizing==='fixed')return `size = ${size} MWh · fixed`;
-    const outer=`${el('labOuterLower').value} / ${el('labOuterUpper').value}`;
-    return sizing==='step'?`size = ${size} MWh · ${max}× beyond ${outer}`:`size = ${size} MWh · scales to ${max}× at ${outer}`;
-  }
+  const shownName=name=>name.replaceAll(' · ',', ');
+  // The rules offered first; the rest open with "Show all".
+  const featured=['Forecast momentum','Cheapest 20% / priciest 20%','Night long, evening short','Wind fade','Power vs gas','Residual demand'];
   function buildLibrary() {
-    el('strategyLibrary').replaceChildren(...presets.map((p,i)=>{
-      const card=document.createElement('button');card.type='button';card.className='strategy-card';card.dataset.preset=String(i);card.setAttribute('aria-pressed','false');
-      const add=(parent,tag,cls,text='')=>{const node=document.createElement(tag);if(cls)node.className=cls;node.textContent=text;parent.append(node);return node;};
-      add(card,'span','tag',p.tag);add(card,'b','',p.name);add(card,'small','',p.desc);
-      // The rule as the signal plus one chip per side, so a threshold never wraps away from its label.
-      const [signal,...conditions]=presetRule(p).split(' · '),rule=add(card,'span','rule');add(rule,'code','',signal).style.flexBasis='100%';
-      conditions.forEach(text=>add(rule,'span',`chip ${text.split(' ')[0]}`,text));
-      card.addEventListener('click',()=>applyPreset(p));
-      return card;
+    const list=el('strategyLibrary'), order=[...featured,...presets.map(p=>p.name).filter(name=>!featured.includes(name))];
+    list.replaceChildren(...order.map((name,position)=>{
+      const i=presets.findIndex(p=>p.name===name), p=presets[i], option=document.createElement('button'), note=document.createElement('small');
+      option.type='button';option.className='rule-option';option.dataset.preset=String(i);option.hidden=position>=featured.length;
+      note.textContent=p.desc;option.append(shownName(p.name),note);option.addEventListener('click',()=>applyPreset(p));
+      return option;
     }));
+    const more=document.createElement('button');more.type='button';more.className='rules-more';more.textContent=`Show all ${presets.length} rules`;
+    more.addEventListener('click',()=>{list.querySelectorAll('.rule-option').forEach(option=>{option.hidden=false;});more.remove();});
+    list.append(more);
   }
   function matchesPreset(p) {
     const signal=p.signal||'formula';
@@ -66,32 +54,11 @@
     updateFields(); dirty(); initialReplay=true; el('labForm').requestSubmit();
   }
   function compact(value) {return value==null||!Number.isFinite(value)?'—':Number(value).toLocaleString('en-GB',{maximumFractionDigits:Math.abs(value)>=100?0:2});}
-  function buildFactors() {
-    el('factorGrid').replaceChildren(...factorTiles.map(([key,label,unit])=>{
-      const tile=document.createElement('div');tile.className='factor';tile.dataset.factor=key;
-      const name=document.createElement('span');name.textContent=label;
-      const value=document.createElement('strong');value.textContent='—';
-      if(unit){const small=document.createElement('small');small.textContent=unit;value.append(small);}
-      const delta=document.createElement('i');delta.className='flat';delta.textContent='';
-      tile.append(name,value,delta);return tile;
-    }));
-  }
-  function renderFactors() {
-    const i=replayCursor-1;
-    for(const tile of el('factorGrid').children){
-      const series=result?.factors?.[tile.dataset.factor], value=i>=0?series?.[i]:null, previous=i>0?series?.[i-1]:null;
-      tile.querySelector('strong').firstChild.textContent=compact(value)+(tile.querySelector('small')?' ':'');
-      const delta=tile.querySelector('i'), change=value!=null&&previous!=null?value-previous:null;
-      delta.className=change>0?'up':change<0?'down':'flat';
-      delta.textContent=change==null?'':change===0?'±0':`${change>0?'▲':'▼'} ${compact(Math.abs(change))}`;
-      delta.title=change==null?'':'Change since the previous 15-minute interval';
-    }
-  }
   // Start the replay once the panel is on screen (it sits below the fold on the landing page).
   function playWhenVisible() {
     const start=()=>{if(result&&!replayTimer&&replayCursor===0)el('replayPlay').click();};
     if(!('IntersectionObserver' in window)){start();return;}
-    const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();start();}},{rootMargin:'0px 0px -40% 0px'});
+    const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();start();}},{rootMargin:'0px 0px -35% 0px'});
     observer.observe(el('replayWorkspace'));
   }
   function pauseReplay() {
@@ -118,72 +85,52 @@
     }
     if(makeCurrent){result=data;replayCursor=0;}
     else if(!result||!runs.includes(result))result=data;
-    el('replayRun').replaceChildren();
-    for(const run of runs){const option=document.createElement('option');option.value=run.runId;option.textContent=`#${run.runId} ${run.name}: ${run.settings.signal==='formula'?run.settings.formula:run.settings.signal}`;el('replayRun').append(option);}
-    el('replayRun').value=result.runId;
     return true;
   }
   // A rule's identity is everything in its request except the display name.
   function ruleKey(request) {const {name,...rule}=request||{};return JSON.stringify(rule);}
-  function positionName(value) {return value>0?'Long':value<0?'Short':'Flat';}
+  function positionName(value) {return value>0?'Bought':value<0?'Sold':'None';}
   const isBattery=run=>run?.trading_setup==='battery';
   // +1 buys (long / charge), -1 sells (short / discharge), 0 flat or idle.
   function direction(row) {return row?.Position!==undefined?Math.sign(row.Position):row?.Action==='charge'?1:row?.Action==='discharge'?-1:0;}
-  function positionText(row,run) {
-    if(isBattery(run))return row?.Action==='charge'?'Charging':row?.Action==='discharge'?'Discharging':'Idle';
-    return positionName(row?.Position||0)+(row?.Size_Multiplier>1?` ${format(row.Size_Multiplier)}×`:'');
-  }
+  // Chart and reading times are Danish local time.
+  const clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Copenhagen',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  const dateOnly=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Copenhagen',day:'numeric',month:'long'});
   function renderReplay() {
     el('replayCursor').max=result.intervals.length;el('replayCursor').value=replayCursor;
-    const row=result.intervals[replayCursor-1];
-    el('replayTime').textContent=row?`${row.HourUTC.slice(0,16).replace('T',' ')} UTC · interval ${replayCursor.toLocaleString('en-GB')} / ${result.intervals.length.toLocaleString('en-GB')}`:'Start of test · no intervals completed';
+    const row=result.intervals[replayCursor-1], battery=isBattery(result), dir=direction(row), profit=row?.Cumulative_Cashflow||0;
+    el('replayTime').textContent=clock.format(new Date((row||result.intervals[0]).HourUTC));
     el('replayPrice').textContent=row?compact(row.Actual_Price):'—';
-    renderFactors();
-    const strength=row?ReplayMath.strength(row.Custom_Signal,result.settings):null;
-    el('replaySignal').textContent=row?format(row.Custom_Signal):'-';
-    el('replayStrength').textContent=strength==null?'-':`${format(strength)}%`;
-    el('replayStrength').className=strength>=100?'positive':strength<=-100?'negative':'';
-    const battery=isBattery(result),dir=direction(row);
     el('replayPositionLabel').textContent=battery?'Battery':'Position';
-    el('replayPosition').textContent=battery?positionText(row,result):positionName(row?.Position||0);
+    el('replayPosition').textContent=battery?`${dir>0?'Charging':dir<0?'Selling':'Idle'}, ${format(Math.round(row?.State_Of_Charge_MWh||0))} MWh`
+      :dir?`${positionName(dir)} ${format(Math.abs(row.Position_MWh))} MWh`:'None';
     el('replayPosition').className=dir>0?'positive':dir<0?'negative':'';
-    el('replayExposure').textContent=battery?`${format(Math.abs(row?.Dispatch_MW||0))} MW`
-      :row?`${format(row.Position_MWh)} MWh${row.Size_Multiplier>1?` · ${format(row.Size_Multiplier)}×`:''}`:'0 MWh';
-    el('replayAfterLabel').textContent=battery?'State of charge':'After settlement';
-    el('replayAfter').textContent=battery?`${format(row?.State_Of_Charge_MWh||0)} MWh`:positionName(row?.Position_After_Settlement||0);
-    const netCashflow=row?.Cumulative_Cashflow||0;
-    el('replayNetCashflow').textContent=format(netCashflow);
-    el('replayNetCashflow').className=netCashflow>0?'positive':netCashflow<0?'negative':'';
-    const body=el('replayComparisons');body.replaceChildren();
-    const current=el('chartWindow').value;
-    el('replayRunsTable').querySelectorAll('th[data-window]').forEach(th=>th.classList.toggle('is-window',th.dataset.window===current));
-    runs.forEach((run,i)=>{
-      const interval=run.intervals[replayCursor-1], strength=interval?ReplayMath.strength(interval.Custom_Signal,run.settings):null;
-      const tr=document.createElement('tr');
-      for(const value of [`#${run.runId} ${run.name}`,interval?format(interval.Custom_Signal):'-',strength==null?'-':`${format(strength)}%`,positionText(interval,run)]){
-        const td=document.createElement('td');td.textContent=value;tr.append(td);
-      }
-      for(const [key] of chartWindows){
-        const td=document.createElement('td'),pnl=periodPnl(run,spanOf(key));
-        td.textContent=format(pnl);td.className=(pnl>0?'positive':pnl<0?'negative':'')+(key===current?' is-window':'');tr.append(td);
-      }
-      tr.firstChild.style.color=runColors[i];body.append(tr);
-    });
+    el('replayNetCashflow').textContent=format(Math.round(profit));
+    el('replayNetCashflow').className=profit>0?'positive':profit<0?'negative':'';
+  }
+  const caveats={
+    trader:'These are paper profits, useful for comparing rules and not as expected returns. All prices for a day are set in one auction the day before, so nobody could buy at 10:00 and sell at 10:15 at these prices.',
+    battery:'A battery could trade at these prices by bidding in the auction the day before. Grid and trading fees are included, but not what the battery costs or how it wears.'};
+  // One sentence with the result of the whole test, so nobody has to wait for the replay.
+  function outcome(run) {
+    const days=dailyPnl(run), total=Math.round(run.intervals.at(-1).Cumulative_Cashflow), down=days.filter(value=>value<0).length;
+    const from=dateOnly.format(new Date(run.intervals[0].HourUTC)), to=dateOnly.format(new Date(run.intervals.at(-1).HourUTC));
+    return `From ${from} to ${to} ${isBattery(run)?'the battery':'this rule'} would have ${total<0?'lost':'made'} ${format(Math.abs(total))} DKK on paper, `
+      +(down?`losing money on ${down} of ${days.length} days.`:`with no losing days in ${days.length}.`);
   }
   // Chart windows double as reporting periods: rolling 24 hours, 7 days, or the whole test, ending at the replay time.
-  const chartWindows=[['96','last 24 hours'],['672','last 7 days'],['all','whole test']];
+  const chartWindows=[['96','the last 24 hours'],['672','the last 7 days'],['all','the whole test']];
   function spanOf(key) {return key==='all'?Infinity:Number(key);}
-  function periodPnl(run,span) {
-    const end=run.intervals[replayCursor-1]?.Cumulative_Cashflow||0, before=replayCursor-1-span;
-    return end-(Number.isFinite(span)&&before>=0?run.intervals[before].Cumulative_Cashflow:0);
-  }
   let records = null, result = null, busy = false, readingFile = false;
-  function status(text, error = false) { el('labStatus').textContent = text; el('labStatus').className = error ? 'error' : ''; }
+  function status(text, error = false) {
+    el('labStatus').textContent = text; el('labStatus').className = error ? 'error' : '';
+    if (error) el('labOutcome').textContent = text;  // the settings may be closed
+  }
   function dirty() {
     pauseReplay();
     if (!result) return;
     el('labResults').classList.add('stale'); el('labExport').disabled = true;
-    status('Rules changed. Run again to update the results.');
+    status('Press “Test this rule” to see the result.');
   }
   // The benchmarks open in the setup last used here: remembered on this device and carried in the links.
   function rememberSetup(setup) {
@@ -199,32 +146,25 @@
     document.querySelectorAll('[data-setup]').forEach(button => {button.setAttribute('aria-pressed', String(button.dataset.setup === el('labSetup').value)); button.disabled = busy;});
     el('strategyLibrary').querySelectorAll('[data-preset]').forEach(card => {
       const sizingOnly = Boolean(presets[Number(card.dataset.preset)].sizing);
-      card.disabled = busy || (!prop && sizingOnly);
-      card.title = !prop && sizingOnly ? 'Dynamic sizing is available for the Prop proxy only' : '';
+      card.disabled = !prop && sizingOnly;
+      card.title = !prop && sizingOnly ? 'Only for the trader: a battery has a fixed size' : '';
     });
     const formula = el('labSignal').value === 'formula';
     el('labFormulaFields').hidden = !formula; el('labFormulaExtras').hidden = !formula;
-    el('labSourceNote').hidden = formula;
-    el('labSourceNote').textContent = formula ? '' : `Signal source: ${el('labSignal').selectedOptions[0].textContent}. Switch to “Write a formula” in Strategy settings to code your own.`;
     el('labCsvFields').hidden = !csv; el('labForecastFields').hidden = csv;
     el('labLookbackFields').hidden = !change;
     el('labBatteryFields').hidden = prop; el('labPropFields').hidden = !prop;
     el('labSizingFields').hidden = el('labSizing').value === 'fixed';
-    el('labSizeSummary').textContent = prop ? sizeSummary()
-      : `battery = ${format(number('labCapacity'))} MWh / ${format(number('labPower'))} MW · ${format(number('labEfficiency'))}% round trip · fees ${format(number('labChargeFee'))} / ${format(number('labSellFee'))} DKK/MWh`;
     for (const id of ['labBatteryFields','labPropFields','labForecastFields','labLookbackFields','labCsvFields','labFormulaFields','labFormulaExtras','labSizingFields']) {
       el(id).querySelectorAll('input,select,textarea,button').forEach(input => { input.disabled = busy || el(id).hidden; });
     }
-    const buy = prop ? 'long' : 'charge', sell = prop ? 'short' : 'discharge';
-    const low = el('labDirection').value === 'buy_low';
-    el('labRuleSummary').textContent = `position = ${low ? buy : sell} if signal ≤ ${el('labLower').value} · ${low ? sell : buy} if signal ≥ ${el('labUpper').value} · else ${prop ? 'flat' : 'hold'}`;
     el('strategyLibrary').querySelectorAll('[data-preset]').forEach(card => card.setAttribute('aria-pressed', String(matchesPreset(presets[Number(card.dataset.preset)]))));
     const help = {
-      formula: 'Your formula is calculated at each timestamp. Set the direction and thresholds to turn the signal into positions.',
-      baseline_spread: 'Forecast minus the hourly baseline, in DKK/MWh. Negative values mean the forecast is lower.',
-      forecast: 'The forecast price in DKK/MWh. Set thresholds in the same units.',
-      forecast_change: 'Current forecast minus the forecast that many intervals earlier, in DKK/MWh. Missing warm-up history produces a hold.',
-      csv: 'Thresholds use your signal’s units. Only upload values you could have known at decision time; the tool cannot verify their provenance.',
+      formula: 'Calculated for every 15 minutes. The rule then decides what counts as low and high.',
+      baseline_spread: 'The forecast minus the hourly model’s forecast, in DKK/MWh.',
+      forecast: 'The forecast price, in DKK/MWh.',
+      forecast_change: 'The forecast now minus the forecast that many steps earlier, in DKK/MWh.',
+      csv: 'Only upload values you could have known at the time.',
     };
     el('labSignalHelp').textContent = help[el('labSignal').value];
   }
@@ -273,17 +213,17 @@
     });
   }
   function request() {
-    if (number('labLower') >= number('labUpper')) throw new Error('Lower threshold must be below upper threshold.');
+    if (number('labLower') >= number('labUpper')) throw new Error('The low limit must be below the high limit.');
     if (el('labSignal').value === 'csv' && !records) throw new Error('Upload a valid signal CSV first.');
     const sizing = el('labSetup').value === 'prop' ? el('labSizing').value : 'fixed';
     if (sizing !== 'fixed' && !(number('labOuterLower') < number('labLower') && number('labUpper') < number('labOuterUpper')))
-      throw new Error('Outer thresholds must lie beyond the entry thresholds: outer lower < lower and outer upper > upper.');
+      throw new Error('The extreme limits must lie outside the low and high limits.');
     const efficiency = Math.sqrt(number('labEfficiency') / 100);
     return {
       sizing, ...(sizing === 'fixed' ? {} : {outer_lower:number('labOuterLower'), outer_upper:number('labOuterUpper'), max_multiplier:number('labMaxSize')}),
       name:el('labName').value.trim() || 'Custom strategy', trading_setup:el('labSetup').value,
       forecast_col:el('labForecast').value, signal:el('labSignal').value,
-      formula:el('labSignal').value === 'formula' ? el('labFormula').value : 'signal = -wind', fundamental_records:el('labSignal').value === 'formula' ? fundamentals : null,
+      formula:el('labSignal').value === 'formula' ? el('labFormula').value : 'signal = -wind', fundamental_records:null,
       lower:number('labLower'), upper:number('labUpper'), direction:el('labDirection').value,
       lookback:el('labSignal').value === 'forecast_change' ? number('labLookback') : 4, evaluation:el('labEvaluation').value,
       battery:el('labSetup').value === 'battery' ? {capacity_mwh:number('labCapacity'), power_mw:number('labPower'), initial_soc_mwh:0,
@@ -297,27 +237,22 @@
   function draw() {
     if (!result) return;
     const canvas = el('labChart'), rect = canvas.getBoundingClientRect(), scale = window.devicePixelRatio || 1;
+    if (!rect.width) { drawSignal(); return; }
     canvas.width = Math.round(rect.width * scale); canvas.height = Math.round(rect.height * scale);
-    const ctx = canvas.getContext('2d'); ctx.scale(scale,scale);
-    const series=runs.map(run=>[0,...run.intervals.slice(0,replayCursor).map(row=>row.Cumulative_Cashflow)]);
-    const values=series.flat();
-    // Compact sparkline: min/max labels on the right, dashed zero line when P&L crosses zero.
-    const low = Math.min(...values), high = Math.max(...values), pad = Math.max((high-low)*.1,1);
-    const min = low-pad, max = high+pad, left = 0, right = rect.width-64, top = 6, bottom = rect.height-6;
-    const y = value => bottom-(value-min)/(max-min)*(bottom-top);
-    ctx.font = chartFont; ctx.lineWidth = 1; ctx.textAlign = 'left';
-    if (min < 0 && max > 0) { ctx.setLineDash([3,4]); ctx.strokeStyle='#33416f'; ctx.beginPath(); ctx.moveTo(left,y(0)); ctx.lineTo(right,y(0)); ctx.stroke(); ctx.setLineDash([]); }
-    const active = runs.indexOf(result);
-    series.forEach((points,j)=>{
-      ctx.lineJoin='round';ctx.strokeStyle=runColors[j];ctx.lineWidth=j===active?2.2:1.4;ctx.globalAlpha=j===active?1:.6;ctx.beginPath();
-      points.forEach((value,i)=>{const x=left+i/result.intervals.length*(right-left);if(i===0)ctx.moveTo(x,y(value));else ctx.lineTo(x,y(value));});ctx.stroke();
-    });
-    ctx.globalAlpha=1; ctx.fillStyle='#9aa8cc';
-    ctx.fillText(compact(high),right+8,top+8); ctx.fillText(compact(low),right+8,bottom-2);
+    const ctx = canvas.getContext('2d'); ctx.scale(scale,scale); ctx.font = chartFont;
+    const points = [0,...result.intervals.slice(0,replayCursor).map(row=>row.Cumulative_Cashflow)], now = points.at(-1);
+    const low = Math.min(...points), high = Math.max(...points), pad = Math.max((high-low)*.1,1), min = low-pad, max = high+pad;
+    const left = 65, right = rect.width-78, top = 4, bottom = rect.height-4, y = value => bottom-(value-min)/(max-min)*(bottom-top);
+    const slots = Math.max(96,replayCursor), x = i => left+i/slots*(right-left), colour = now<0?'#b83a4b':'#2a7d4f';
+    ctx.strokeStyle = '#c3cbd2'; ctx.beginPath(); ctx.moveTo(left,y(0)); ctx.lineTo(right,y(0)); ctx.stroke();
+    ctx.fillStyle = '#5c6670'; ctx.textAlign = 'right'; ctx.fillText('0',left-9,y(0)+4);
+    ctx.strokeStyle = colour; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.beginPath();
+    points.forEach((value,i)=>i?ctx.lineTo(x(i),y(value)):ctx.moveTo(x(i),y(value))); ctx.stroke();
+    if (replayCursor) { ctx.fillStyle = colour; ctx.textAlign = 'left'; ctx.font = `600 ${chartFont}`; ctx.fillText(format(Math.round(now)),x(replayCursor)+8,Math.min(bottom-2,Math.max(top+11,y(now)+4))); }
     drawSignal();
   }
-  function drawSignal(pointer = null, light = false) {
-    if (!result || el('replayWorkspace').hidden) return;
+  function drawSignal(pointer = null) {
+    if (!result) return;
     const canvas=el('signalCanvas'), rect=canvas.getBoundingClientRect(), scale=window.devicePixelRatio||1;
     if (!rect.width) return;
     canvas.width=Math.round(rect.width*scale);canvas.height=Math.round(rect.height*scale);
@@ -331,11 +266,9 @@
     const slots=Math.max(2,Math.min(span,total,Math.max(96,pos*1.06))), origin=Math.max(0,pos-slots);
     const start=Math.max(0,Math.floor(origin)), rows=result.intervals.slice(start,cursor);
     const left=65,right=rect.width-16,width=right-left,top=16,priceBottom=rect.height*.55,signalTop=rect.height*.67,bottom=rect.height-28;
-    ctx.fillStyle='#9aa8cc';ctx.fillText('SIGNAL · formula output units',left,signalTop-14);
+    ctx.fillStyle='#5c6670';ctx.fillText('Signal, and the limits where the rule acts',left,signalTop-14);
     if (!rows.length) {
-      ctx.fillText('Press Play to reveal',left,65);
-      ctx.fillText('completed intervals.',left,83);
-      el('signalChartStatus').textContent='No intervals completed yet. Use the replay controls below.';
+      ctx.fillText('Press Play to start.',left,80);
       return;
     }
     const extent=values=>{const lo=Math.min(...values),hi=Math.max(...values),pad=Math.max((hi-lo)*.12,1);return [lo-pad,hi+pad];};
@@ -364,7 +297,7 @@
       // Shading deepens with position size, so sized-up intervals stand out.
       const alpha=Math.min(.5,.2*(row.Size_Multiplier||1));
       const dir=direction(row);
-      ctx.fillStyle=dir>0?`rgba(79,224,176,${alpha})`:dir<0?`rgba(255,143,171,${alpha})`:'rgba(255,255,255,0)';
+      ctx.fillStyle=dir>0?`rgba(42,125,79,${alpha})`:dir<0?`rgba(184,58,75,${alpha})`:'rgba(255,255,255,0)';
       ctx.fillRect(x(i)-band/2,top,band,priceBottom-top);ctx.fillRect(x(i)-band/2,signalTop,band,bottom-signalTop);
     });
     // Copenhagen midnight separators, labelled when there is room.
@@ -373,40 +306,40 @@
     rows.forEach((row,i)=>{
       const label=result.dayLabels[start+i];
       if(i===0||label===result.dayLabels[start+i-1])return;
-      ctx.strokeStyle='#2a3868';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x(i),top-4);ctx.lineTo(x(i),bottom);ctx.stroke();
-      if(x(i)-lastLabelX>=56){ctx.fillStyle='#7d8bb3';ctx.textAlign='left';ctx.fillText(label,x(i)+4,top-4);lastLabelX=x(i);}
+      ctx.strokeStyle='#e3e7ea';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x(i),top-4);ctx.lineTo(x(i),bottom);ctx.stroke();
+      if(x(i)-lastLabelX>=56){ctx.fillStyle='#5c6670';ctx.textAlign='left';ctx.fillText(label,x(i)+4,top-4);lastLabelX=x(i);}
     });
     ctx.restore();
-    ctx.strokeStyle='#243159';ctx.lineWidth=1;
+    ctx.strokeStyle='#e3e7ea';ctx.lineWidth=1;
     // Gridlines at round prices (a 1/2/2.5/5 step), three to six of them.
     const rough=(priceMax-priceMin)/4,power=10**Math.floor(Math.log10(rough)),step=[1,2,2.5,5,10].map(m=>m*power).find(value=>value>=rough*.8);
     for(let value=Math.ceil(priceMin/step)*step;value<=priceMax;value+=step){
       const y=priceY(value);
-      ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(right,y);ctx.stroke();ctx.textAlign='right';ctx.fillStyle='#9aa8cc';ctx.fillText(compact(value+0),left-9,y+4);
+      ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(right,y);ctx.stroke();ctx.textAlign='right';ctx.fillStyle='#5c6670';ctx.fillText(compact(value+0),left-9,y+4);
     }
     for(const threshold of [result.settings.lower,result.settings.upper]){
-      ctx.setLineDash([4,5]);ctx.strokeStyle='#8193bf';ctx.beginPath();ctx.moveTo(left,signalY(threshold));ctx.lineTo(right,signalY(threshold));ctx.stroke();ctx.setLineDash([]);
+      ctx.setLineDash([4,5]);ctx.strokeStyle='#8a949d';ctx.beginPath();ctx.moveTo(left,signalY(threshold));ctx.lineTo(right,signalY(threshold));ctx.stroke();ctx.setLineDash([]);
       ctx.textAlign='right';ctx.fillText(format(threshold),left-9,signalY(threshold)+4);
     }
     function line(values,y,color,dash=[],lineWidth=2,headValue=null){ctx.strokeStyle=color;ctx.lineWidth=lineWidth;ctx.setLineDash(dash);ctx.beginPath();let connected=false;values.forEach((value,i)=>{if(!Number.isFinite(value)){connected=false;return;}if(connected)ctx.lineTo(x(i),y(value));else ctx.moveTo(x(i),y(value));connected=true;});if(connected&&Number.isFinite(headValue))ctx.lineTo(x(values.length-1+frac),y(headValue));ctx.stroke();ctx.setLineDash([]);}
     ctx.save();ctx.beginPath();ctx.rect(left,0,width+6,rect.height);ctx.clip();ctx.lineJoin='round';
-    // A soft fill under the price gives it weight over the forecast.
-    const fill=ctx.createLinearGradient(0,top,0,priceBottom);fill.addColorStop(0,'rgba(165,180,252,.28)');fill.addColorStop(1,'rgba(165,180,252,0)');
-    ctx.fillStyle=fill;ctx.beginPath();ctx.moveTo(x(0),priceBottom);rows.forEach((row,i)=>ctx.lineTo(x(i),priceY(row.Actual_Price)));
-    if(head.price!=null)ctx.lineTo(x(rows.length-1+frac),priceY(head.price));
-    ctx.lineTo(x(rows.length-1+frac),priceBottom);ctx.closePath();ctx.fill();
-    line(forecasts,priceY,'#e8ecf8',[5,4],1.6,head.forecast);line(rows.map(row=>row.Actual_Price),priceY,'#a5b4fc',[],2,head.price);line(rows.map(row=>row.Custom_Signal),signalY,'#f5b54a',[],2,head.signal);
+    line(forecasts,priceY,'#2457a6',[5,4],1.6,head.forecast);line(rows.map(row=>row.Actual_Price),priceY,'#1d2327',[],1.8,head.price);line(rows.map(row=>row.Custom_Signal),signalY,'#b8741a',[],2,head.signal);
     ctx.restore();
     const inspected=pointer==null?rows.length-1:Math.min(rows.length-1,Math.round(Math.max(0,Math.min(1,pointer))*(slots-1)));
     // The marker follows the moving head while playing, or the pointer when hovering.
     const atHead=pointer==null, markerX=atHead?x(rows.length-1+frac):x(inspected);
-    const row=rows[inspected];ctx.setLineDash([3,4]);ctx.strokeStyle='#c9d2ee';ctx.beginPath();ctx.moveTo(markerX,top);ctx.lineTo(markerX,bottom);ctx.stroke();ctx.setLineDash([]);
+    const row=rows[inspected];ctx.setLineDash([3,4]);ctx.strokeStyle='#8a949d';ctx.beginPath();ctx.moveTo(markerX,top);ctx.lineTo(markerX,bottom);ctx.stroke();ctx.setLineDash([]);
     const forecast=forecasts[inspected], markerForecast=atHead&&head.forecast!=null?head.forecast:forecast, markerPrice=atHead&&head.price!=null?head.price:row.Actual_Price;
-    if(Number.isFinite(markerForecast)){ctx.fillStyle='#e8ecf8';ctx.beginPath();ctx.arc(markerX,priceY(markerForecast),3,0,Math.PI*2);ctx.fill();}
-    ctx.fillStyle='#a5b4fc';ctx.beginPath();ctx.arc(markerX,priceY(markerPrice),3,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle='#9aa8cc';ctx.textAlign='left';ctx.fillText(rows[0].HourUTC.slice(5,16).replace('T',' '),left,rect.height-11);ctx.textAlign='right';ctx.fillText(rows.at(-1).HourUTC.slice(5,16).replace('T',' ')+' UTC',Math.min(right,Math.max(left+200,x(rows.length-1+frac))),rect.height-11);
-    if(light)return;  // frame-by-frame redraws leave the text summary to the regular updates
-    el('signalChartStatus').textContent=`${row.HourUTC.slice(0,16).replace('T',' ')} UTC · price ${format(row.Actual_Price)} DKK/MWh${Number.isFinite(forecast)?` · forecast ${format(forecast)} (error ${format(row.Actual_Price-forecast)})`:''} · signal ${format(row.Custom_Signal)} · ${positionName(row.Position||0)} · last ${rows.length} completed intervals`;
+    if(Number.isFinite(markerForecast)){ctx.fillStyle='#2457a6';ctx.beginPath();ctx.arc(markerX,priceY(markerForecast),3,0,Math.PI*2);ctx.fill();}
+    ctx.fillStyle='#1d2327';ctx.beginPath();ctx.arc(markerX,priceY(markerPrice),3,0,Math.PI*2);ctx.fill();
+    const stamp=row=>clock.format(new Date(row.HourUTC));
+    ctx.fillStyle='#5c6670';ctx.textAlign='left';ctx.fillText(stamp(rows[0]),left,rect.height-11);
+    ctx.textAlign='right';ctx.fillText(stamp(atHead?rows.at(-1):row),Math.min(right,Math.max(left+200,markerX)),rect.height-11);
+    if(!atHead){  // hovering: the values at that moment
+      const label=`Price ${compact(row.Actual_Price)}${Number.isFinite(forecast)?`, forecast ${compact(forecast)}`:''}`, wide=ctx.measureText(label).width;
+      const at=Math.min(right-wide,Math.max(left,markerX+8));ctx.fillStyle='rgba(255,255,255,.92)';ctx.fillRect(at-4,top,wide+8,20);
+      ctx.fillStyle='#1d2327';ctx.textAlign='left';ctx.fillText(label,at,top+15);
+    }
   }
   function render() {
     const shown=result.intervals.slice(0,replayCursor);
@@ -415,51 +348,40 @@
     const windowed=Number.isFinite(span)?shown.slice(-span):shown;
     const prop=!isBattery(result), s=ReplayMath.stats(windowed,result.settings.prop.initial_capital_dkk);
     renderReplay();
-    el('replayWorkspace').hidden=false;
     el('labResults').hidden=false; el('labResults').classList.remove('stale'); el('labExport').disabled=false;
-    el('labResultTitle').textContent=result.name;
-    el('activeFormula').textContent=result.settings.signal==='formula'?result.settings.formula:result.settings.signal.replaceAll('_',' ');
-    const longHigh=result.settings.direction==='buy_high';
-    el('activeRule').textContent=`${longHigh?'Short':'Long'} ≤ ${format(result.settings.lower)} · ${longHigh?'Long':'Short'} ≥ ${format(result.settings.upper)} · Flat between thresholds`;
-    el('labPeriod').textContent=`${prop ? 'Prop proxy' : 'Physical battery'} · ${result.period.start.slice(0,16)} to ${result.period.end.slice(0,16)} UTC · ${result.period.rows.toLocaleString('en-GB')} intervals · ${result.settings.signal === 'formula' ? result.settings.formula : result.settings.signal} · thresholds ${result.settings.lower} / ${result.settings.upper}`;
+    el('labResultTitle').textContent=shownName(result.name); el('labCaveat').textContent=isBattery(result)?caveats.battery:caveats.trader; el('labOutcome').textContent=outcome(result);
+    draw();
+    // The detail sections only do their work while they are open.
+    renderRobustness(); renderPortfolio();
+    if(!el('numbersDetails').open)return;
     el('labPnl').textContent=format(s.total_cashflow); el('labPnl').className=s.total_cashflow>=0?'positive':'negative';
-    el('labDrawdown').textContent=format(s.max_drawdown); el('labActive').textContent=format(s.active_intervals);
-    el('labWarmup').textContent=`${s.warmup_intervals} warm-up holds · fees ${format(s.total_fee_cost)} DKK`;
-    el('labLastLabel').textContent=prop?'Ending equity · DKK':'Final stored energy · MWh';
-    el('labLast').textContent=format(prop?(shown.at(-1)?.Equity_DKK??result.settings.prop.initial_capital_dkk):(shown.at(-1)?.State_Of_Charge_MWh??0));
-    el('labLastNote').textContent='Whole test through replay time';
-    const label=windowName[0].toUpperCase()+windowName.slice(1);
-    el('labPnlNote').textContent=`${label}, after costs`; el('labDrawdownNote').textContent=label;
+    el('labDrawdown').textContent=format(s.max_drawdown);
+    const label=windowName;
     renderRisk(windowed, label);
-    renderRobustness();
-    el('labWindow').textContent=windowed.length
-      ? `Showing the ${windowName} through the replay time: ${windowed[0].HourUTC.slice(0,16).replace('T',' ')} – ${windowed.at(-1).HourUTC.slice(0,16).replace('T',' ')} UTC · ${windowed.length.toLocaleString('en-GB')} intervals. Change the chart window to switch period.`
-      : 'No intervals completed yet.';
-    const body=el('labRows'), otherBody=el('labOtherRows'); body.replaceChildren(); otherBody.replaceChildren();
-    const fragment=document.createDocumentFragment(), otherFragment=document.createDocumentFragment();
-    let visibleCount=0, otherCount=0;
+    el('labWindow').textContent=windowed.length?`For ${windowName}, up to ${clock.format(new Date(windowed.at(-1).HourUTC))}. Change “Show” under the chart to see another period.`:'Press Play first, or skip to the end.';
+    const body=el('labRows'); body.replaceChildren();
+    const fragment=document.createDocumentFragment();
+    let visibleCount=0;
 
+    const did=action=>({long:'buy',short:'sell',charge:'buy',discharge:'sell',flat:'nothing',hold:'nothing',exit:'close',
+      'imbalance-close-long':'close at day end','imbalance-close-short':'close at day end','risk-off':'stopped'}[action]||action);
     for (const row of windowed) {
       const tr=document.createElement('tr');
-      const requested = prop ? ({charge:'long',discharge:'short',hold:'flat'}[row.Signal_Action] || row.Signal_Action) : row.Signal_Action;
-      for(const value of [row.HourUTC.replace('T',' ').replace('.000Z',''),format(row.Custom_Signal),requested,row.Action,format(row.Cashflow),format(row.Cumulative_Cashflow)]) {
+      const requested = prop ? ({charge:'buy',discharge:'sell',hold:'nothing'}[row.Signal_Action] || row.Signal_Action) : row.Signal_Action;
+      for(const value of [row.HourUTC.replace('T',' ').replace('.000Z',''),format(row.Custom_Signal),requested,did(row.Action),format(row.Cashflow),format(row.Cumulative_Cashflow)]) {
         const td=document.createElement('td'); td.textContent=value;
         if (tr.children.length === 2 || tr.children.length === 3) {
-          if (value === 'charge' || value === 'short' || value === 'imbalance-close-short') td.className='negative';
-          if (value === 'discharge' || value === 'long' || value === 'imbalance-close-long') td.className='positive';
+          if (value === 'sell') td.className='negative';
+          if (value === 'buy') td.className='positive';
         }
         tr.append(td);
       }
       const executed = prop ? ['long','short','exit','imbalance-close-long','imbalance-close-short'].includes(row.Action) : ['charge','discharge'].includes(row.Action) && Math.abs(row.Dispatch_MW)>0;
-      if (executed) {fragment.append(tr); visibleCount++;} else {otherFragment.append(tr); otherCount++;}
+      if (executed) {fragment.append(tr); visibleCount++;}
     }
-    body.append(fragment); otherBody.append(otherFragment);
-    el('labLogCount').textContent=`${visibleCount} executed intervals.`;
-    el('labOtherCount').textContent=`Show other intervals (${otherCount})`;
-    el('labOtherIntervals').hidden=otherCount===0;
+    body.append(fragment);
+    el('labLogCount').textContent=`(${visibleCount.toLocaleString('en-GB')} intervals)`;
     el('labNoTrades').hidden=visibleCount!==0;
-    draw();
-    renderPortfolio();
   }
 
   // ---- Risk & execution metrics over the chart window ----
@@ -489,21 +411,21 @@
     // week of daily values is too few for a stable ratio.
     const daily=dailyPnl(result),sd=stdev(daily),mean=daily.reduce((a,b)=>a+b,0)/Math.max(1,daily.length);
     el('rkSharpe').textContent=daily.length>=3&&sd>0?format(mean/sd*Math.sqrt(365)):'—';
-    el('rkSharpeNote').textContent=daily.length>=3?`Whole test period · ${daily.length} daily P&L values`:'Needs at least 3 complete days in the test';
+    el('rkSharpeNote').textContent=daily.length>=3?`yearly, from all ${daily.length} days`:'needs at least 3 full days';
     const hourly=[...hours.values()].sort((a,b)=>a-b),tail=Math.max(1,Math.ceil(hourly.length*.05));
     el('rkVar').textContent=hourly.length>=20?`${format(Math.max(0,-hourly[Math.floor(.05*(hourly.length-1))]))} / ${format(Math.max(0,-hourly.slice(0,tail).reduce((a,b)=>a+b,0)/tail))}`:'—';
     const rate=result.settings.prop?.transaction_cost_dkk_per_mwh??0,breakeven=turnover>0?gross/turnover:null;
     if(isBattery(result)){
       el('rkBreakeven').textContent='—';el('rkBreakeven').className='';
-      el('rkBreakevenNote').textContent='Prop proxy only: battery fees are part of each charge and discharge';
-      el('rkTurnover').textContent=format(turnover);el('rkCostNote').textContent=`Energy charged + discharged · ${label.toLowerCase()}`;
+      el('rkBreakevenNote').textContent='for the trader only';
+      el('rkTurnover').textContent=format(turnover);el('rkCostNote').textContent='MWh, charged and discharged';
       return;
     }
     el('rkBreakeven').textContent=breakeven==null?'—':format(breakeven);
     el('rkBreakeven').className=breakeven==null?'':breakeven>rate?'positive':'negative';
-    el('rkBreakevenNote').textContent=breakeven==null?'No trades in the window':breakeven>rate?`Now ${format(rate)} DKK/MWh · ${rate>0?`${format(breakeven/rate)}× headroom`:'no cost modeled'}`:`Above today’s ${format(rate)} DKK/MWh: costs eat the edge`;
+    el('rkBreakevenNote').textContent=breakeven==null?'no trades yet':`DKK/MWh, against ${format(rate)} assumed`;
     el('rkTurnover').textContent=format(turnover);
-    el('rkCostNote').textContent=`Costs ${format(costs)} DKK · ${label.toLowerCase()}`;
+    el('rkCostNote').textContent=`MWh, costing ${format(costs)} DKK`;
   }
 
   // ---- Robustness: out-of-sample period and threshold sensitivity, fetched after each backtest ----
@@ -518,43 +440,33 @@
     }catch(error){run.robustness={status:'error',message:error.message};}
     if(run===result)renderRobustness();
   }
-  const optionText=(id,value)=>[...el(id).options].find(option=>option.value===value)?.textContent||value;
   // What a run tests, from its own settings (not the form, which may have been edited since).
   function describeRun(run) {
-    const s=run.settings, prop=!isBattery(run), forecast=optionText('labForecast',s.forecast_col);
-    const signal={formula:s.formula, forecast_change:`signal = forecast change over ${s.lookback} × 15 min`, forecast:'signal = forecast price',
-      baseline_spread:'signal = forecast − hourly baseline', csv:'signal = uploaded CSV'}[s.signal]||s.signal;
-    const buy=prop?'long':'charge', sell=prop?'short':'discharge', low=s.direction==='buy_low';
-    const rule=`${signal} · ${low?buy:sell} if ≤ ${format(s.lower)} · ${low?sell:buy} if ≥ ${format(s.upper)}`;
-    const meta=[prop?'Prop proxy':'Battery', optionText('labEvaluation',s.evaluation), s.signal==='csv'?null:`forecast: ${forecast}`,
-      s.sizing&&s.sizing!=='fixed'?`${s.sizing} sizing up to ${format(s.max_multiplier)}×`:null].filter(Boolean).join(' · ');
-    return {rule,meta};
-  }
-  function renderSubject() {
-    el('rbSubject').hidden=!result; if(!result)return;
-    const {rule,meta}=describeRun(result), index=runs.indexOf(result);
-    el('rbSwatch').style.background=runColors[index]||'';
-    el('rbSubjectName').textContent=`#${result.runId} ${result.name}`;
-    el('rbSubjectRule').textContent=rule; el('rbSubjectMeta').textContent=meta;
+    const s=run.settings, preset=presets.find(p=>p.name===run.name&&p.lower===s.lower&&p.upper===s.upper&&p.direction===s.direction);
+    if(preset)return preset.desc.replace(/\.$/,'').replace(/^./,letter=>letter.toLowerCase());
+    const signal={formula:s.formula.replace(/^signal\s*=\s*/,''), forecast_change:'the change in the forecast', forecast:'the forecast price',
+      baseline_spread:'the forecast minus the hourly model', csv:'your signal'}[s.signal]||s.signal, low=s.direction==='buy_low';
+    return `buy when ${signal} is ${low?'at or below':'at or above'} ${format(low?s.lower:s.upper)}, sell when it is ${low?'at or above':'at or below'} ${format(low?s.upper:s.lower)}`;
   }
   function renderRobustness() {
-    renderSubject();
-    // Runs added by the book were never checked; check one when it is selected.
+    if(!el('robustDetails').open)return;
+    el('rbSubject').hidden=!result;
+    if(result){el('rbSubjectName').textContent=shownName(result.name);el('rbSubjectRule').textContent=describeRun(result);}
     if(result&&!result.robustness&&result.request){runRobustness(result);return;}
     const state=result?.robustness;
     if(state===robustShown)return; robustShown=state;
     el('rbBody').hidden=state?.status!=='ready';
     el('rbSigBlock').hidden=state?.status!=='ready'||!state.data.significance;
-    if(!state){el('rbStatus').textContent='Waiting for a backtest.';return;}
-    if(state.status==='loading'){el('rbStatus').textContent='Running robustness checks…';return;}
-    if(state.status==='error'){el('rbStatus').textContent=`Robustness checks unavailable: ${state.message}`;return;}
-    const {periods,grid}=state.data, settings=result.settings;
-    el('rbStatus').textContent=runs.length>1?'These checks follow the run shown in the replay; pick another run there to test it.':'Checks for the run above.';
+    if(!state){el('rbStatus').textContent='Waiting for a result.';return;}
+    if(state.status==='loading'){el('rbStatus').textContent='Checking…';return;}
+    if(state.status==='error'){el('rbStatus').textContent=`The checks could not run: ${state.message}`;return;}
+    const {periods,grid}=state.data;
+    el('rbStatus').textContent='';
     const body=el('rbPeriods');body.replaceChildren();
     for(const key of ['earlier','test']){
       const period=periods[key],tr=document.createElement('tr'),label=document.createElement('td');
       label.textContent=period?.label||key;
-      if(period&&!period.error){const small=document.createElement('small');small.textContent=` ${period.start.slice(5,10)} – ${period.end.slice(5,10)}`;small.className='rb-dates';label.append(small);}
+      if(period&&!period.error){const small=document.createElement('small');small.textContent=`${dateOnly.format(new Date(period.start))} to ${dateOnly.format(new Date(period.end))}`;small.className='rb-dates';label.append(small);}
       tr.append(label);
       const values=period?.error?[period.error,'','','','']:[period.days,format(period.total_cashflow),format(period.pnl_per_day),period.win_rate==null?'—':`${format(period.win_rate*100)}%`,format(period.max_drawdown)];
       values.forEach((value,i)=>{const td=document.createElement('td');td.textContent=value;if((i===1||i===2)&&!period?.error)td.className=period.total_cashflow>0?'positive':period.total_cashflow<0?'negative':'';if(period?.error&&i===0)td.colSpan=5;if(!(period?.error&&i>0))tr.append(td);});
@@ -562,19 +474,19 @@
     }
     const early=periods.earlier,late=periods.test,earlyName=early?.label?.toLowerCase(),lateName=late?.label?.toLowerCase();
     el('rbVerdict').textContent=early?.error||late?.error?'One period could not be evaluated with this rule.'
-      :late.pnl_per_day<=0?`Not profitable in the ${lateName} (${format(late.pnl_per_day)} DKK/day); the ${earlyName} made ${format(early.pnl_per_day)} DKK/day.`
-      :early.pnl_per_day<=0?`Loses money in the ${earlyName} (${format(early.pnl_per_day)} DKK/day): the result in the ${lateName} may be specific to that period.`
-      :`Profitable in both periods. The ${earlyName} (${early.days} days) earned ${format(early.pnl_per_day)} DKK/day, ${Math.round(early.pnl_per_day/late.pnl_per_day*100)}% of the rate in the ${lateName}.`;
+      :late.pnl_per_day<=0?`It lost money in the ${lateName} (${format(late.pnl_per_day)} DKK a day). In the ${earlyName} it made ${format(early.pnl_per_day)} a day.`
+      :early.pnl_per_day<=0?`It lost money in the ${earlyName} (${format(early.pnl_per_day)} DKK a day), so the result in the ${lateName} may be specific to those days.`
+      :`It made money in both periods: ${format(early.pnl_per_day)} DKK a day earlier, ${format(late.pnl_per_day)} in the ${lateName}.`;
     // Heatmap of P&L over nearby thresholds.
     const table=el('rbHeatmap');table.replaceChildren();
     const values=grid.pnl.flat().filter(v=>v!=null),maxAbs=Math.max(1,...values.map(Math.abs));
-    const head=document.createElement('tr'),corner=document.createElement('th');corner.textContent='lower ↓ upper →';head.append(corner);
+    const head=document.createElement('tr'),corner=document.createElement('th');corner.textContent='Low \\ high';head.append(corner);
     grid.uppers.forEach(upper=>{const th=document.createElement('th');th.textContent=compact(upper);head.append(th);});
     const thead=document.createElement('thead');thead.append(head);const tbody=document.createElement('tbody');
     grid.lowers.forEach((lower,i)=>{
       const tr=document.createElement('tr'),th=document.createElement('th');th.textContent=compact(lower);tr.append(th);
       grid.pnl[i].forEach((value,j)=>{const td=document.createElement('td');td.textContent=value==null?'—':compact(value);
-        if(value!=null)td.style.background=value>=0?`rgba(11,138,94,${.06+.34*Math.abs(value)/maxAbs})`:`rgba(207,46,91,${.06+.34*Math.abs(value)/maxAbs})`;
+        if(value!=null)td.style.background=value>=0?`rgba(42,125,79,${.06+.34*Math.abs(value)/maxAbs})`:`rgba(184,58,75,${.06+.34*Math.abs(value)/maxAbs})`;
         if(i===2&&j===2){td.className='rb-self';td.title='Your rule';}tr.append(td);});
       tbody.append(tr);
     });
@@ -583,8 +495,8 @@
     for(let i=1;i<=3;i++)for(let j=1;j<=3;j++)if(!(i===2&&j===2)&&grid.pnl[i][j]!=null)neighbours.push(grid.pnl[i][j]);
     const profitable=values.filter(v=>v>0).length,average=neighbours.reduce((a,b)=>a+b,0)/Math.max(1,neighbours.length);
     el('rbPlateau').textContent=centre>0&&neighbours.length
-      ?`Thresholds one step away keep ${Math.round(average/centre*100)}% of your rule’s P&L on average; ${profitable} of ${values.length} settings in the grid are profitable.`
-      :`${profitable} of ${values.length} settings in the grid are profitable.`;
+      ?`Nearby settings keep ${Math.round(average/centre*100)}% of the profit on average, and ${profitable} of ${values.length} make money.`
+      :`${profitable} of ${values.length} nearby settings make money.`;
     renderSignificance(state.data.significance);
   }
   // p-values for the run, plus a Bonferroni adjustment for how many rules were tried this session.
@@ -594,11 +506,11 @@
     if(sig.error){el('rbSigVerdict').textContent=sig.error;return;}
     const tried=triedRules.size, pText=p=>p<0.001?'< 0.001':p.toFixed(3), pClass=p=>p<0.05?'p-strong':p<0.10?'p-weak':'p-none';
     const permutations=Boolean(sig.day_shuffle&&sig.timing_shift);
-    const rows=[['Daily t-test','Mean daily P&L is zero',`${format(sig.mean_daily)} ± ${format(sig.sd_daily)} DKK/day over ${sig.days} days · t = ${format(sig.t_stat)}`,sig.p_daily]];
+    const rows=[['Average day','The true daily profit is zero',`${format(sig.mean_daily)} DKK a day over ${sig.days} days (standard deviation ${format(sig.sd_daily)}, t = ${format(sig.t_stat)})`,sig.p_daily]];
     if(permutations)rows.push(
-      ['Day shuffle','Today’s forecast adds nothing beyond the typical daily price shape',`${format(sig.actual_gross)} DKK actual vs ${format(sig.day_shuffle.null_mean)} with another day’s positions`,sig.day_shuffle.p],
-      ['Timing shift','Timing within the day does not matter',`${format(sig.actual_gross)} DKK actual vs ${format(sig.timing_shift.null_mean)} with positions shifted within the day`,sig.timing_shift.p]);
-    if(tried>1)rows.push(['Multiple testing',`Best of ${tried} rules tried this session`,`Bonferroni: daily p × ${tried}`,Math.min(1,sig.p_daily*tried)]);
+      ['Swap the days','The forecast for the day adds nothing to the usual daily pattern',`${format(sig.actual_gross)} DKK, or ${format(sig.day_shuffle.null_mean)} using another day’s trades`,sig.day_shuffle.p],
+      ['Shift the hours','The time of day does not matter',`${format(sig.actual_gross)} DKK, or ${format(sig.timing_shift.null_mean)} with trades moved to other hours`,sig.timing_shift.p]);
+    if(tried>1)rows.push(['Several tries',`You are looking at the best of ${tried} rules`,`first p-value times ${tried} (Bonferroni)`,Math.min(1,sig.p_daily*tried)]);
     for(const [test,hypothesis,evidence,p] of rows){
       const tr=document.createElement('tr');
       for(const value of [test,hypothesis,evidence,pText(p)]){const td=document.createElement('td');td.textContent=value;tr.append(td);}
@@ -606,15 +518,13 @@
     }
     const p=sig.p_daily,shuffle=permutations?sig.day_shuffle.p:null;
     let verdict;
-    if(!permutations)verdict=(p<0.05?'The mean daily P&L is significant at 5%.':`Not significant at 5% over ${sig.days} days, so chance cannot be ruled out.`
-      +(sig.days_needed_80pct_power?` At the current daily Sharpe (${format(sig.daily_sharpe)}), about ${sig.days_needed_80pct_power} days of data would give an 80% chance of detecting the edge.`:''))
-      +' The day-shuffle and timing-shift tests move positions between intervals, which a battery cannot do without breaking its state of charge, so they run for Prop proxy only.';
-    else if(p<0.05&&shuffle<0.05)verdict='Significant at 5%: the mean P&L is positive, and the day-specific forecast adds value beyond the typical daily price shape.';
-    else if(p<0.05)verdict='The mean P&L is significantly positive, but shuffling days keeps most of it: the edge is mainly the typical daily price shape, not day-specific forecast skill.';
-    else verdict=`Not significant at 5% over ${sig.days} days, so chance cannot be ruled out.`
-      +(sig.days_needed_80pct_power?` At the current daily Sharpe (${format(sig.daily_sharpe)}), about ${sig.days_needed_80pct_power} days of data would give an 80% chance of detecting the edge.`:'')
-      +(shuffle>=0.05&&sig.actual_gross>0?' Shuffling days keeps most of the P&L, so much of it is the typical daily price shape.':'');
-    if(tried>1&&p<0.05&&p*tried>=0.05)verdict+=` After adjusting for the ${tried} rules tried this session, it is no longer significant.`;
+    const more=sig.days_needed_80pct_power?` About ${sig.days_needed_80pct_power} days of data would be needed to tell.`:'';
+    if(!permutations)verdict=(p<0.05?'The profit is unlikely to be pure chance.':`With only ${sig.days} days, this could be chance.${more}`)
+      +' The two shuffle tests do not apply to a battery, because it can only sell what it has charged.';
+    else if(p<0.05&&shuffle<0.05)verdict='The profit is unlikely to be chance, and the forecast adds something beyond the usual daily pattern.';
+    else if(p<0.05)verdict='The profit is unlikely to be chance, but another day’s trades would have earned most of it. The rule mainly follows the usual daily pattern, not the forecast for that day.';
+    else verdict=`With only ${sig.days} days, this could be chance.${more}`;
+    if(tried>1&&p<0.05&&p*tried>=0.05)verdict+=` Counting the ${tried} rules you tried, it is no longer convincing.`;
     el('rbSigVerdict').textContent=verdict;
   }
 
@@ -738,16 +648,17 @@
   }
   function sum(values,from,to){let total=0;for(let i=from;i<to;i++)total+=values[i];return total;}
   function renderPortfolio() {
+    if(!el('bookDetails').open)return;
     const battery=isBattery(runs[0]), first=runs[0]?.intervals[0];
     const ready=runs.length>=2&&(battery?first?.Dispatch_MW!==undefined&&Boolean(runs[0].settings.battery)
       :first?.Position_MWh!==undefined&&first?.Is_Day_End!==undefined);
-    el('pfEmpty').textContent='Run at least two strategies (press two cards in the library) to build a portfolio.';
+    el('pfEmpty').textContent='Loading rules to combine…';
     el('pfIntro').textContent=battery
-      ?'One shared battery runs the whole book: each run’s charge and discharge requests are added up per 15-minute interval, so opposite requests cancel before fees and losses. The battery then executes the net request within its power and state-of-charge limits. Results follow the chart window.'
-      :'Positions from the selected runs are added up per 15-minute interval, so opposite trades cancel before costs. The book is re-simulated with the same rules: next day-ahead move, imbalance close at day end, costs on every MWh change. Results follow the chart window.';
-    el('pfCapLabel').textContent=battery?'Power cap · MW':'Net cap · MWh';
-    el('pfExposureLabel').textContent=battery?'Net dispatch · avg / max':'Net exposure · avg / max';
-    el('pfSavedLabel').textContent=battery?'Fees avoided · one battery':'Costs saved by netting';
+      ?'One battery follows several rules at once. When two rules want opposite things they cancel out, and the battery does the rest as far as its size allows.'
+      :'Several rules trade as one. When two rules want opposite things they cancel out, which saves trading costs. Swap any of them or change its weight.';
+    el('pfCapLabel').textContent=battery?'Power limit, MW':'Position limit, MWh';
+    el('pfExposureLabel').textContent=battery?'Average / largest power':'Average / largest position';
+    el('pfSavedLabel').textContent=battery?'Fees avoided':'Costs saved';
     el('pfEmpty').hidden=ready; el('pfBody').hidden=!ready;
     maybeFillBook();
     if(!ready){bookKey='';return;}
@@ -760,8 +671,8 @@
         const name=document.createElement('td'),picker=document.createElement('select');
         picker.setAttribute('aria-label',`Strategy in book slot ${i+1}`);picker.style.color=runColors[i];
         const current=presets.findIndex(p=>p.name===run.name);
-        if(current<0){const custom=document.createElement('option');custom.value='';custom.textContent=`#${run.runId} ${run.name}`;picker.append(custom);}
-        presets.forEach((p,j)=>{const option=document.createElement('option');option.value=String(j);option.textContent=p.name;option.disabled=Boolean(p.sizing)&&isBattery(run);picker.append(option);});
+        if(current<0){const custom=document.createElement('option');custom.value='';custom.textContent=run.name;picker.append(custom);}
+        presets.forEach((p,j)=>{const option=document.createElement('option');option.value=String(j);option.textContent=shownName(p.name);option.disabled=Boolean(p.sizing)&&isBattery(run);picker.append(option);});
         picker.value=current<0?'':String(current);
         picker.addEventListener('change',()=>replaceSlot(i,presets[Number(picker.value)],picker));
         name.append(picker);
@@ -777,7 +688,7 @@
     const members=runs.filter(run=>portfolio.include.get(run.runId)!==false), rolling=mode==='rolling';
     document.querySelectorAll('.pf-rolling').forEach(control=>{control.hidden=!rolling;});
     el('pfWeightChart').hidden=!rolling; el('pfLegendEqual').hidden=!rolling;
-    el('pfWeightHead').textContent=rolling?'Weight × · now':'Weight ×';
+    el('pfWeightHead').textContent=rolling?'Weight now':'Weight';
     const {sigmas,weights,path}=members.length?portfolioWeights(members):{sigmas:[],weights:[]};
     const windowKey=el('chartWindow').value, span=spanOf(windowKey), windowName=chartWindows.find(([k])=>k===windowKey)[1];
     const to=replayCursor, from=Number.isFinite(span)?Math.max(0,to-span):0;
@@ -799,15 +710,14 @@
     const pnl=sum(book.cash,from,to), standalone=sum(book.standalone,from,to), saved=sum(book.standaloneCost,from,to)-sum(book.cost,from,to);
     let cumulative=0,peak=0,drawdown=0,exposureSum=0,exposureMax=0;
     for(let t=from;t<to;t++){cumulative+=book.cash[t];peak=Math.max(peak,cumulative);drawdown=Math.max(drawdown,peak-cumulative);const absolute=Math.abs(book.net[t]);exposureSum+=absolute;exposureMax=Math.max(exposureMax,absolute);}
-    const label=windowName[0].toUpperCase()+windowName.slice(1);
     el('pfPnl').textContent=format(pnl);el('pfPnl').className=pnl>0?'positive':pnl<0?'negative':'';
-    el('pfPnlNote').textContent=`${label}, netted, after costs${rolling?` · ${format(sum(book.equal,from,to))} with equal weights`:''}`;
+    el('pfPnlNote').textContent=`DKK, ${windowName}${rolling?`; ${format(sum(book.equal,from,to))} with equal weights`:''}`;
     el('pfStandalone').textContent=format(standalone);el('pfStandalone').className=standalone>0?'positive':standalone<0?'negative':'';
     el('pfSaved').textContent=format(saved);
-    el('pfTurnover').textContent=`${format(sum(book.netTurnover,from,to))} MWh ${battery?'dispatched':'traded'} vs ${format(sum(book.grossTurnover,from,to))} separately${battery?' (netting plus energy one battery could not deliver)':''}`;
+    el('pfTurnover').textContent=`DKK; ${format(sum(book.netTurnover,from,to))} MWh instead of ${format(sum(book.grossTurnover,from,to))}`;
     el('pfDrawdown').textContent=format(drawdown);
     el('pfExposure').textContent=to>from?`${compact(exposureSum/(to-from))} / ${compact(exposureMax)} ${battery?'MW':'MWh'}`:'—';
-    el('pfLimits').textContent=`Cap hit ${book.capped}× · loss limit ${battery?'idle':'flat'} ${book.riskOff}× (whole test)`;
+    el('pfLimits').textContent=book.capped||book.riskOff?`limits used ${book.capped+book.riskOff} times`:'limits not reached';
     // Diversification and correlation use hourly P&L over the whole test.
     const hourly=members.map(hourlyPnl), w=weightAt(weights,path), length=members[0].intervals.length;
     const average=members.map((_,i)=>{let total=0;for(let t=0;t<length;t++)total+=w(t,i);return total/length;});
@@ -817,24 +727,19 @@
     el('pfDiversification').textContent=members.length>1&&bookSigma>0?`${format(weightedSigma/bookSigma)}×`:'—';
     const table=el('pfCorr');table.replaceChildren();
     const head=document.createElement('tr');head.append(document.createElement('th'));
-    members.forEach(run=>{const th=document.createElement('th');th.textContent=`#${run.runId}`;th.style.color=runColors[runs.indexOf(run)];head.append(th);});
+    members.forEach(run=>{const th=document.createElement('th');th.textContent=String(runs.indexOf(run)+1);head.append(th);});
     const thead=document.createElement('thead');thead.append(head);const tbody=document.createElement('tbody');
     members.forEach((run,i)=>{
-      const tr=document.createElement('tr'),name=document.createElement('td');name.textContent=`#${run.runId} ${run.name}`;name.style.color=runColors[runs.indexOf(run)];tr.append(name);
+      const tr=document.createElement('tr'),name=document.createElement('td');name.textContent=`${runs.indexOf(run)+1}. ${shownName(run.name)}`;tr.append(name);
       members.forEach((_,j)=>{const td=document.createElement('td'),value=i===j?1:correlation(hourly[i],hourly[j]);td.textContent=value==null?'—':format(value);
-        if(value!=null&&i!==j)td.style.background=value>=0?`rgba(165,180,252,${Math.min(.5,Math.abs(value)*.5)})`:`rgba(79,224,176,${Math.min(.5,Math.abs(value)*.5)})`;tr.append(td);});
+        if(value!=null&&i!==j)td.style.background=value>=0?`rgba(36,87,166,${Math.min(.4,Math.abs(value)*.4)})`:`rgba(42,125,79,${Math.min(.5,Math.abs(value)*.5)})`;tr.append(td);});
       tbody.append(tr);
     });
     table.append(thead,tbody);
-    const inSample=`Inverse-volatility weights, σ, correlation and the diversification ratio use the whole test (in-sample) on ${combined.length} hourly observations, so treat them as illustrative.`
-      +(rolling?` Rolling performance sets each day’s weights from the previous ${path.window} days only: a run’s share of the profit (losses count as zero), tilted ${Math.round(rollingSettings().tilt*100)}% of the way from equal weights towards that share and capped at ${format(rollingSettings().cap)}×; the first ${path.window} days, and windows where no run made money, use equal weights. It adds to recent winners and cuts recent losers, which helps while winners persist and hurts when leadership rotates, so compare it with the equal-weight book.`:'');
-    if(battery){
-      const spec=members[0].settings.battery, batteries=new Set(members.map(run=>JSON.stringify(run.settings.battery)));
-      el('pfNotes').textContent=`Weights scale each run’s MW requests. The book has one battery (${format(spec.capacity_mwh)} MWh, ${format(spec.power_mw)} MW), so when the weighted requests add up to more than its power or state of charge allows, it delivers less than the runs did on their own: the sum of stand-alone runs assumes one battery per run. ${inSample}${batteries.size>1?' Runs use different battery settings; the book uses the first included run’s.':''} Negative correlation (green) diversifies; positive (blue) concentrates.`;
-    }else{
-      const costs=new Set(members.map(run=>run.settings.prop.transaction_cost_dkk_per_mwh));
-      el('pfNotes').textContent=`Weights scale each run’s MWh. ${inSample}${costs.size>1?' Runs use different transaction costs; the book uses the first included run’s rate.':''} Negative correlation (green) diversifies; positive (blue) concentrates.`;
-    }
+    const rule=rollingSettings(), notes=['Volatility, correlation and diversification are measured on the same days as the result, so read them as a description, not a forecast.'];
+    if(battery)notes.push('There is one battery here but one per rule in “run separately”, so the combination moves less energy.');
+    if(rolling)notes.push(`Each day’s weights use only the ${path.window} days before it: a rule’s share of the profit moves its weight up to ${Math.round(rule.tilt*100)}% of the way from equal, and never above ${format(rule.cap)}. This helps while the same rules keep winning and hurts when they take turns.`);
+    el('pfNotes').textContent=notes.join(' ');
     drawPortfolio(book,from,to);
     drawWeights(rolling?path:null,members,from,to);
   }
@@ -847,8 +752,8 @@
     if(!path||!to)return;
     const n=path.dayOf.length,left=4,right=rect.width-70,top=10,bottom=rect.height-8,x=i=>left+i/(n-1)*(right-left);
     const max=Math.max(1.2,...path.days.flat())*1.08,y=value=>bottom-value/max*(bottom-top);
-    ctx.fillStyle='rgba(83,58,253,.14)';ctx.fillRect(x(from),top,Math.max(1,x(Math.max(from,to-1))-x(from)),bottom-top);
-    ctx.setLineDash([3,4]);ctx.strokeStyle='#33416f';ctx.beginPath();ctx.moveTo(left,y(1));ctx.lineTo(right,y(1));ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle='rgba(36,87,166,.06)';ctx.fillRect(x(from),top,Math.max(1,x(Math.max(from,to-1))-x(from)),bottom-top);
+    ctx.setLineDash([3,4]);ctx.strokeStyle='#8a949d';ctx.beginPath();ctx.moveTo(left,y(1));ctx.lineTo(right,y(1));ctx.stroke();ctx.setLineDash([]);
     const ends=[];
     members.forEach((run,i)=>{
       ctx.strokeStyle=runColors[runs.indexOf(run)];ctx.lineWidth=2;ctx.beginPath();let last=0;
@@ -860,7 +765,7 @@
     ends.forEach((end,k)=>{if(k&&end.y-ends[k-1].y<11)end.y=ends[k-1].y+11;});
     const shift=Math.max(0,(ends.at(-1)?.y||0)-bottom);
     ctx.textAlign='left';
-    ends.forEach(end=>{ctx.fillStyle=runColors[runs.indexOf(end.run)];ctx.fillRect(right+6,end.y-shift-5,6,6);ctx.fillStyle='#e8ecf8';ctx.fillText(`#${end.run.runId} ${format(end.value)}×`,right+16,end.y-shift+2);});
+    ends.forEach(end=>{ctx.fillStyle=runColors[runs.indexOf(end.run)];ctx.fillRect(right+6,end.y-shift-5,6,6);ctx.fillStyle='#1d2327';ctx.fillText(`${runs.indexOf(end.run)+1}: ${format(end.value)}`,right+16,end.y-shift+2);});
   }
   // ---- Book slots: five starter strategies when the book comes into view, each replaceable from its row ----
   const starterBook=['Cheapest 20% / priciest 20%','Forecast momentum','Night long, evening short','Daily z-score reversion','Power vs gas'];
@@ -887,24 +792,24 @@
     filling=true;const fillStatus=el('pfFillStatus');fillStatus.hidden=false;const setup=result.trading_setup;
     try{
       for(const [i,name] of missing.entries()){
-        fillStatus.textContent=`Loading starter strategies for the book… ${i+1} / ${missing.length}`;
+        fillStatus.textContent=`Loading rules to combine, ${i+1} of ${missing.length}…`;
         const data=await runPreset(presets.find(p=>p.name===name));
         if(result?.trading_setup!==setup)break;  // the setup was switched while loading
         insertRun(data,{makeCurrent:false});
         if(result)render();
       }
       fillStatus.hidden=true;
-    }catch(error){fillStatus.textContent=`Starter strategies could not load: ${error.message}`;}
+    }catch(error){fillStatus.textContent=`Could not load the rules: ${error.message}`;}
     finally{filling=false;}
   }
   async function replaceSlot(slot,p,picker) {
     if(!p)return;
-    picker.disabled=true;const fillStatus=el('pfFillStatus');fillStatus.hidden=false;fillStatus.textContent=`Running ${p.name} for slot ${slot+1}…`;
+    picker.disabled=true;const fillStatus=el('pfFillStatus');fillStatus.hidden=false;fillStatus.textContent=`Testing ${p.name}…`;
     try{
       const data=await runPreset(p);
-      if(!insertRun(data,{makeCurrent:false,slot})){fillStatus.textContent=`${p.name} is already in the book.`;portfolio.rowsKey='';render();return;}
+      if(!insertRun(data,{makeCurrent:false,slot})){fillStatus.textContent=`${p.name} is already included.`;portfolio.rowsKey='';render();return;}
       fillStatus.hidden=true;portfolio.rowsKey='';render();
-    }catch(error){fillStatus.textContent=`Could not run ${p.name}: ${error.message}`;portfolio.rowsKey='';render();}
+    }catch(error){fillStatus.textContent=`Could not test ${p.name}: ${error.message}`;portfolio.rowsKey='';render();}
   }
 
   // ---- Book robustness: recomputed on the server whenever the book's runs, weights, cap or loss limit change ----
@@ -935,32 +840,31 @@
     const state=bookState,periodsBody=el('pfRobustPeriods'),sigBody=el('pfRobustSig');
     periodsBody.replaceChildren();sigBody.replaceChildren();el('pfRobustVerdict').textContent='';
     const status=el('pfRobustStatus');
-    if(!state||state.status==='idle'){status.textContent='Include at least two runs with a weight above 0 to test the book.';return;}
-    const tested=`Testing the book: ${state.names.join(' + ').replace(' + rolling weights',' · rolling weights')}`;
-    if(state.status==='loading'){status.textContent=`${tested} · updating…`;return;}
-    if(state.status==='error'){status.textContent=`${tested} · unavailable: ${state.message}`;return;}
+    if(!state||state.status==='idle'){status.textContent='Include at least two rules.';return;}
+    if(state.status==='loading'){status.textContent='Checking…';return;}
+    if(state.status==='error'){status.textContent=`The check could not run: ${state.message}`;return;}
     const {periods,significance:sig}=state.data;
-    status.textContent=`${tested} · netted${state.data.trading_setup==='battery'?' into one shared battery':''} with the cap and loss limit above, recomputed on every change`;
+    status.textContent='';
     const row=(cells,classes=[])=>{const tr=document.createElement('tr');cells.forEach((value,i)=>{const td=document.createElement('td');td.textContent=value;if(classes[i])td.className=classes[i];tr.append(td);});return tr;};
     for(const key of ['earlier','test']){
       const p=periods[key],sign=p.total_cashflow>0?'positive':p.total_cashflow<0?'negative':'';
-      periodsBody.append(row([`${p.label} ${p.start.slice(5,10)} – ${p.end.slice(5,10)}`,p.days,format(p.total_cashflow),format(p.pnl_per_day),p.win_rate==null?'—':`${format(p.win_rate*100)}%`,format(p.max_drawdown)],['',  '',sign,sign,'','']));
+      periodsBody.append(row([p.label,p.days,format(p.total_cashflow),format(p.pnl_per_day),p.win_rate==null?'—':`${format(p.win_rate*100)}%`,format(p.max_drawdown)],['',  '',sign,sign,'','']));
     }
     if(sig&&!sig.error){
       for(const [name,evidence,p] of [
-        ['Daily t-test',`${format(sig.mean_daily)} ± ${format(sig.sd_daily)} DKK/day over ${sig.days} days`,sig.p_daily],
+        ['Average day',`${format(sig.mean_daily)} DKK a day over ${sig.days} days (standard deviation ${format(sig.sd_daily)})`,sig.p_daily],
         ...(sig.day_shuffle&&sig.timing_shift?[
-          ['Day shuffle',`${format(sig.actual_gross)} actual vs ${format(sig.day_shuffle.null_mean)} with another day’s positions`,sig.day_shuffle.p],
-          ['Timing shift',`${format(sig.actual_gross)} actual vs ${format(sig.timing_shift.null_mean)} shifted within the day`,sig.timing_shift.p]]:[]),
+          ['Swap the days',`${format(sig.actual_gross)} DKK, or ${format(sig.day_shuffle.null_mean)} using another day’s trades`,sig.day_shuffle.p],
+          ['Shift the hours',`${format(sig.actual_gross)} DKK, or ${format(sig.timing_shift.null_mean)} with trades moved to other hours`,sig.timing_shift.p]]:[]),
       ])sigBody.append(row([name,evidence,pValueText(p)],['','',pValueClass(p)]));
     }
     const early=periods.earlier,late=periods.test;
     const both=early.pnl_per_day>0&&late.pnl_per_day>0;
-    el('pfRobustVerdict').textContent=(both?`The book is profitable in both periods (${format(early.pnl_per_day)} and ${format(late.pnl_per_day)} DKK/day). `
-      :`The book is not profitable in both periods (${format(early.pnl_per_day)} and ${format(late.pnl_per_day)} DKK/day). `)
-      +(sig&&!sig.error?(sig.p_daily<0.05?'Its mean daily P&L is significant at 5%':'Its mean daily P&L is not significant at 5%')
-      +(!sig.day_shuffle?' (permutation tests run for Prop proxy only).':sig.day_shuffle.p<0.05?', and the day-specific forecasts add value beyond the daily price shape.':'; shuffling days keeps most of it, so the edge is mainly the daily price shape.'):'')
-      +(late.equal_weight_cashflow==null?'':` With equal weights the same book made ${format(early.equal_weight_cashflow)} DKK in the earlier period and ${format(late.equal_weight_cashflow)} in the test period, against ${format(early.total_cashflow)} and ${format(late.total_cashflow)} with rolling weights.`);
+    el('pfRobustVerdict').textContent=(both?`The combination made money in both periods (${format(early.pnl_per_day)} and ${format(late.pnl_per_day)} DKK a day).`
+      :`The combination did not make money in both periods (${format(early.pnl_per_day)} and ${format(late.pnl_per_day)} DKK a day).`)
+      +(sig&&!sig.error?(sig.p_daily<0.05?' That is unlikely to be chance':' It could still be chance')
+      +(!sig.day_shuffle?'.':sig.day_shuffle.p<0.05?', and the forecasts add something beyond the usual daily pattern.':', but it mainly follows the usual daily pattern.'):'')
+      +(late.equal_weight_cashflow==null?'':` With equal weights it made ${format(early.equal_weight_cashflow)} and ${format(late.equal_weight_cashflow)} DKK, against ${format(early.total_cashflow)} and ${format(late.total_cashflow)} here.`);
   }
 
   function drawPortfolio(book,from,to) {
@@ -977,13 +881,13 @@
     const values=[0,...bookCum,...sumCum,...equalCum],lo=Math.min(...values),hi=Math.max(...values),pad=Math.max((hi-lo)*.1,1),min=lo-pad,max=hi+pad;
     const y=value=>lineBottom-(value-min)/(max-min)*(lineBottom-top);
     // Shade the chart window the results refer to.
-    ctx.fillStyle='rgba(83,58,253,.14)';ctx.fillRect(x(from),top,Math.max(1,x(Math.max(from,to-1))-x(from)),bottom-top);
-    ctx.setLineDash([3,4]);ctx.strokeStyle='#33416f';ctx.beginPath();ctx.moveTo(left,y(0));ctx.lineTo(right,y(0));ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle='rgba(36,87,166,.06)';ctx.fillRect(x(from),top,Math.max(1,x(Math.max(from,to-1))-x(from)),bottom-top);
+    ctx.setLineDash([3,4]);ctx.strokeStyle='#8a949d';ctx.beginPath();ctx.moveTo(left,y(0));ctx.lineTo(right,y(0));ctx.stroke();ctx.setLineDash([]);
     const path=(series,color,dash)=>{ctx.lineJoin='round';ctx.strokeStyle=color;ctx.lineWidth=dash.length?1.5:2.2;ctx.setLineDash(dash);ctx.beginPath();series.forEach((value,i)=>i?ctx.lineTo(x(i),y(value)):ctx.moveTo(x(i),y(value)));ctx.stroke();ctx.setLineDash([]);};
-    path(sumCum,'#a5b4fc',[5,4]);if(equalCum.length)path(equalCum,'#e8ecf8',[2,3]);path(bookCum,'#4fe0b0',[]);
+    path(sumCum,'#8a949d',[5,4]);if(equalCum.length)path(equalCum,'#c2741a',[2,3]);path(bookCum,'#2457a6',[]);
     const maxNet=Math.max(1,...book.net.map(Math.abs)),mid=(barTop+bottom)/2,barWidth=Math.max(1,width/n);
-    for(let t=0;t<to;t++){const h=book.net[t]/maxNet*(bottom-barTop)/2;if(!h)continue;ctx.fillStyle=h>0?'rgba(79,224,176,.55)':'rgba(255,143,171,.55)';ctx.fillRect(x(t),h>0?mid-h:mid,barWidth,Math.abs(h));}
-    ctx.fillStyle='#9aa8cc';ctx.textAlign='left';
+    for(let t=0;t<to;t++){const h=book.net[t]/maxNet*(bottom-barTop)/2;if(!h)continue;ctx.fillStyle=h>0?'rgba(42,125,79,.6)':'rgba(184,58,75,.6)';ctx.fillRect(x(t),h>0?mid-h:mid,barWidth,Math.abs(h));}
+    ctx.fillStyle='#5c6670';ctx.textAlign='left';
     ctx.fillText(compact(hi),right+8,top+8);ctx.fillText(compact(lo),right+8,lineBottom);ctx.fillText(`±${compact(maxNet)} ${book.soc?'MW':'MWh'}`,right+8,mid+4);
   }
   ['pfWeighting','pfCap','pfLoss','pfRollWindow','pfRollTilt','pfRollCap'].forEach(id=>el(id).addEventListener('input',()=>{if(result)renderPortfolio();}));
@@ -994,16 +898,16 @@
     let payload; try{payload=request();}catch(error){status(error.message,true);return;}
     let autoplay=false; pauseReplay(); busy=true; el('labForm').setAttribute('aria-busy','true');
     el('labForm').querySelectorAll('input,select,textarea,button').forEach(input=>{input.disabled=true;});
-    status('Running backtest…'); el('labRun').textContent='Running…';
+    status('Testing…'); el('labRun').textContent='Testing…';
     try {
       const response=await fetch('/api/custom-strategy',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(60000)});
       const data=await response.json();
       if(!response.ok)throw new Error(Array.isArray(data.detail)?data.detail.map(item=>item.msg).join(' '):(data.detail || `Backtest failed (${response.status}).`));
-      data.request=payload; addRun(data); render(); runRobustness(data); status('Compiled — the shaded columns are where the rule holds a position.');
+      data.request=payload; addRun(data); render(); status('Done. The result is in the chart above.');
       el('replayLaunchStatus').hidden=true;
       if(initialReplay){initialReplay=false;autoplay=true;}
-    }catch(error){status(error.message,true);if(!result){el('replayLaunchStatus').hidden=false;el('replayLaunchStatus').textContent='Replay could not load: '+error.message+' Adjust the formula below and press Run backtest.';}initialReplay=false;}
-    finally{busy=false;el('labForm').removeAttribute('aria-busy');el('labRun').textContent='Run backtest';el('labForm').querySelectorAll('input,select,textarea,button').forEach(input=>{input.disabled=false;});updateFields();if(autoplay)playWhenVisible();}
+    }catch(error){status(error.message,true);if(!result){el('replayLaunchStatus').hidden=false;el('replayLaunchStatus').textContent='The prices could not load. '+error.message;}initialReplay=false;}
+    finally{busy=false;el('labForm').removeAttribute('aria-busy');el('labRun').textContent='Test this rule';el('labForm').querySelectorAll('input,select,textarea,button').forEach(input=>{input.disabled=false;});updateFields();if(autoplay)playWhenVisible();}
   });
   fields.forEach(id=>el(id).addEventListener('input',()=>{updateFields();dirty();}));
   el('labCsv').addEventListener('change',async()=>{
@@ -1022,32 +926,6 @@
     if(!result)return; const keys=Object.keys(result.intervals[0]);
     const quote=value=>'"'+String(value??'').replaceAll('"','""')+'"';
     download('custom-strategy-results.csv',keys.join(',')+'\n'+result.intervals.map(row=>keys.map(key=>quote(row[key])).join(',')).join('\n'));
-  });
-  el('labSave').addEventListener('click',()=>{
-    try{localStorage.setItem('power-trader-custom-rules-v1',JSON.stringify(Object.fromEntries(fields.map(id=>[id,el(id).value]))));status('Rules saved on this device. CSV files are not saved.');}catch{status('Browser storage is unavailable.',true);}
-  });
-  el('labLoad').addEventListener('click',()=>{
-    try{const saved=JSON.parse(localStorage.getItem('power-trader-custom-rules-v1'));if(!saved)throw new Error('No saved rules on this device.');for(const id of fields)if(typeof saved[id]==='string')el(id).value=saved[id];fundamentals=null;el('labFundamentals').value='';el('labFundamentalStatus').textContent='Upload fundamentals again if your formula needs them.';records=null;el('labCsv').value='';el('labCsvStatus').textContent='No file loaded.';updateFields();dirty();status('Rules loaded. Upload your CSV again if needed, then run the test.');}catch(error){status(error.message,true);}
-  });
-  el('labFundamentals').addEventListener('change', async () => {
-    fundamentals = null; dirty(); const file = el('labFundamentals').files[0];
-    if (!file) {el('labFundamentalStatus').textContent='Using saved forecasts only.'; return;}
-    readingFile=true; el('labRun').disabled=true;
-    try {
-      if(file.size>2000000) throw new Error('CSV must be smaller than 2 MB.');
-      fundamentals=parseCsv(await file.text(),true);
-      el('labFundamentalStatus').textContent=`${fundamentals.length.toLocaleString('en-GB')} rows loaded: ${Object.keys(fundamentals[0]).filter(key=>key!=='HourUTC').join(', ')}.`;
-      status('Fundamentals loaded. Run to check timestamp coverage.');
-    } catch(error) {el('labFundamentalStatus').textContent=error.message;status(error.message,true);}
-    finally {readingFile=false;el('labRun').disabled=false;}
-  });
-  el('labFundamentalTemplate').addEventListener('click', async () => {
-    try {
-      const response=await fetch('/api/results');if(!response.ok)throw new Error('Could not load timestamps.');
-      const data=await response.json();
-      download('fundamentals-template.csv','HourUTC,outages\n'+data.prices.map(row=>`${row.HourUTC},`).join('\n'));
-      status('Template downloaded. Fill outages in MW; blank cells are not zero.');
-    } catch(error) {status(error.message,true);}
   });
   document.querySelectorAll('[data-variable]').forEach(button => button.addEventListener('click', () => {
     const editor=el('labFormula');
@@ -1068,18 +946,18 @@
       const cursor=Math.floor(replayFloat), done=replayFloat>=total;
       if(done){pauseReplay();replayCursor=total;render();return;}
       if(cursor!==replayCursor&&now-lastHeavyRender>=125){replayCursor=cursor;lastHeavyRender=now;render();}
-      else drawSignal(null,true);
+      else drawSignal();
       replayTimer=requestAnimationFrame(frame);
     };
     replayTimer=requestAnimationFrame(frame);
   });
-  // The replay position bar only appears while the pointer or keyboard focus is on the graph or its controls
-  // (its space stays reserved, so nothing moves). After a touch it stays for a few seconds.
+  // The position bar only appears while the pointer or keyboard focus is on the graph or its controls. After a
+  // touch it stays for a few seconds.
   let scrubTimer=null, scrubHover=false;
   const scrubShow=()=>{clearTimeout(scrubTimer);el('replayCursor').classList.add('is-shown');};
   const scrubHide=delay=>{clearTimeout(scrubTimer);scrubTimer=setTimeout(()=>{
     if(!scrubHover&&document.activeElement!==el('replayCursor'))el('replayCursor').classList.remove('is-shown');},delay);};
-  document.querySelectorAll('#replayWorkspace .sl-chart, #replayWorkspace .sl-legend, #replayWorkspace .replay-controls').forEach(zone=>{
+  document.querySelectorAll('#replayWorkspace .sl-chart, #replayWorkspace .legend, #replayWorkspace .replay-controls').forEach(zone=>{
     zone.addEventListener('pointerenter',event=>{scrubHover=event.pointerType==='mouse';scrubShow();});
     zone.addEventListener('pointerleave',event=>{scrubHover=false;scrubHide(event.pointerType==='mouse'?600:4000);});
     zone.addEventListener('pointerdown',()=>{scrubShow();if(!scrubHover)scrubHide(4000);});
@@ -1087,29 +965,11 @@
     zone.addEventListener('focusout',()=>scrubHide(600));
   });
   el('replayCursor').addEventListener('input',()=>{scrubShow();if(!scrubHover)scrubHide(4000);});
-  el('replayStep').addEventListener('click',()=>{if(!result)return;pauseReplay();replayCursor=Math.min(result.intervals.length,replayCursor+1);render();});
-  el('replayReset').addEventListener('click',()=>{if(!result)return;pauseReplay();replayCursor=0;render();});
   el('replayEnd').addEventListener('click',()=>{if(!result)return;pauseReplay();replayCursor=result.intervals.length;render();});
   el('replayCursor').addEventListener('input',()=>{if(!result)return;pauseReplay();replayCursor=Number(el('replayCursor').value);render();});
-  el('replayRun').addEventListener('change',()=>{if(!runs.length)return;pauseReplay();result=runs.find(run=>run.runId===el('replayRun').value);render();status('Viewing a completed run. Edit the form and run again to add a comparison.');});
-  el('latestLoad').addEventListener('click',async()=>{
-    el('latestLoad').disabled=true;el('latestStatus').textContent='Fetching published DK1 prices...';
-    try{
-      const response=await fetch('/api/latest-dk1-prices',{signal:AbortSignal.timeout(25000)}), data=await response.json();
-      if(!response.ok)throw new Error(data.detail||'Price service unavailable.');
-      el('latestRows').replaceChildren();
-      const dates=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Copenhagen',dateStyle:'short',timeStyle:'short'});
-      for(const row of data.rows){const tr=document.createElement('tr');for(const value of [dates.format(new Date(row.time_utc)),format(row.price_dkk_mwh)]){const td=document.createElement('td');td.textContent=value;tr.append(td);}el('latestRows').append(tr);}
-      el('latestStatus').textContent=`${data.rows.length} published intervals. Retrieved ${dates.format(new Date(data.fetched_at))} Copenhagen time.`;
-    }catch(error){el('latestStatus').textContent=error.message;}finally{el('latestLoad').disabled=false;}
-  });
   window.addEventListener('pagehide',pauseReplay);
-  el('editSignal').addEventListener('click',()=>{
-    pauseReplay();el('strategyEditor').open=true;el('strategyEditor').scrollIntoView({behavior:'auto',block:'start'});el('labLower').focus({preventScroll:true});
-  });
-  el('editSizing').addEventListener('click',()=>{
-    pauseReplay();el('strategyEditor').open=true;el('strategyEditor').scrollIntoView({behavior:'auto',block:'start'});el('labSizing').focus({preventScroll:true});
-  });
+  // A detail section fills itself in when it is opened.
+  ['robustDetails','numbersDetails','bookDetails'].forEach(id=>el(id).addEventListener('toggle',()=>{if(el(id).open&&result)render();}));
   el('chartWindow').addEventListener('change',()=>{if(result)render();});
   document.querySelectorAll('[data-setup]').forEach(button=>button.addEventListener('click',()=>{
     if(busy||readingFile||el('labSetup').value===button.dataset.setup)return;
@@ -1122,8 +982,8 @@
   el('signalCanvas').addEventListener('mouseleave',()=>drawSignal());
   // The inline editor behaves like a one-line code cell: Enter runs it, Shift+Enter adds a line.
   el('labFormula').addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();el('labForm').requestSubmit();}});
-  window.addEventListener('resize',()=>{draw();if(result)renderPortfolio();}); buildFactors(); updateFields();
+  window.addEventListener('resize',()=>{draw();if(result)renderPortfolio();}); updateFields();
   fetch('/strategy-presets.json').then(response=>{if(!response.ok)throw new Error(`HTTP ${response.status}`);return response.json();})
     .then(list=>{presets.push(...list);buildLibrary();applyPreset(presets.find(p=>p.name==='Forecast momentum'));})  // the lab opens on this rule
-    .catch(error=>{status(`Ready-made strategies could not load (${error.message}); write a rule below instead.`,true);el('labForm').requestSubmit();});
+    .catch(error=>{status(`The ready-made rules could not load (${error.message}).`,true);el('labForm').requestSubmit();});
 })();

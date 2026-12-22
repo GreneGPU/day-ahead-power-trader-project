@@ -6,9 +6,9 @@
   if (!root) return;
   const el = id => document.getElementById(id);
   const canvas = el('filmCanvas'), ctx = canvas.getContext('2d'), stage = canvas.parentElement;
-  const C = {bg:'#0d1738', panel:'#131f47', line:'#26335f', text:'#e8ecf8', muted:'#9aa8cc', train:'#3b4a86', direct:'#c4861c', transfer:'#7480e8',
-    price:'#a5b4fc', green:'#4fe0b0', amber:'#f5b54a', pink:'#ff8fab', cyan:'#7dd3fc'};
-  const SANS = '-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Arial,sans-serif', MONO = 'ui-monospace,SFMono-Regular,Consolas,Menlo,monospace';
+  const C = {bg:'#f4f6f7', panel:'#ffffff', line:'#cfd6db', text:'#1d2327', muted:'#5c6670', train:'#b4bfc8', direct:'#b8741a', transfer:'#2457a6',
+    price:'#2457a6', green:'#2a7d4f', amber:'#b8741a', pink:'#b83a4b', cyan:'#1c8c74'};
+  const SANS = '"Segoe UI",-apple-system,"Helvetica Neue",Arial,sans-serif', MONO = SANS;
   let W = 960, H = 540, narrow = false, fade = 1;
 
   const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
@@ -92,7 +92,7 @@
     // Named inside the empty box first, then on the free line above once the gap has been filled.
     text('72 h gap', lx + 11.5 * step, top + rowGap + F(11) * .36, {size: 11, color: C.text, align: 'center', mono: true, a: gapShown * (1 - prog(t, 3.2, 3.5))});
     text('72-hour gap filled and flagged', rx, top - H * .045, {size: 12, color: C.amber, align: 'right', a: prog(t, 3.9, 4.3) * gapShown});
-    text('one UTC clock · 15-minute steps', rx, top - H * .045, {size: 12, color: C.muted, align: 'right', a: snap * (1 - gapShown)});
+    text('one clock, in 15-minute steps', rx, top - H * .045, {size: 12, color: C.muted, align: 'right', a: snap * (1 - gapShown)});
 
     const my = H * .575, rowH = H * .088, cols = ['at auction', '1 day back', '2 days back', '7 days back'], gap = 8, cw = (rx - lx - gap * 3) / 4;
     const rowsM = [['wind forecast', [1, 1, 1, 1]], ['temperature', [0, 1, 1, 1]], ['gas price', [0, 1, 1, 1]]];
@@ -106,7 +106,7 @@
         else { strokeBox(x, y, cw, rowH - 8, C.pink, a * .8, 4, [4, 3]); text('not known yet', x + cw / 2, y + (rowH - 8) / 2 + 4, {size: 10.5, color: C.muted, align: 'center', a: narrow ? 0 : a}); }
       });
     });
-    text(narrow ? '76 features · only what was known' : '76 features · nothing from after the auction enters a row', W * .05, H * .91, {size: 14, weight: 600, a: prog(t, 7, 7.8)});
+    text(narrow ? '76 inputs, all known in advance' : '76 inputs per row, all known before the auction', W * .05, H * .91, {size: 14, weight: 600, a: prog(t, 7, 7.8)});
   }
 
   // ---- Scene 3: model ----
@@ -124,9 +124,9 @@
     text(learn, x0, H * .2, {size: 19, weight: 600, a: prog(t, .3, 1)});
     ctx.font = `600 ${F(19)}px ${SANS}`;
     text(adapt, narrow ? x0 : x0 + ctx.measureText(learn).width + F(19) * .5, narrow ? H * .2 + F(19) + 5 : H * .2, {size: 19, weight: 600, color: C.price, a: prog(t, 3.2, 3.9)});
-    const legend = [[.5, C.text, [6, 5], narrow ? 'Hourly baseline · learnt on hourly data' : 'Hourly baseline · patterns learnt from 47,066 hours of the hourly market'],
-      [3.4, C.price, null, narrow ? 'Residual · adapted to 15 minutes' : 'Residual · those patterns adapted to the 15-minute market'],
-      [6.2, C.price, [], narrow ? '15-minute forecast' : '15-minute forecast · baseline plus residual']];
+    const legend = [[.5, C.text, [6, 5], narrow ? 'Hourly model' : 'Hourly model: patterns learnt from 47,066 hours of prices'],
+      [3.4, C.price, null, narrow ? 'Correction for 15 minutes' : 'Correction: the same patterns adapted to 15-minute prices'],
+      [6.2, C.price, [], narrow ? '15-minute forecast' : '15-minute forecast: the two added together']];
     legend.forEach(([start, color, dash, label], i) => {
       const a = prog(t, start, start + .7), ly = H * (narrow ? .32 : .285) + i * (F(13) + (narrow ? 7 : 9));
       if (dash) line([[x0, ly - 4], [x0 + 26, ly - 4]], color, {width: 2, dash, a}); else fillBox(x0 + 8, ly - 11, 10, 13, color, a * .35, 2);
@@ -138,7 +138,7 @@
     });
     line(baseline.flatMap((b, h) => [[x(h * 4), y(b)], [x(h * 4 + 4), y(b)]]), C.text, {width: 1.6, dash: [6, 5], reveal: clamp((t - .7) / 2.6)});
     line(forecast.map((value, q) => [x(q + .5), y(value)]), C.price, {width: 2.4, reveal: clamp((t - 6.3) / 2.6)});
-    const eqY = H * .875, parts = [['15-minute forecast', C.price, 6.3], ['=', null, 6.3], ['hourly baseline', C.muted, .7], ['+', null, 3.5], ['learned residual', C.price, 3.5]];
+    const eqY = H * .875, parts = [['15-minute forecast', C.price, 6.3], ['=', null, 6.3], ['hourly model', C.muted, .7], ['+', null, 3.5], ['correction', C.price, 3.5]];
     let px = x0;
     const space = W / 960 * (narrow ? 5 : 12);
     parts.forEach(([label, color, start]) => {
@@ -146,7 +146,7 @@
       if (color) px += pill(label, px, eqY, color, a, narrow ? 10.5 : 13) + space;
       else { text(label, px + F(15) * .3, eqY + F(15) * .36, {size: 15, color: C.muted, align: 'center', a}); px += F(15) * .6 + space; }
     });
-    const stack = 'XGBoost · LightGBM · CatBoost → ridge stack';
+    const stack = 'XGBoost, LightGBM and CatBoost combined';
     ctx.font = `400 ${F(12)}px ${MONO}`;
     if (px + ctx.measureText(stack).width + 12 < x1) text(stack, x1, eqY + F(12) * .36, {size: 12, color: C.muted, align: 'right', mono: true, a: prog(t, 8.2, 9)});
   }
@@ -173,11 +173,11 @@
   function train(t) {
     const left = W * .06, right = W * .94, bh = H * (narrow ? .1 : .115), yA = H * .235, yB = H * (narrow ? .4 : .41);
     const bw = W * (narrow ? .24 : .22), last = W * (narrow ? .26 : .27), mid = (left + bw + right - last) / 2 - bw / 2;
-    text(narrow ? 'DIRECT' : 'DIRECT · FROM SCRATCH', left, yA - 8, {size: 10.5, color: C.muted, mono: true, a: prog(t, .2, .7)});
+    text('Trained directly', left, yA - 8, {size: 10.5, color: C.muted, mono: true, a: prog(t, .2, .7)});
     node(left, yA, bw, bh, narrow ? '15-min data' : '15-minute data', '14,108 quarter-hours', C.direct, prog(t, .2, .8));
     arrow(left + bw + 6, right - last - 6, yA + bh / 2, C.direct, t, .8);
     node(right - last, yA, last, bh, narrow ? '15-min model' : '15-minute model', '15-minute data only', C.direct, prog(t, 1.2, 1.8));
-    text(narrow ? 'TRANSFER LEARNING' : 'TRANSFER LEARNING · LEARN ON HOURLY, ADAPT TO 15-MINUTE', left, yB - 8, {size: 10.5, color: C.muted, mono: true, a: prog(t, 2, 2.5)});
+    text(narrow ? 'With transfer learning' : 'With transfer learning: learn on hourly prices, adapt to 15 minutes', left, yB - 8, {size: 10.5, color: C.muted, mono: true, a: prog(t, 2, 2.5)});
     node(left, yB, bw, bh, 'Hourly data', '47,066 hours', C.transfer, prog(t, 2, 2.6));
     arrow(left + bw + 6, mid - 6, yB + bh / 2, C.transfer, t, 2.6);
     node(mid, yB, bw, bh, narrow ? 'Hourly model' : 'Hourly source model', 'learns hourly patterns', C.transfer, prog(t, 3, 3.6));
@@ -206,7 +206,7 @@
   }
 
   // ---- Scene 5: validate ----
-  const errors = [['Transfer, stacked', 17.85, 'best only in hindsight'], ['Hourly baseline', 18.48, 'selected, all 8 blocks'], ['Transfer, averaged', 19.81, ''], ['Direct 15-minute', 21.30, '']];
+  const errors = [['Transfer, stacked', 17.85, 'best, but only in hindsight'], ['Hourly model', 18.48, 'chosen in all 8 rounds'], ['Transfer, averaged', 19.81, ''], ['Direct 15-minute', 21.30, '']];
   function validate(t) {
     // Wide: the walk-forward diagram and the error bars sit side by side. Narrow: one after the other, full size.
     const first = narrow ? 1 - prog(t, 5, 5.5) : 1, second = narrow ? prog(t, 5.5, 6.1) : 1;
@@ -219,10 +219,10 @@
       const a = prog(t, .6 + i * .42, 1 + i * .42), y = dy + i * rowH, trainW = (35 + 14 * i) / days * w, testW = 14 / days * w;
       fillBox(dx0, y, trainW * a - 2, rowH - 5, C.train, a * first, 3); fillBox(dx0 + trainW, y, (testW - 2) * a, rowH - 5, C.green, a * first, 3);
     }
-    text(narrow ? '8 blocks · 10,744 unseen quarter-hours' : '8 blocks · 10,744 quarter-hours no model had seen', dx0, dy + 8 * rowH + F(13) + 4, {size: 13, weight: 600, a: first * prog(t, 4.3, 5)});
+    text(narrow ? '8 rounds, 10,744 unseen prices' : '8 rounds, 10,744 prices no model had seen', dx0, dy + 8 * rowH + F(13) + 4, {size: 13, weight: 600, a: first * prog(t, 4.3, 5)});
 
     const bx0 = narrow ? W * .06 : W * .63, bx1 = W * .94, by = H * .3, bw = bx1 - bx0, slot = H * .125;
-    text('Out-of-sample error · MAE, EUR/MWh', bx0, by - H * .075 + 9, {size: 11.5, color: C.muted, a: second * prog(t, 5.2, 5.8)});
+    text('Average error, EUR/MWh', bx0, by - H * .075 + 9, {size: 11.5, color: C.muted, a: second * prog(t, 5.2, 5.8)});
     errors.forEach(([name, value, note], i) => {
       const a = second * prog(t, 5.6 + i * .3, 6.4 + i * .3), y = by - H * .02 + i * slot, selected = i === 1, barH = Math.max(5, H * .016), ty = y + F(12);
       text(name, bx0, ty, {size: 12, weight: selected ? 600 : 400, a});
@@ -230,7 +230,7 @@
       if (note) text(note, bx0, ty + barH + F(10.5) + 9, {size: 10.5, color: C.muted, a: second * prog(t, 7.6, 8.3)});
       fillBox(bx0, ty + 6, bw, barH, C.line, a * .7, barH / 2); fillBox(bx0, ty + 6, bw * value / 24 * a, barH, C.price, a * (selected ? 1 : .5), barH / 2);
     });
-    text(narrow ? 'Used only if it beat the baseline before.' : 'A model is used only if it beat the baseline on earlier data. The hourly baseline was chosen every time.',
+    text(narrow ? 'Used only if it beat the baseline before.' : 'A model is only used if it did better on earlier data. The hourly model was chosen every time.',
       dx0, H * .92, {size: 13.5, weight: 600, a: prog(t, 8.2, 9)});
   }
 
@@ -245,35 +245,35 @@
     [.5, -.5].forEach(level => line([[x0, sy(level)], [x1, sy(level)]], C.muted, {width: 1, dash: [4, 4], a: .7 * prog(t, .2, .8)}));
     line(signal.map((value, i) => [x(i), sy(value)]), C.amber, {width: 2.2, reveal: shown});
     text('signal', W * .05, sy(0) + 4, {size: 12, color: C.muted, mono: true, a: prog(t, .2, .8)});
-    if (!narrow) { text('long above', x1, sy(.5) - 6, {size: 10.5, color: C.muted, align: 'right', a: prog(t, .4, 1)}); text('short below', x1, sy(-.5) + F(10.5) + 4, {size: 10.5, color: C.muted, align: 'right', a: prog(t, .4, 1)}); }
+    if (!narrow) { text('buy above', x1, sy(.5) - 6, {size: 10.5, color: C.muted, align: 'right', a: prog(t, .4, 1)}); text('sell below', x1, sy(-.5) + F(10.5) + 4, {size: 10.5, color: C.muted, align: 'right', a: prog(t, .4, 1)}); }
     const pMid = H * .56, pH = H * .045;
     text('position', W * .05, pMid + 4, {size: 12, color: C.muted, mono: true, a: prog(t, .8, 1.4)});
     line([[x0, pMid], [x1, pMid]], C.line, {width: 1, a: prog(t, .8, 1.4)});
     position.forEach((pos, i) => { if (pos && i <= upto) fillBox(x(i) - colW * .36, pos > 0 ? pMid - pH : pMid, colW * .72, pH, pos > 0 ? C.green : C.pink, .85, 1.5); });
     const lTop = H * .66, lBot = H * .84, hi = Math.max(...pnl), lo = Math.min(0, ...pnl), ly = v => lBot - (v - lo) / (hi - lo) * (lBot - lTop);
-    text('P&L', W * .05, (lTop + lBot) / 2 + 4, {size: 12, color: C.muted, mono: true, a: prog(t, 1.2, 1.8)});
+    text('profit', W * .05, (lTop + lBot) / 2 + 4, {size: 12, color: C.muted, mono: true, a: prog(t, 1.2, 1.8)});
     line([[x0, ly(0)], [x1, ly(0)]], C.line, {width: 1, dash: [3, 4], a: prog(t, 1.2, 1.8)});
     line(pnl.map((value, i) => [x(i), ly(value)]), C.price, {width: 2.4, reveal: shown});
     if (!narrow) text('after costs', W * .05, (lTop + lBot) / 2 + F(10.5) + 8, {size: 10.5, color: C.muted, a: prog(t, 1.2, 1.8)});
     let px = narrow ? W * .05 : x0;
-    [['walk-forward tuning', 'walk-forward', 6.6], ['significance tests', 'p-values', 7.1], ['portfolio of rules', 'portfolio', 7.6]].forEach(([label, short, start]) => {
+    [['tested on later days', 'later days', 6.6], ['checked for luck', 'luck', 7.1], ['combined in a portfolio', 'portfolio', 7.6]].forEach(([label, short, start]) => {
       px += pill(narrow ? short : label, px, H * .925, C.line, prog(t, start, start + .6), narrow ? 10.5 : 12.5) + W / 960 * 10;
     });
   }
 
   function outro(t) {
-    text('Now test your own rule.', W / 2, H * .4, {size: narrow ? 24 : 34, weight: 300, align: 'center', a: prog(t, .2, 1)});
-    text('Every backtest on this site runs on those unseen forecasts.', W / 2, H * .4 + F(15) + 16, {size: narrow ? 12 : 15, color: C.muted, align: 'center', a: prog(t, .6, 1.4)});
+    text('Now try it yourself', W / 2, H * .4, {size: narrow ? 24 : 34, weight: 600, align: 'center', a: prog(t, .2, 1)});
+    text('The rules below trade on these forecasts.', W / 2, H * .4 + F(15) + 16, {size: narrow ? 12 : 15, color: C.muted, align: 'center', a: prog(t, .6, 1.4)});
   }
 
   const SCENES = [
-    {title: 'Gather', dur: 9, draw: gather, caption: 'Gather. More than five years of hourly DK1 market data and five months at 15-minute resolution: load, wind and solar forecasts from ENTSO-E, prices and system data from Energinet, plus weather and gas prices.'},
-    {title: 'Clean', dur: 9, draw: clean, caption: 'Clean. Every series goes onto one UTC clock and coverage is checked; a 72-hour hole in the wind and solar forecasts is filled and flagged. Each row then gets only values known before the auction, lagged by one, two and seven days: 76 features.'},
-    {title: 'Model', dur: 11, draw: model, caption: 'Model. The patterns are learnt where the data is: an ensemble trained on more than five years of the hourly market gives every quarter-hour a baseline. A second ensemble then adapts those patterns to the 15-minute market by learning the correction on top. That is transfer learning plus residual learning; a direct 15-minute model is kept as a benchmark.'},
-    {title: 'Train', dur: 10, draw: train, caption: 'Train. Four model families were each trained two ways: directly on the five months of 15-minute data, and with transfer learning, where the model first learns the market’s patterns from the long hourly history and is then adapted to the 15-minute market. That covers the tree ensembles and SARIMAX as well as the neural networks, the LSTM and the CNN-LSTM.'},
-    {title: 'Validate', dur: 11, draw: validate, caption: 'Validate. Walk-forward: retrain on everything earlier, forecast the next 14 days, eight times. A model is only used if it beat the baseline on earlier data, and the hourly baseline was chosen in all eight blocks. Stacking scored best, but only in hindsight.'},
-    {title: 'Trade', dur: 10, draw: trade, caption: 'Trade. A rule turns the forecast into long, short or flat. Positions are sized, costed and settled, then checked with walk-forward tuning, significance tests and a portfolio view.'},
-    {title: '', dur: 4, draw: outro, caption: 'Now test your own rule in the Strategy Lab below.'},
+    {title: 'Gather', dur: 9, draw: gather, caption: 'Five years of hourly prices and five months of 15-minute prices, together with forecasts of demand, wind and sun, the weather and the price of gas.'},
+    {title: 'Clean', dur: 9, draw: clean, caption: 'Everything is put on the same clock and gaps are filled and marked. Each row only holds what was known before the daily auction, including values from one, two and seven days earlier.'},
+    {title: 'Model', dur: 11, draw: model, caption: 'There is far more history for hourly prices, so the patterns are learnt there. A second model then adapts them to 15-minute prices by learning what needs correcting. This is called transfer learning.'},
+    {title: 'Train', dur: 10, draw: train, caption: 'I trained four kinds of model in two ways: only on 15-minute prices, and by first learning from hourly prices. They were tree models, SARIMAX and two neural networks (LSTM and CNN-LSTM).'},
+    {title: 'Validate', dur: 11, draw: validate, caption: 'To test fairly, a model is trained on the past, forecasts the next 14 days, and the process repeats eight times. The hourly model was the best choice each time, judging only by what was known then.'},
+    {title: 'Trade', dur: 10, draw: trade, caption: 'A rule turns the forecast into buying and selling. The result is then checked on other days, against chance, and together with other rules.'},
+    {title: '', dur: 4, draw: outro, caption: 'Pick a rule below to see how it would have done.'},
   ];
   let cursor = 0;
   for (const scene of SCENES) { scene.start = cursor; cursor += scene.dur; }
@@ -286,12 +286,11 @@
   function render() {
     const scene = sceneAt(Math.min(time, TOTAL - .001)), local = time - scene.start;
     ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0); ctx.globalAlpha = 1;
-    const sky = ctx.createLinearGradient(0, 0, W, H); sky.addColorStop(0, '#101c44'); sky.addColorStop(1, C.bg); ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
     fade = clamp(local / .45) * (scene === SCENES.at(-1) ? 1 : clamp((scene.dur - local) / .35));
     scene.draw(local); ctx.globalAlpha = 1;
     if (scene !== shownScene) {
       shownScene = scene; const index = chapters.indexOf(scene);
-      el('filmChip').textContent = index >= 0 ? `0${index + 1} / 0${chapters.length} · ${scene.title}` : 'Next · Strategy Lab';
       el('filmCaption').textContent = scene.caption;
       root.querySelectorAll('[data-chapter]').forEach(button => button.setAttribute('aria-current', String(Number(button.dataset.chapter) === index)));
     }
@@ -299,7 +298,7 @@
   }
   function setPlaying(value) {
     playing = value; root.classList.toggle('is-playing', playing);
-    el('filmPlay').setAttribute('aria-label', playing ? 'Pause the introduction' : 'Play the introduction'); el('filmPlay').textContent = playing ? '❚❚' : '▶';
+    el('filmPlay').setAttribute('aria-label', playing ? 'Pause the film' : 'Play the film'); el('filmPlay').textContent = playing ? '❚❚' : '▶';
     el('filmBigPlay').hidden = playing || (time > 0 && !poster);
     cancelAnimationFrame(frame);
     if (playing) { lastFrame = performance.now(); frame = requestAnimationFrame(tick); }
@@ -322,11 +321,9 @@
 
   el('filmChapters').replaceChildren(...chapters.map((scene, i) => {
     const button = document.createElement('button'); button.type = 'button'; button.dataset.chapter = String(i);
-    const number = document.createElement('span'); number.textContent = `0${i + 1}`; const name = document.createElement('b'); name.textContent = scene.title;
-    button.append(number, name); button.addEventListener('click', () => { userPaused = false; seek(scene.start, true); });
+    button.textContent = scene.title; button.addEventListener('click', () => { userPaused = false; seek(scene.start, true); });
     return button;
   }));
-  el('filmTranscript').replaceChildren(...chapters.map(scene => { const item = document.createElement('li'); item.textContent = scene.caption; return item; }));
   el('filmPlay').addEventListener('click', toggle); el('filmBigPlay').addEventListener('click', toggle); canvas.addEventListener('click', toggle);
   el('filmReplay').addEventListener('click', () => { userPaused = false; seek(0, true); });
   new ResizeObserver(resize).observe(stage);
