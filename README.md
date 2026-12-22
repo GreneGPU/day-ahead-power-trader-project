@@ -449,6 +449,24 @@ Adding the price range's errors directly to the plan was tried first and rejecte
 
 `POST /api/custom-strategy/risk` takes the same request as `/api/custom-strategy` and always checks the whole history, without the daily loss limit. The front page shows it under *How much could it lose in a day?*
 
+### Trading with the range
+
+`scripts/build_range_trading.py` tests on the 91 days with a range whether the range improves trading (`public/data/range-trading.json`, shown on the benchmarks page):
+
+* **Battery plan:** the best plan for the day at the middle price, moved a set share towards the bad end of the range. At 25% it earned 971,151 DKK against 945,912 for the plain forecast, and losing days fell from 35% to 13%. The 95% interval for the profit difference is -137,000 to 159,000 DKK, so only the lower risk is clear. All four levels are shown; 25% was the best of them in this same test. A few other ways to use the range were also tried on these days, and gave similar results.
+* **Fixed rules:** skip a trade when the day's average price lies inside the 80% range. For the trader no rule clearly earned more and 4 of 12 clearly earned less. For the battery, 2 of 10 clearly earned more, both rules that lose money without it. Trading smaller instead of skipping (trader only) did not help either.
+
+`GET /api/forecast.csv` returns the forecast, its range and the actual price for use in another model.
+
+### Side project: oil stocks from space
+
+`public/oil.html` estimates the crude oil stored at Cushing, Oklahoma, from shadows inside 355 tanks with floating roofs. `scripts/build_oil_storage.py` collects the data (no keys needed) and `src/intraday_power_quant/oil_storage.py` holds the method.
+
+* **Data:** 269 almost cloud-free Sentinel-2 images since 2018 (10 m pixels), tank outlines from OpenStreetMap, weekly stocks from the US Energy Information Administration.
+* **Method:** line up each image, cut out each tank with the sun on the same side, compare the shaded with the lit side of the roof, divide by the sun's angle, then a ridge regression to the total. Measurements from before a tank was built are left out.
+* **Score:** each of the 185 images since 2021 is estimated using only stock figures published before it. Average miss 2.3 million barrels, correlation 0.90. The last published figure misses by 1.2, so the images do not beat it, and adding them to it did not help. A figure from a year earlier misses by 8.4. If learning stops after 2022, the miss on later images is 3.5.
+* **Choices:** the shadow measure and penalty were chosen on 2018 to 2022, but first results for later years had already been seen by then.
+
 ### Why the front page and the benchmarks differ
 
 The same fixed rule gives the same result on both when the settings match (`tests/test_forecast_risk.py` checks this). By default only the period differs: the front page covers the last 30 days and the benchmarks the last 20. Neither uses a daily loss limit; both let you set one.

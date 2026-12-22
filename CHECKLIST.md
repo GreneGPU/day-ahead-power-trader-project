@@ -22,10 +22,10 @@ A box is ticked when the step works, is tested, and is live. Steps are in build 
 - [x] Count how often losses went past the limit
 
 ## 4. Trading with the range
-- [ ] Smaller positions when the range is wide, none when the edge is inside it
-- [ ] Battery plan that accounts for uncertainty
-- [ ] Test both against the current rules on unseen days
-- [ ] Download the forecast as CSV for use in another model
+- [x] Smaller positions when the range is wide, none when the edge is inside it
+- [x] Battery plan that accounts for uncertainty
+- [x] Test both against the current rules on unseen days
+- [x] Download the forecast as CSV for use in another model
 
 ## 5. A forecast every day
 - [ ] Collect the day's inputs before the auction closes at 12:00
@@ -59,8 +59,8 @@ A box is ticked when the step works, is tested, and is live. Steps are in build 
 
 ## 10. Side project: oil stocks from space
 Cushing, Oklahoma, stores much of the US crude oil in tanks with floating roofs. The lower the roof, the longer the shadow inside the tank.
-- [ ] Collect free satellite images (Sentinel-2) and tank outlines
-- [ ] Measure the shadow in each tank
-- [ ] Estimate the total stock, scored on later weeks against the official US figures
-- [ ] Compare with simply repeating last week's figure
-- [ ] A page with the tanks, the estimate and the score
+- [x] Collect free satellite images (Sentinel-2) and tank outlines
+- [x] Measure the shadow in each tank
+- [x] Estimate the total stock, scored on later weeks against the official US figures
+- [x] Compare with simply repeating last week's figure
+- [x] A page with the tanks, the estimate and the score

@@ -25,3 +25,5 @@ mlartifacts/
 .sagemaker/
 .env*
 !.env.example
+
+data/satellite/

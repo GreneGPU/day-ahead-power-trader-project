@@ -33,6 +33,7 @@ from intraday_power_quant.custom_strategy import (
 )
 from intraday_power_quant.forecast_risk import daily_risk
 from intraday_power_quant.latest_prices import latest_prices
+from intraday_power_quant.price_range import QUANTILES
 from intraday_power_quant.portfolio import book_period_summary, rolling_weights, simulate_battery_book, simulate_book
 from intraday_power_quant.lab_presets import LAB_NOTE, preset_rule_text, presets_for_setup, run_presets
 from intraday_power_quant.significance import significance_tests
@@ -371,6 +372,22 @@ def price_range(days: int = Query(default=40, ge=1, le=120)) -> dict[str, Any]:
         **{name: selected[f"{column}_DKK"].round(1).tolist()
            for name, column in {"low": "Range_P10", "middle": "Range_P50", "high": "Range_P90"}.items()},
     })
+
+
+@app.get("/api/forecast.csv")
+def forecast_csv() -> Response:
+    """The main forecast with its range and the actual price, EUR/MWh, for use in another model."""
+    history, _, _ = _load_deployment_results()
+    table = pd.DataFrame({
+        "time_utc": history["HourUTC"].dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "forecast_eur_mwh": history["Prediction_EUR"].round(2),
+        **{f"{name.lower()}_eur_mwh": history[f"Range_{name}"].round(2) for name in QUANTILES},
+        "actual_eur_mwh": history["Actual_Price_EUR"].round(2),
+        "dkk_per_eur": history["FX_DKK_per_EUR"].round(5),
+    })
+    return Response(table.to_csv(index=False), media_type="text/csv",
+                    headers={"Content-Disposition": 'attachment; filename="dk1-price-forecast.csv"',
+                             "Cache-Control": "public, max-age=3600"})
 
 
 @app.get("/api/saved-comparison/{trading_setup}")

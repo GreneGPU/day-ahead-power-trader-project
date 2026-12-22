@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Oil stocks from space. Jakob Grene</title>
+  <meta name="description" content="Estimating how much crude oil is stored at Cushing, Oklahoma, from shadows in free satellite images.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%231d2327'/%3E%3Cpath d='M5 22l7-7 5 4 10-11' fill='none' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/site.css">
+  <script src="/analytics.js" defer></script>
+  <style>
+    .page-head{padding:40px 0 0}.page-head p{margin-top:14px;max-width:68ch;font-size:18px}
+    .board{display:grid;grid-template-columns:330px minmax(0,1fr);gap:52px;margin-block:34px 60px}
+    .board h2{font-size:22px}
+    #map{display:block;width:100%;aspect-ratio:500/1080;margin-top:12px}
+    #chart{display:block;width:100%;height:340px;margin-top:8px}
+    .figures{display:flex;flex-wrap:wrap;gap:12px 48px;margin:14px 0 8px}
+    .figures span{display:block;color:var(--muted);font-size:15px}.figures strong{display:block;color:var(--ink);font-size:23px;font-weight:600;font-variant-numeric:tabular-nums}
+    .chart-title{margin-top:24px;color:var(--ink);font-size:16px;font-weight:600}
+    .legend{display:flex;align-items:center;flex-wrap:wrap;gap:4px 20px;margin-top:8px;color:var(--muted);font-size:15px}
+    .legend span{display:inline-flex;align-items:center;gap:7px}.legend i{width:16px;border-top:2px solid var(--c)}.legend .dot{width:8px;height:8px;border:0;border-radius:50%;background:var(--c)}
+    .scale{flex:1;height:8px;min-width:80px;background:linear-gradient(90deg,#46566e,#dda04f)}
+.pick b{font-weight:600}.table-wrap+.note{margin-top:14px}
+    .pick{margin-top:20px}.pick label{display:block;color:var(--ink);font-size:16px}.pick input{width:100%;margin-top:8px;accent-color:var(--blue)}
+    .pair{display:grid;grid-template-columns:repeat(2,minmax(0,190px));gap:24px;margin-top:14px}.pair figure{margin:0}.pair img{display:block;width:100%;aspect-ratio:1}.pair figcaption{margin-top:8px;color:var(--muted);font-size:15px;line-height:1.45}
+    .body p+p{margin-top:12px}.num{text-align:right}.results{max-width:760px;margin-bottom:16px}
+    @media (max-width:1000px){.board{grid-template-columns:1fr;gap:40px}.board>:first-child{order:2}#map{max-width:420px}}
+    @media (max-width:640px){.page-head{padding-top:20px}#chart{height:260px}}
+  </style>
+</head>
+<body>
+<a class="skip-link" href="#result">Skip to the result</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="/">Jakob Grene</a>
+    <nav class="site-nav" aria-label="Site">
+      <a href="/#lab">Try a strategy</a>
+      <a href="/benchmarks.html">Benchmarks</a>
+      <a href="/oil.html" aria-current="page">Oil from space</a>
+      <a href="https://github.com/GreneGPU/day-ahead-power-trader-project">Code</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <div class="page-head">
+    <h1>How much oil is in the tanks?</h1>
+    <p id="lede">Cushing, Oklahoma, is where US crude oil futures are delivered. Its tanks have roofs that float on the oil: when a tank empties, the roof sinks and the wall throws a longer shadow on it. I measure those shadows in free satellite images to estimate the stock.</p>
+  </div>
+  <div class="board">
+    <section aria-labelledby="map-title">
+      <h2 id="map-title">The tanks</h2>
+      <canvas id="map" role="img" aria-label="Satellite picture of the Cushing tanks, each coloured by how full it looks"></canvas>
+      <div class="legend"><span>Emptiest</span><i class="scale" style="border:0"></i><span>Fullest</span></div>
+      <p class="note" style="margin-top:8px">Each tank against its own history. Tanks with fixed roofs show no such shadow, so their colour means little. Tanks not yet built are left out.</p>
+    </section>
+    <section id="result" aria-labelledby="result-title">
+      <h2 id="result-title">Estimate against the official stock</h2>
+      <div class="figures">
+        <div><span>Average miss</span><strong id="miss">…</strong></div>
+        <div><span>Correlation</span><strong id="correlation">…</strong></div>
+        <div><span>Tanks measured</span><strong id="tanks">…</strong></div>
+      </div>
+      <p id="verdict" role="status">Loading…</p>
+      <p class="chart-title">Crude oil in storage, million barrels</p>
+      <canvas id="chart" role="img" aria-label="Official weekly oil stock and the estimates from satellite images"></canvas>
+      <div class="legend"><span><i style="--c:#f3f3ef"></i>Official stock</span><span><i class="dot" style="--c:#dda04f"></i>Estimate from one image</span></div>
+      <div class="pick"><label for="day">Image from <b id="dayText">…</b></label><input id="day" type="range" min="0" max="0" value="0"><p class="note" id="dayNote"></p></div>
+      <p class="chart-title">The same tank, almost full and almost empty</p>
+      <div class="pair">
+        <figure><img src="/data/tank-full.webp" alt="Satellite picture of a tank with a bright roof and hardly any shadow inside" width="190" height="190"><figcaption id="fullText">High roof, short shadow</figcaption></figure>
+        <figure><img src="/data/tank-empty.webp" alt="The same tank with a wide dark shadow across its roof" width="190" height="190"><figcaption id="emptyText">Low roof, long shadow</figcaption></figure>
+      </div>
+    </section>
+  </div>
+  <details class="more"><summary><b>How good is it?</b><span>Compared with simpler guesses</span></summary><div class="body">
+    <div class="table-wrap results"><table><thead><tr><th>Guess</th><th class="num">Images</th><th class="num">Average miss</th><th class="num">Correlation</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <p id="compare"></p>
+  </div></details>
+  <details class="more"><summary><b>How it works</b><span>From image to barrels</span></summary><div class="body">
+    <p>I use Sentinel-2 images with almost no cloud or snow over the tanks. One pixel is 10 metres, so a large tank is only 6 to 8 pixels wide. Each image is lined up with the others, and each tank is cut out and turned so the sun is always on the same side.</p>
+    <p>The shadow is how much darker the sunny side of the roof is than the far side, divided by how low the sun stands. A regression then turns all the shadows into one total. It is refitted for every image, using only official figures published before that image was taken.</p>
+    <p>I chose the method on 2018 to 2022, but I had already seen first results for later years when I did. Small changes to it made little difference.</p>
+  </div></details>
+</main>
+<footer class="site-footer"><div class="wrap"><p>Contains modified Copernicus Sentinel data. Tank outlines &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Stocks from the US Energy Information Administration. Research, not financial advice.</p><p><a href="https://github.com/GreneGPU/day-ahead-power-trader-project">Code on GitHub</a></p></div></footer>
+<script>
+const $=id=>document.getElementById(id), time=day=>Date.parse(day+'T00:00Z');
+const date=(day,options={day:'numeric',month:'long',year:'numeric'})=>new Date(time(day)).toLocaleDateString('en-GB',{timeZone:'UTC',...options});
+const one=value=>value.toFixed(1), picture=new Image();
+let data,shown=0;
+function canvas(id){
+  const el=$(id),box=el.getBoundingClientRect(),scale=window.devicePixelRatio||1,c=el.getContext('2d');
+  el.width=Math.round(box.width*scale);el.height=Math.round(box.height*scale);c.setTransform(scale,0,0,scale,0,0);
+  return [c,box.width,box.height];
+}
+const blend=share=>[[70,221],[86,160],[110,79]].map(([a,b])=>Math.round(a+(b-a)*share));
+function drawMap(){
+  const [c,width,height]=canvas('map'),k=width/data.picture.width;
+  if(picture.complete&&picture.naturalWidth){c.globalAlpha=.6;c.drawImage(picture,0,0,width,height);c.globalAlpha=1}
+  data.circles.forEach(([x,y,r],i)=>{if(data.full[shown][i]==='-')return;c.beginPath();c.arc(x*k,y*k,Math.max(2,r*k*1.15),0,7);c.fillStyle=`rgb(${blend(data.full[shown][i]/9)})`;c.fill()});
+}
+function drawChart(){
+  const [c,width,height]=canvas('chart'),left=34,bottom=height-26,top=8,start=time(data.stock[0][0]),end=time(data.stock.at(-1)[0]);
+  const high=Math.ceil(Math.max(...data.stock.map(row=>row[1]))/10)*10,x=day=>left+(time(day)-start)/(end-start)*(width-left-6),y=value=>bottom-value/high*(bottom-top);
+  c.font='13px "Segoe UI",sans-serif';c.fillStyle='#9fa0a3';c.strokeStyle='#2a2d33';c.lineWidth=1;
+  for(let value=0;value<=high;value+=20){c.beginPath();c.moveTo(left,y(value));c.lineTo(width,y(value));c.stroke();c.textAlign='right';c.fillText(value,left-8,y(value)+4)}
+  c.textAlign='center';for(let year=2018;year<=new Date(end).getUTCFullYear();year+=width<500?2:1){const at=x(`${year}-01-01`);c.fillText(year,Math.max(at,left+14),height-6)}
+  const at=x(data.days[shown]);c.strokeStyle='#7aa7e8';c.beginPath();c.moveTo(at,top);c.lineTo(at,bottom);c.stroke();
+  c.strokeStyle='#f3f3ef';c.lineWidth=1.6;c.beginPath();data.stock.forEach((row,i)=>c[i?'lineTo':'moveTo'](x(row[0]),y(row[1])));c.stroke();
+  c.fillStyle='#dda04f';data.estimates.forEach(([day,value])=>{c.beginPath();c.arc(x(day),y(value),day===data.days[shown]?5:2.4,0,7);c.fill()});
+}
+function pick(){
+  const day=data.days[shown],estimate=data.estimates.find(row=>row[0]===day),stock=data.stock.reduce((a,b)=>Math.abs(time(b[0])-time(day))<Math.abs(time(a[0])-time(day))?b:a);
+  $('dayText').textContent=date(day);$('day').setAttribute('aria-valuetext',date(day));
+  $('dayNote').textContent=estimate?`Estimate ${one(estimate[1])} million barrels. Official figure that week: ${one(stock[1])}.`:`Official figure that week: ${one(stock[1])} million barrels. Images before 2021 were only used to learn from.`;
+  drawMap();drawChart();
+}
+fetch('/data/oil-storage.json').then(response=>{if(!response.ok)throw new Error();return response.json()}).then(loaded=>{
+  data=loaded;const s=data.scores;
+  $('miss').textContent=`${one(s.estimate.miss)} million barrels`;$('correlation').textContent=s.estimate.correlation.toFixed(2);$('tanks').textContent=data.tanks;
+  $('verdict').textContent=`From ${s.estimate.images} images since 2021, the shadows follow the official stock well. They do not beat it: repeating the last published figure misses by only ${one(s.last_week.miss)}. The method would be worth more in places that report rarely, though it needs some official figures to learn from.`;
+  $('rows').innerHTML=[['Shadows in the image',s.estimate],['Last published figure',s.last_week],['The figure from a year earlier',s.year_ago],['Shadows, learning stopped after 2022',s.frozen]].map(([name,row])=>`<tr><td>${name}</td><td class="num">${row.images}</td><td class="num">${one(row.miss)}</td><td class="num">${row.correlation.toFixed(2)}</td></tr>`).join('');
+  $('compare').textContent=`Misses are in million barrels. The last row stops learning after 2022 and is scored on 2023 onwards, where the refitted version misses by ${one(s.refitted_same.miss)}. So the shadows alone keep working for years, but drift: that version came out ${one(Math.abs(s.frozen.bias))} too ${s.frozen.bias<0?'low':'high'} on average.`;
+  if(data.example){$('fullText').textContent=`High roof, short shadow. ${date(data.example.full)}`;$('emptyText').textContent=`Low roof, long shadow. ${date(data.example.empty)}`}
+  $('day').max=data.days.length-1;$('day').value=shown=data.days.length-1;pick();
+  picture.onload=drawMap;picture.src='/data/cushing.webp';
+}).catch(()=>{$('verdict').textContent='The results could not be loaded. Reload the page to try again.'});
+$('day').addEventListener('input',()=>{shown=Number($('day').value);if(data)pick()});
+addEventListener('resize',()=>{if(data){drawMap();drawChart()}});
+</script>
+</body>
+</html>
