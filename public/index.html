@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Power Trading Research</title>
   <meta name="description" content="A transfer-learning model for DK1 day-ahead power prices, from raw market data to signals and replayable bidding decisions.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x2='1' y2='1'%3E%3Cstop stop-color='%23ffb36b'/%3E%3Cstop offset='.45' stop-color='%23ff5fa2'/%3E%3Cstop offset='.85' stop-color='%237a5cff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='7' fill='url(%23g)'/%3E%3Cpath d='M6 21l6-6 5 4 9-10' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/site.css">
   <link rel="stylesheet" href="/strategy-lab.css">
   <link rel="stylesheet" href="/intro-film.css">
@@ -66,7 +67,7 @@
 
   <section class="band" aria-labelledby="band-title">
     <div class="wrap">
-      <h2 id="band-title">Tested out of sample, one 15-minute interval at a time.</h2>
+      <h2 id="band-title">Tested out of sample, one 15&#8209;minute interval at a time.</h2>
       <div class="band-stats">
         <div><strong id="statIntervals">&#8212;</strong><span>saved 15-minute prediction intervals</span></div>
         <div><strong id="statMae">&#8212;</strong><span id="statMaeLabel">forecast MAE &#183; EUR/MWh</span></div>
@@ -186,6 +187,7 @@
         <div class="sl-chart">
           <canvas id="signalCanvas" role="img" aria-label="Historical day-ahead price and custom signal, with shaded long and short position intervals"></canvas>
           <p id="replayLaunchStatus" class="sl-overlay" role="status">Loading the forecast-momentum replay&#8230;</p>
+          <input id="replayCursor" type="range" min="0" max="1" value="0" step="1" aria-label="Replay position">
         </div>
         <div class="sl-legend" aria-hidden="true"><span class="lg-price">Day-ahead price</span><span class="lg-forecast">Price forecast</span><span class="lg-signal">Signal</span><span class="lg-threshold">Thresholds</span><span class="lg-long">Long</span><span class="lg-short">Short</span></div>
 
@@ -196,7 +198,6 @@
           <button type="button" class="sl-btn" id="replayEnd">Show full test</button>
           <label class="sl-speed" for="chartWindow">Chart window <select id="chartWindow"><option value="96">1 day</option><option value="672" selected>1 week</option><option value="all">Whole test</option></select></label>
           <label class="sl-speed sl-speed-rate" for="replaySpeed">Intervals / second <select id="replaySpeed"><option>1</option><option>4</option><option selected>16</option><option>96</option></select></label>
-          <input id="replayCursor" type="range" min="0" max="1" value="0" step="1" aria-label="Replay position">
         </div>
         <p id="signalChartStatus" class="sl-caption">Follow the price. Press Play to reveal the history.</p>
 
@@ -249,7 +250,7 @@
           <p class="pf-fill" id="pfFillStatus" role="status" aria-live="polite" hidden></p>
           <p class="pf-empty" id="pfEmpty">Run at least two strategies (press two cards in the library) to build a portfolio.</p>
           <div id="pfBody" hidden>
-            <div class="table-wrap"><table id="pfWeights"><thead><tr><th>Strategy &#183; pick to replace</th><th>In book</th><th id="pfWeightHead">Weight &#215;</th><th>Hourly P&amp;L &#963; &#183; DKK</th><th>Stand-alone P&amp;L &#183; window</th></tr></thead><tbody id="pfWeightRows"></tbody></table></div>
+            <div class="table-wrap"><table id="pfWeights"><thead><tr><th>Strategy &#183; pick to replace</th><th>In book</th><th id="pfWeightHead">Weight &#215;</th><th>Hourly P&amp;L <span class="keep-case">&#963;</span> &#183; DKK</th><th>Stand-alone P&amp;L &#183; window</th></tr></thead><tbody id="pfWeightRows"></tbody></table></div>
             <div class="pf-stats">
               <div><small>Portfolio P&amp;L &#183; window</small><strong id="pfPnl">&#8212;</strong><span id="pfPnlNote"></span></div>
               <div><small>Sum of stand-alone runs</small><strong id="pfStandalone">&#8212;</strong><span>same weights, traded separately</span></div>
@@ -412,7 +413,7 @@
     tab.addEventListener('keydown', event => {const step = {ArrowRight:1, ArrowDown:1, ArrowLeft:-1, ArrowUp:-1}[event.key]; if (!step) return; event.preventDefault(); select(tabs[(index + step + tabs.length) % tabs.length], true);});
   });
   // Stat band: live dataset size and forecast accuracy from the saved deployment snapshot.
-  const fmt = (value, digits) => value == null || !Number.isFinite(Number(value)) ? '—' : Number(value).toLocaleString('en-DK', {maximumFractionDigits: digits});
+  const fmt = (value, digits) => value == null || !Number.isFinite(Number(value)) ? '—' : Number(value).toLocaleString('en-GB', {maximumFractionDigits: digits});
   fetch('/api/results?days=1').then(response => response.ok ? response.json() : Promise.reject()).then(data => {
     document.getElementById('statIntervals').textContent = fmt(data.dataset.rows, 0);
     const metric = data.model_metrics.find(row => row.Model === 'Walk-forward champion');

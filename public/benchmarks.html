@@ -5,10 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Benchmarks &#183; Power Trading Research</title>
   <meta name="description" content="Out-of-sample comparison of forecast-driven DK1 battery and long/short strategies on the same 15-minute forecast.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x2='1' y2='1'%3E%3Cstop stop-color='%23ffb36b'/%3E%3Cstop offset='.45' stop-color='%23ff5fa2'/%3E%3Cstop offset='.85' stop-color='%237a5cff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='7' fill='url(%23g)'/%3E%3Cpath d='M6 21l6-6 5 4 9-10' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/site.css">
   <script src="/analytics.js" defer></script>
   <style>
     /* Benchmark dashboard, light theme. Scoped to .dash so it never restyles site chrome. */
+    .dash.is-prop{--charge:#0b8a5e;--discharge:#cf2e5b}
     .dash{--blue:#0a2540;--fc:#533afd;--orange:#d97706;--charge:#f97316;--discharge:#0891b2}
     .workspace-nav{display:inline-flex;gap:4px;padding:4px;margin-bottom:20px;border:1px solid var(--line);border-radius:8px;background:#fff}
     .workspace-nav button,.workspace-nav a{display:flex;align-items:center;justify-content:center;min-height:38px;padding:8px 16px;border:0;border-radius:5px;background:transparent;color:var(--ink);font:500 14px/1.2 var(--font);text-decoration:none;cursor:pointer}
@@ -39,11 +41,11 @@
     .dash .metric{display:flex;flex-direction:column;min-width:0;padding:20px;min-height:116px;border-right:1px solid var(--line)}
     .dash .metric:last-child{border-right:0}
     .dash .metric span{color:var(--muted);font-size:12px}
-    .dash .metric strong{display:block;margin:8px 0 4px;color:var(--ink);font-weight:300;font-size:clamp(21px,2.4vw,30px);letter-spacing:-.02em;overflow-wrap:anywhere}
+    .dash .metric strong{display:block;margin:8px 0 4px;color:var(--ink);font-weight:400;font-variant-numeric:tabular-nums;font-size:clamp(20px,2vw,27px);letter-spacing:-.02em;line-height:1.18;overflow-wrap:break-word}
     .dash .metric small{display:block;margin-top:auto;color:var(--muted);font-size:12px}
-    .dash .detail-metrics{grid-template-columns:repeat(4,minmax(0,1fr));margin:10px 0 0;border:0;border-top:1px solid var(--line);border-radius:0}
+    .dash .detail-metrics{grid-column:1/-1;grid-template-columns:repeat(5,minmax(0,1fr));margin:10px 0 0;border:0;border-top:1px solid var(--line);border-radius:0}
     .dash .detail-metrics .metric{border-bottom:1px solid var(--line);min-height:100px;padding:16px}
-    .dash .detail-metrics .metric:nth-child(4n){border-right:0}
+    .dash .detail-metrics .metric:nth-child(5n){border-right:0}
     .dash .detail-metrics .metric strong{font-size:22px}
     .grid{display:grid;grid-template-columns:1.45fr .75fr;gap:16px;margin-top:16px}
     .card{padding:22px;min-width:0;border:1px solid var(--line);border-radius:8px;background:#fff}
@@ -52,17 +54,19 @@
     .card p{margin:4px 0 0;color:var(--muted);font-size:13px;line-height:1.6}
     .dash canvas{display:block;width:100%;height:300px;border-radius:6px;background:#fbfcfe;border:1px solid #eef1f6}
     #cashflowChart,#imbalanceChart{height:260px}
-    .imbalance-card{grid-column:1/-1}.cashflow-card{grid-column:2;grid-row:2;align-self:start}.strategy-details-card{grid-column:1;grid-row:2}
+    @media (min-width:1001px){#priceChart{height:384px}}
+    .imbalance-card{grid-column:1/-1}.cashflow-card,.strategy-details-card{grid-column:1/-1}
+    .strategy-details-card{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 12px;align-items:stretch}.strategy-details-card .card-head{grid-column:1/-1}.strategy-details-card .card-head p{max-width:110ch}
     .legend{display:flex;flex-wrap:wrap;gap:8px 14px;color:var(--muted);font-size:12px}
     .legend span::before{content:"";display:inline-block;width:16px;height:2px;margin:0 6px 3px 0;background:var(--blue)}
     .legend .forecast::before{background:var(--fc)}.legend .imbalance::before{background:var(--orange)}
-    .legend .charge::before,.legend .discharge::before{width:8px;height:8px;margin-bottom:0;border-radius:50%;background:var(--charge)}
+    .legend .charge::before,.legend .discharge::before{width:9px;height:9px;margin-bottom:-1px;border-radius:2px;background:var(--charge)}
     .legend .discharge::before{background:var(--discharge)}
     .ranking{display:grid;gap:12px;margin-top:15px}
-    .rank-row{display:grid;grid-template-columns:24px minmax(110px,1fr) 1.3fr auto;align-items:center;gap:10px;font-size:14px;color:var(--ink)}
+    .rank-row{display:grid;grid-template-columns:20px minmax(0,1fr) auto;align-items:center;gap:5px 10px;font-size:14px;color:var(--ink)}
     .rank{color:var(--muted);font:12px var(--mono)}
-    .rank-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .bar-track{height:6px;overflow:hidden;border-radius:3px;background:#eef1f6}
+    .rank-name{display:flex;align-items:center;min-width:0;white-space:nowrap}.rank-name b{overflow:hidden;text-overflow:ellipsis;font-weight:400}.rank-name .lab-tag{flex:none}
+    .bar-track{grid-column:2/-1;grid-row:2;height:5px;overflow:hidden;border-radius:3px;background:#eef1f6}
     .bar{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#7a5cff,var(--accent))}
     .bar.negative{background:var(--red)}
     .rank-value{min-width:82px;text-align:right;font-variant-numeric:tabular-nums}
@@ -98,13 +102,14 @@
     .settings-box span{display:block;margin-bottom:5px;color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
     .settings-box code{color:var(--ink);font:12px/1.5 var(--mono);white-space:normal;word-break:break-word}
     .cta-card{display:flex;align-items:center;justify-content:space-between;gap:28px;flex-wrap:wrap;padding:40px;border-radius:12px;background:var(--navy);color:var(--navy-text);box-shadow:var(--shadow);position:relative;overflow:hidden}
-    .cta-card h2{margin:0;color:#fff;font-weight:300;font-size:clamp(28px,3.2vw,38px);letter-spacing:-.02em;line-height:1.15}
+    .cta-card h2{margin:0;color:#fff;font-weight:400;font-size:clamp(28px,3.2vw,38px);letter-spacing:-.02em;line-height:1.15}
     .cta-card h2 span{color:#a5b4fc}
     .cta-card p{margin:10px 0 0;color:var(--navy-muted);max-width:56ch}
     .cta-card code{color:var(--amber);font:13px var(--mono)}
     @media (max-width:1000px){.dash .controls{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{grid-template-columns:1fr}.dash .metrics{grid-template-columns:repeat(2,1fr)}.dash .metric:nth-child(2n){border-right:0}.dash .metrics:not(.detail-metrics) .metric:nth-child(-n+2){border-bottom:1px solid var(--line)}.cashflow-card,.strategy-details-card{grid-column:1;grid-row:auto;align-self:stretch}.dash .detail-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
     @media (max-width:700px){.strategy-guide{grid-template-columns:1fr}.workspace-nav{display:flex;flex-wrap:wrap}.workspace-nav button,.workspace-nav a{flex:1;padding:8px 10px;font-size:13px}.cta-card{padding:28px 22px}}
-    @media (max-width:560px){.dash .controls{grid-template-columns:1fr;padding:16px}.calculation-state{grid-template-columns:auto 1fr}.calculation-elapsed{grid-column:2}.dash .metric{min-height:96px;padding:14px}.card{padding:16px}.rank-row{grid-template-columns:20px 1fr auto}.bar-track{display:none}}
+    @media (max-width:1000px){.strategy-details-card{grid-template-columns:minmax(0,1fr)}.dash .detail-metrics .metric:nth-child(odd){border-right:1px solid var(--line)}}
+    @media (max-width:560px){.card-head{flex-direction:column;gap:8px}.dash .controls{grid-template-columns:1fr;padding:16px}.calculation-state{grid-template-columns:auto 1fr}.calculation-elapsed{grid-column:2}.dash .metric{min-height:96px;padding:14px}.card{padding:16px}.rank-row{grid-template-columns:20px minmax(0,1fr) auto}}
   </style>
 <body>
 <a class="skip-link" href="#benchmarks">Skip to benchmarks</a>
@@ -237,12 +242,12 @@ function rememberSetup(setup){
   const url=new URL(location.href);url.searchParams.set('setup',setup);history.replaceState(null,'',url);
 }
 const state = { results:null, comparison:null, tradingSetup:initialSetup(), dirty:false, savedComparisons:new Map(), requestCache:new Map() };
-const dkk = new Intl.NumberFormat('en-DK',{maximumFractionDigits:0});
+const dkk = new Intl.NumberFormat('en-GB',{maximumFractionDigits:0});
 const colors = { actual:'#0a2540', forecast:'#533afd', imbalance:'#d97706', charge:'#f97316', discharge:'#0891b2', grid:'#e6ebf1', muted:'#5f6f86', green:'#0b8a5e', red:'#cf2e5b' };
 const modelNames = { Prediction:'Walk-forward champion', Hourly_Baseline:'Hourly baseline only', Direct_15min_Prediction:'Direct 15-min ensemble', Transfer_Residual_Prediction:'TL residual simple average' };
 let calculationTimer=null;
 
-function fmt(value,digits=2){ return value==null || !Number.isFinite(Number(value)) ? '—' : Number(value).toLocaleString('en-DK',{maximumFractionDigits:digits}); }
+function fmt(value,digits=2){ return value==null || !Number.isFinite(Number(value)) ? '—' : Number(value).toLocaleString('en-GB',{maximumFractionDigits:digits}); }
 function cash(value){ return value==null ? '—' : `${dkk.format(value)} DKK`; }
 function pct(value){ return value==null || !Number.isFinite(Number(value)) ? '—' : `${fmt(value,2)}%`; }
 function selectedDays(){ const value=$('#window').value; return value ? Number(value) : null; }
@@ -298,6 +303,7 @@ function updateSetupUI(){
   document.querySelectorAll('[data-trading-setup]').forEach(button=>{const active=button.dataset.tradingSetup===visibleSetup;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active))});
   document.querySelectorAll('[data-setup-control]').forEach(control=>{control.hidden=!control.dataset.setupControl.split(' ').includes(state.tradingSetup)});
   $('#batteryNote').hidden=state.tradingSetup!=='battery'; $('#propNote').hidden=!isProp(); $('#imbalanceChartCard').hidden=!isProp(); $('#forecastLegend').hidden=false;
+  document.querySelector('.dash').classList.toggle('is-prop',isProp());
   $('#priceChartTitle').textContent='DK1 day-ahead price vs prediction';
   $('#pageLede').textContent=isProp()?'Compare long/short strategies with daily settlement.':'Compare battery strategies with editable fees and efficiency.';
   $('#rankingSubtitle').textContent=isProp()?'Same forecast, daily position lifecycle, costs, and realized settlement prices':'Same forecast, battery, and realized DKK prices';
@@ -315,16 +321,26 @@ function drawLineChart(canvas,rows,series){
   const ctx=canvas.getContext('2d'); const rect=canvas.getBoundingClientRect(); const scale=devicePixelRatio||1;
   canvas.width=Math.round(rect.width*scale); canvas.height=Math.round(rect.height*scale); ctx.scale(scale,scale);
   const width=rect.width,height=rect.height,margin={l:58,r:16,t:18,b:38};
-  const innerW=width-margin.l-margin.r,innerH=height-margin.t-margin.b;
   const values=[]; rows.forEach(row=>series.forEach(s=>{const v=Number(row[s.key]);if(Number.isFinite(v))values.push(v)}));
   ctx.clearRect(0,0,width,height); if(!rows.length||!values.length)return;
-  let min=Math.min(...values),max=Math.max(...values); const pad=Math.max((max-min)*.08,1); min-=pad;max+=pad;
+  // Round axis values: a 1/2/2.5/5 step that gives about five gridlines.
+  let min=Math.min(...values),max=Math.max(...values); const rough=Math.max(max-min,1)/4,power=10**Math.floor(Math.log10(rough)),step=[1,2,2.5,5,10].map(m=>m*power).find(value=>value>=rough);
+  min=Math.floor(min/step)*step;max=Math.ceil(max/step)*step;
+  const ribbons=series.filter(s=>s.type==='ribbon'); if(ribbons.length)margin.b+=26;
+  const innerW=width-margin.l-margin.r,innerH=height-margin.t-margin.b;
   const x=i=>margin.l+(rows.length===1?0:i/(rows.length-1))*innerW; const y=v=>margin.t+(1-(v-min)/(max-min))*innerH;
   ctx.font='11px system-ui'; ctx.fillStyle=colors.muted; ctx.textAlign='right'; ctx.textBaseline='middle';
-  for(let i=0;i<=4;i++){const value=min+i*(max-min)/4,yy=y(value);ctx.strokeStyle=colors.grid;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(margin.l,yy);ctx.lineTo(width-margin.r,yy);ctx.stroke();ctx.fillText(value.toFixed(0),margin.l-8,yy)}
-  ctx.textAlign='center';ctx.textBaseline='top'; const ticks=5;
-  for(let i=0;i<ticks;i++){const idx=Math.round(i*(rows.length-1)/(ticks-1));const label=new Date(rows[idx].HourUTC).toLocaleDateString('en-DK',{month:'short',day:'numeric'});ctx.fillText(label,x(idx),height-margin.b+12)}
+  for(let value=min;value<=max+step/2;value+=step){const yy=y(value);ctx.strokeStyle=Math.abs(value)<step/1e3?'#c3ccd9':colors.grid;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(margin.l,yy);ctx.lineTo(width-margin.r,yy);ctx.stroke();ctx.fillText(dkk.format(value),margin.l-8,yy)}
+  ctx.textBaseline='top'; const ticks=5;
+  for(let i=0;i<ticks;i++){ctx.textAlign=i===0?'left':i===ticks-1?'right':'center';const idx=Math.round(i*(rows.length-1)/(ticks-1));const label=new Date(rows[idx].HourUTC).toLocaleDateString('en-GB',{month:'short',day:'numeric'});ctx.fillText(label,x(idx),height-26)}
+  ctx.lineJoin='round';
   series.forEach(s=>{
+    // Positions as a strip under the prices: buys above its midline, sells below. Readable with hundreds of trades.
+    if(s.type==='ribbon'){
+      const mid=height-margin.b+15,unit=innerW/Math.max(1,rows.length-1);ctx.fillStyle=s.color;
+      rows.forEach((row,i)=>{if(row.Action===s.action)ctx.fillRect(x(i)-unit/2,s.up?mid-8:mid+1,Math.max(1,unit+.3),7)});
+      return;
+    }
     if(s.type==='markers'){
       rows.forEach((row,i)=>{
         if(row.Action!==s.action)return; const v=Number(row[s.key]); if(!Number.isFinite(v))return;
@@ -334,7 +350,9 @@ function drawLineChart(canvas,rows,series){
       });
       return;
     }
-    ctx.strokeStyle=s.color;ctx.lineWidth=s.width||1.8;ctx.setLineDash(s.dash||[]);ctx.beginPath();let started=false;rows.forEach((row,i)=>{const v=Number(row[s.key]);if(!Number.isFinite(v))return;if(!started){ctx.moveTo(x(i),y(v));started=true}else ctx.lineTo(x(i),y(v))});ctx.stroke();ctx.setLineDash([]);
+    ctx.strokeStyle=s.color;ctx.lineWidth=s.width||1.8;ctx.setLineDash(s.dash||[]);
+    if(s.fill){const shade=ctx.createLinearGradient(0,margin.t,0,margin.t+innerH);shade.addColorStop(0,s.fill);shade.addColorStop(1,'rgba(255,255,255,0)');const zero=y(Math.min(max,Math.max(min,0)));ctx.fillStyle=shade;ctx.beginPath();ctx.moveTo(x(0),zero);rows.forEach((row,i)=>ctx.lineTo(x(i),y(Number(row[s.key])||0)));ctx.lineTo(x(rows.length-1),zero);ctx.closePath();ctx.fill()}
+    ctx.beginPath();let started=false;rows.forEach((row,i)=>{const v=Number(row[s.key]);if(!Number.isFinite(v))return;if(!started){ctx.moveTo(x(i),y(v));started=true}else ctx.lineTo(x(i),y(v))});ctx.stroke();ctx.setLineDash([]);
   });
 }
 
@@ -343,11 +361,12 @@ function renderPrice(){
   const names=actionNames();
   if(isDirectional()&&state.results?.prices){const imbalanceByTime=new Map(state.results.prices.map(row=>[new Date(row.HourUTC).getTime(),row.Imbalance_Price_DKK]));rows.forEach(row=>{row.Imbalance_Price_DKK=imbalanceByTime.get(new Date(row.HourUTC).getTime())})}
   const priceSeries=[{key:'Actual_Price',color:colors.actual,width:1.6},{key:'Forecast_Price',color:colors.forecast,width:1.8}];
-  priceSeries.push({type:'markers',key:'Actual_Price',action:names.buy,shape:'down',color:colors.charge},{type:'markers',key:'Actual_Price',action:names.sell,shape:'up',color:colors.discharge});
+  const buy=isProp()?colors.green:colors.charge,sell=isProp()?colors.red:colors.discharge;
+  priceSeries.push({type:'ribbon',action:names.buy,up:true,color:buy},{type:'ribbon',action:names.sell,up:false,color:sell});
   drawLineChart($('#priceChart'),rows,priceSeries);
-  if(rows.length){const start=new Date(rows[0].HourUTC).toLocaleDateString('en-DK');const end=new Date(rows.at(-1).HourUTC).toLocaleDateString('en-DK');const buys=rows.filter(row=>row.Action===names.buy).length,sells=rows.filter(row=>row.Action===names.sell).length;$('#priceSubtitle').textContent=`${rows.length.toLocaleString()} intervals · ${buys} ${names.buyLabel.toLowerCase()} · ${sells} ${names.sellLabel.toLowerCase()} · ${start} to ${end}`}
+  if(rows.length){const start=new Date(rows[0].HourUTC).toLocaleDateString('en-GB');const end=new Date(rows.at(-1).HourUTC).toLocaleDateString('en-GB');const buys=rows.filter(row=>row.Action===names.buy).length,sells=rows.filter(row=>row.Action===names.sell).length;$('#priceSubtitle').textContent=`${rows.length.toLocaleString('en-GB')} intervals · ${buys} ${names.buyLabel.toLowerCase()} · ${sells} ${names.sellLabel.toLowerCase()} · ${start} to ${end}`}
   if(isProp()){
-    drawLineChart($('#imbalanceChart'),rows,[{key:'Imbalance_Price_DKK',color:colors.imbalance,width:1.9},{type:'markers',key:'Imbalance_Price_DKK',action:'imbalance-close-long',shape:'down',color:colors.charge},{type:'markers',key:'Imbalance_Price_DKK',action:'imbalance-close-short',shape:'up',color:colors.discharge}]);
+    drawLineChart($('#imbalanceChart'),rows,[{key:'Imbalance_Price_DKK',color:colors.imbalance,width:1.9},{type:'markers',key:'Imbalance_Price_DKK',action:'imbalance-close-long',shape:'down',color:colors.green},{type:'markers',key:'Imbalance_Price_DKK',action:'imbalance-close-short',shape:'up',color:colors.red}]);
     const settlements=rows.filter(row=>row.EOD_Imbalance_Settlement).length;
     $('#imbalanceSubtitle').textContent=`Realized settlement price · ${settlements} end-of-day imbalance ${settlements===1?'close':'closes'} · never used as a signal`;
   }
@@ -355,7 +374,7 @@ function renderPrice(){
 
 function renderCashflow(){
   const rows=state.comparison?.selected_strategy_series||[];
-  drawLineChart($('#cashflowChart'),rows,[{key:'Cumulative_Cashflow',color:colors.green,width:2.2}]);
+  drawLineChart($('#cashflowChart'),rows,[{key:'Cumulative_Cashflow',color:colors.green,width:2.2,fill:'rgba(11,138,94,.18)'}]);
 }
 
 const isLab=row=>row.Source==='Strategy Lab', labTag=row=>isLab(row)?'<span class="lab-tag" title="Strategy Lab preset: fixed rule, not tuned">Lab</span>':'';
@@ -372,11 +391,11 @@ function selectedTrades(){
 
 function renderTradeLog(){
   const data=state.comparison,trades=selectedTrades(),names=actionNames();
-  $('#tradeCount').textContent=`${trades.length.toLocaleString()} ${isDirectional()?'position rows':'actions'}`;
+  $('#tradeCount').textContent=`${trades.length.toLocaleString('en-GB')} ${isDirectional()?'position rows':'actions'}`;
   $('#tradeSubtitle').textContent=`${data.selected_strategy} · ${data.evaluation.mode==='out_of_sample_optimization'?'unseen test period':'selected period'} · ${isProp()?'pre-delivery proxy with EOD imbalance fallback':'prices and cashflow'} in DKK/MWh and DKK`;
   $('#downloadLog').disabled=!trades.length;
   $('#tradeRows').innerHTML=trades.length?trades.map(row=>{
-    const time=new Date(row.HourUTC).toLocaleString('en-DK',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+    const time=new Date(row.HourUTC).toLocaleString('en-GB',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
     const exposure=isDirectional()?fmt(Math.abs(row.Position_MWh),2):fmt(Math.abs(row.Dispatch_MW),2); const stateValue=isDirectional()?`${fmt(row.Price_Change_DKK,2)} DKK`:`${fmt(row.State_Of_Charge_MWh,2)} MWh`; const comparisonPrice=row.EOD_Imbalance_Settlement?row.Imbalance_Price_DKK:row.Forecast_Price; const actionLabel=row.Action===names.buy?names.buyLabel:row.Action===names.sell?names.sellLabel:row.Action==='imbalance-close-long'?'EOD long → imbalance':row.Action==='imbalance-close-short'?'EOD short → imbalance':row.Action;
     return `<tr><td>${time}</td><td><span class="action-badge ${row.Action}">${actionLabel}</span></td><td class="num">${fmt(row.Actual_Price,2)}</td><td class="num">${fmt(comparisonPrice,2)}</td><td class="num">${exposure}</td><td class="num">${stateValue}</td><td class="num ${row.Cashflow>=0?'positive':'negative-text'}">${cash(row.Cashflow)}</td><td class="num ${row.Cumulative_Cashflow>=0?'positive':'negative-text'}">${cash(row.Cumulative_Cashflow)}</td></tr>`;
   }).join(''):`<tr><td colspan="8">No ${isProp()?'long or short positions':'charge or discharge actions'} occurred for this strategy and window.</td></tr>`;
@@ -401,16 +420,16 @@ function renderComparison(){
   const selectedIndex=rows.findIndex(row=>row.Strategy===data.selected_strategy),selected=rows[selectedIndex];
   $('#bestStrategy').textContent=selected.Strategy; $('#bestCashflow').textContent=cash(selected.Cashflow); $('#bestDrawdown').textContent=cash(selected.Max_Drawdown);
   $('#bestStrategyNote').textContent=`Rank #${selectedIndex+1} · ${data.forecast_model}`; $('#trainCashflow').textContent=cash(selected.Train_Cashflow);$('#trainCashflowNote').textContent=isLab(selected)?'Strategy Lab preset: fixed rule, no tuning':selected.OOS_Kept_Pct==null?(selected.Train_Cashflow==null?'Fixed defaults: no tuning':'Not profitable when tuned'):`${fmt(selected.OOS_Kept_Pct,0)}% of tuned PnL per day kept out of sample`; $('#testPotentialCashflow').textContent=cash(selected.Test_Potential_Cashflow); $('#noFeePotentialCashflow').textContent=cash(selected.No_Fee_Potential_Cashflow); $('#oracleCashflow').textContent=cash(data.perfect_foresight_benchmark?.Cashflow); $('#activeIntervals').textContent=fmt(selected.Active_Intervals,0); $('#riskScore').textContent=cash(selected.Risk_Adjusted_Score);
-  $('#dailySharpe').textContent=fmt(selected.Daily_Sharpe,2); $('#dailySharpeLabel').textContent=`${data.evaluation.daily_observations}-day daily Sharpe`; $('#dailySharpeHeader').textContent=`${data.evaluation.daily_observations}-day Sharpe`; $('#sharpeNote').textContent=`${data.evaluation.daily_observations} complete daily observations · annualized`; $('#modeledFees').textContent=cash(selected.Fee_Cost); $('#strategyDescription').textContent=selected.Description; $('#strategySettings').textContent=selected.Settings; $('#testPotentialSettings').textContent=selected.Test_Potential_Settings||(isLab(selected)?'Fixed rule: no parameter grid':'Available only in optimized mode'); $('#noFeePotentialSettings').textContent=selected.No_Fee_Potential_Settings||'Unavailable'; $('#cashSubtitle').textContent=`${selected.Strategy} · ${data.dataset.selected_rows.toLocaleString()} ${data.evaluation.mode==='out_of_sample_optimization'?'unseen test':'evaluation'} intervals · ${isProp()?'daily close with imbalance fallback':'physical battery cashflow'}`;
+  $('#dailySharpe').textContent=fmt(selected.Daily_Sharpe,2); $('#dailySharpeLabel').textContent=`${data.evaluation.daily_observations}-day daily Sharpe`; $('#dailySharpeHeader').textContent=`${data.evaluation.daily_observations}-day Sharpe`; $('#sharpeNote').textContent=`${data.evaluation.daily_observations} complete daily observations · annualized`; $('#modeledFees').textContent=cash(selected.Fee_Cost); $('#strategyDescription').textContent=selected.Description; $('#strategySettings').textContent=selected.Settings; $('#testPotentialSettings').textContent=selected.Test_Potential_Settings||(isLab(selected)?'Fixed rule: no parameter grid':'Available only in optimized mode'); $('#noFeePotentialSettings').textContent=selected.No_Fee_Potential_Settings||'Unavailable'; $('#cashSubtitle').textContent=`${selected.Strategy} · ${data.dataset.selected_rows.toLocaleString('en-GB')} ${data.evaluation.mode==='out_of_sample_optimization'?'unseen test':'evaluation'} intervals · ${isProp()?'daily close with imbalance fallback':'physical battery cashflow'}`;
   if(isDirectional()){$('#capitalMetricLabel').textContent='Ending equity';$('#capitalMetricValue').textContent=cash(selected.Ending_Equity_DKK);$('#capitalMetricNote').textContent=`Started with ${cash(data.prop.initial_capital_dkk)}`;$('#setupMetricLabel').textContent='Return on capital';$('#setupMetricValue').textContent=pct(selected.Return_Pct);$('#setupMetricNote').textContent=`${fmt(data.prop.position_size_mwh,1)} MWh directional position`;$('#costMetricLabel').textContent='Trading costs';$('#costMetricNote').textContent='Position changes and EOD closes';$('#oracleNote').textContent='Hindsight daily path under the same close rule';$('#activeIntervalsNote').textContent='Long + short';}
   else{$('#capitalMetricLabel').textContent='Final state of charge';$('#capitalMetricValue').textContent=fmt(selected.Final_SOC_MWh,1);$('#capitalMetricNote').textContent='MWh';$('#setupMetricLabel').textContent='Round-trip efficiency';$('#setupMetricValue').textContent=`${fmt(selected.Round_Trip_Efficiency_Pct,1)}%`;$('#setupMetricNote').textContent='Charge × discharge efficiency';$('#costMetricLabel').textContent='Modeled fees';$('#costMetricNote').textContent='Included in net cashflow';$('#oracleNote').textContent='Actual-price DP benchmark';$('#activeIntervalsNote').textContent='Charge + discharge';}
   const evaluation=data.evaluation;
   if(evaluation.mode==='out_of_sample_optimization'){
-    const blocks=data.strategies.find(row=>row.Walk_Forward_Blocks?.length)?.Walk_Forward_Blocks||[],testStart=new Date(evaluation.test_start).toLocaleDateString('en-DK'),testEnd=new Date(evaluation.test_end).toLocaleDateString('en-DK');
+    const blocks=data.strategies.find(row=>row.Walk_Forward_Blocks?.length)?.Walk_Forward_Blocks||[],testStart=new Date(evaluation.test_start).toLocaleDateString('en-GB'),testEnd=new Date(evaluation.test_end).toLocaleDateString('en-GB');
     $('#optimizationNote').innerHTML=`<strong>Walk-forward tuning, ${blocks.length} block${blocks.length===1?'':'s'} · ${evaluation.daily_observations} unseen DK1 days (${testStart}–${testEnd}):</strong> before each ${evaluation.test_days}-day test block, every strategy picks the parameter setting with the best <em>smoothed</em> PnL over the ${data.request.tune_days} days before the block (the setting averaged with its neighbours in the grid, so a stable region beats a lone peak), then trades it unchanged on the block. <strong>OOS kept</strong> compares out-of-sample PnL per day with tuned PnL per day: far below 100% means the tuning was fitting noise. Best test-grid PnL is the single best setting on the test days in hindsight; ${isDirectional()?'zero-cost':'no-fee'} potential repeats that with modeled costs at zero. Neither could have been known beforehand. Strategy Lab presets (tagged Lab) are not tuned: each trades its fixed rule on the same unseen days.`;
   }else{$('#optimizationNote').innerHTML=`<strong>Fixed defaults:</strong> no parameter tuning; Strategy Lab presets (tagged Lab) run their fixed rules. Rankings use the complete selected history, and the ${isDirectional()?'zero-cost':'no-fee'} result reruns the same defaults with modeled costs at zero.`}
-  const maxAbs=Math.max(...rows.map(row=>Math.abs(row.Cashflow)),1);
-  $('#ranking').innerHTML=rows.slice(0,8).map((row,index)=>`<div class="rank-row"><span class="rank">${index+1}</span><span class="rank-name" title="${row.Strategy}">${row.Strategy}${labTag(row)}</span><span class="bar-track"><span class="bar ${row.Cashflow<0?'negative':''}" style="width:${Math.max(3,Math.abs(row.Cashflow)/maxAbs*100)}%"></span></span><span class="rank-value ${row.Cashflow>=0?'positive':'negative-text'}">${dkk.format(row.Cashflow)}</span></div>`).join('');
+  const maxAbs=Math.max(...rows.slice(0,8).map(row=>Math.abs(row.Cashflow)),1);
+  $('#ranking').innerHTML=rows.slice(0,8).map((row,index)=>`<div class="rank-row"><span class="rank">${index+1}</span><span class="rank-name" title="${row.Strategy}"><b>${row.Strategy}</b>${labTag(row)}</span><span class="bar-track"><span class="bar ${row.Cashflow<0?'negative':''}" style="width:${row.Cashflow?Math.max(2,Math.abs(row.Cashflow)/maxAbs*100):0}%"></span></span><span class="rank-value ${row.Cashflow>=0?'positive':'negative-text'}">${dkk.format(row.Cashflow)}</span></div>`).join('');
   $('#strategyRows').innerHTML=rows.map((row,index)=>{const uplift=row.Test_Potential_Cashflow==null?null:row.Test_Potential_Cashflow-row.Cashflow;const secondary=isDirectional()?pct(row.Return_Pct):cash(row.Degradation_Cost);return `<tr class="strategy-row ${row.Strategy===selected.Strategy?'selected-row':''}" data-strategy="${row.Strategy}" title="Click to inspect this strategy"><td>${index+1}</td><td>${row.Strategy}${labTag(row)}</td><td class="num ${row.Cashflow>=0?'positive':'negative-text'}">${cash(row.Cashflow)}</td><td class="num">${cash(row.Train_Cashflow)}</td><td class="num ${row.OOS_Kept_Pct==null?'':row.OOS_Kept_Pct>=50?'positive':'negative-text'}">${row.OOS_Kept_Pct==null?'—':`${fmt(row.OOS_Kept_Pct,0)}%`}</td><td class="num ${row.Test_Potential_Cashflow>=0?'positive':'negative-text'}">${cash(row.Test_Potential_Cashflow)}</td><td class="num">${cash(uplift)}</td><td class="num ${row.No_Fee_Potential_Cashflow>=0?'positive':'negative-text'}">${cash(row.No_Fee_Potential_Cashflow)}</td><td class="num">${cash(row.Fee_Cost)}</td><td class="num">${secondary}</td><td class="num">${cash(row.Max_Drawdown)}</td><td class="num">${cash(row.Risk_Adjusted_Score)}</td><td class="num">${fmt(row.Daily_Sharpe,2)}</td><td class="num">${fmt(row.Active_Intervals,0)}</td><td class="num">${fmt(row.Charge_Intervals,0)}</td><td class="num">${fmt(row.Discharge_Intervals,0)}</td></tr>`}).join('');
   $('#strategyGuide').innerHTML=rows.map((row,index)=>`<section class="guide-item"><div class="guide-heading"><span class="guide-rank">${index+1}</span><h3>${row.Strategy}${labTag(row)}</h3></div><p>${row.Description}</p><div class="guide-result"><span>${evaluation.mode==='out_of_sample_optimization'?'OOS test':'This run'}: <strong class="${row.Cashflow>=0?'positive':'negative-text'}">${cash(row.Cashflow)}</strong></span><span>Best test-grid PnL: <strong>${cash(row.Test_Potential_Cashflow)}</strong></span><span>${isDirectional()?'Zero-cost':'No-fee'} potential: <strong>${cash(row.No_Fee_Potential_Cashflow)}</strong></span><span><strong>${fmt(row.Active_Intervals,0)}</strong> ${isProp()?'long/short intervals':'charge/discharge actions'}</span></div><div class="guide-settings">${row.Settings}</div></section>`).join('');
   renderCashflow(); renderTradeLog();
@@ -419,7 +438,7 @@ function renderComparison(){
 function renderSourceNote(){
   if(!state.results)return;
   const data=state.results.dataset;
-  $('#sourceNote').textContent=`Source: ${data.source_forecast_file} · ${data.rows.toLocaleString()} saved prediction intervals · ${isProp()?'Prop prices are converted from EUR to DKK; realized Energinet DK1 imbalance prices settle only positions left open at the daily deadline. Synthetic proxy, not an executable financial-contract backtest.':'Battery results use the original pre-settlement thesis price basis and are isolated from imbalance settlement.'} Research tooling only.`;
+  $('#sourceNote').textContent=`Source: ${data.source_forecast_file} · ${data.rows.toLocaleString('en-GB')} saved prediction intervals · ${isProp()?'Prop prices are converted from EUR to DKK; realized Energinet DK1 imbalance prices settle only positions left open at the daily deadline. Synthetic proxy, not an executable financial-contract backtest.':'Battery results use the original pre-settlement thesis price basis and are isolated from imbalance settlement.'} Research tooling only.`;
 }
 
 function readyStatus(source='calculated'){

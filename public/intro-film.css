@@ -1,6 +1,6 @@
 /* Introduction film: a card in the hero holding a canvas stage with video-style controls, chapters and captions. */
 .hero-film .wrap{grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);gap:48px;padding:72px 0 80px}
-@media (min-width:1001px){.hero-film .display{font-size:clamp(36px,3.6vw,46px)}}
+@media (min-width:1001px){.hero-film .display{font-size:clamp(40px,4.2vw,56px)}.hero-film .display .soft{font-size:18px}}
 /* Mid-width screens: give the film more of the row so its stage stays wide enough for the 16:9 scene layouts. */
 @media (min-width:1001px) and (max-width:1240px){.hero-film .wrap{grid-template-columns:minmax(0,.62fr) minmax(0,1.38fr);gap:40px}}
 .film{margin:0;padding:12px 12px 14px;border-radius:14px;background:#fff;box-shadow:var(--shadow);container-type:inline-size}
@@ -39,4 +39,6 @@
   .film-caption{min-height:11.2em}
   .film-bigplay{width:60px;height:60px;font-size:20px}
 }
-@media (max-width:1000px){.hero-film .wrap{grid-template-columns:1fr}.hero-film .hero-visual{max-width:none}}
+@media (max-width:1000px){.hero-film .wrap{grid-template-columns:1fr}.hero-film .hero-visual{max-width:none}
+  /* Stacked layout: the ribbon stays behind the film card, clear of the text. */
+  .hero-film .ribbon{top:40%;right:-38%;height:75%;opacity:.8}}

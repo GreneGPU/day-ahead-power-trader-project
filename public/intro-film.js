@@ -89,7 +89,9 @@
     });
     const gapShown = prog(t, 2.4, 2.9) * (1 - prog(t, 5, 5.6));
     strokeBox(lx + 8.5 * step, top + rowGap - H * .032, 6 * step, H * .064, C.pink, gapShown, 4, [4, 3]);
-    text(t < 3.9 ? '72-hour gap' : 'filled and flagged', lx + 11.5 * step, top + rowGap - H * .045, {size: 11, color: C.text, align: 'center', mono: true, a: gapShown});
+    // Named inside the empty box first, then on the free line above once the gap has been filled.
+    text('72 h gap', lx + 11.5 * step, top + rowGap + F(11) * .36, {size: 11, color: C.text, align: 'center', mono: true, a: gapShown * (1 - prog(t, 3.2, 3.5))});
+    text('72-hour gap filled and flagged', rx, top - H * .045, {size: 12, color: C.amber, align: 'right', a: prog(t, 3.9, 4.3) * gapShown});
     text('one UTC clock · 15-minute steps', rx, top - H * .045, {size: 12, color: C.muted, align: 'right', a: snap * (1 - gapShown)});
 
     const my = H * .575, rowH = H * .088, cols = ['at auction', '1 day back', '2 days back', '7 days back'], gap = 8, cw = (rx - lx - gap * 3) / 4;

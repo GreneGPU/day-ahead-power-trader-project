@@ -2,7 +2,8 @@
   'use strict';
   const el = id => document.getElementById(id);
   const number = id => Number(el(id).value);
-  const format = value => value == null ? '—' : Number(value).toLocaleString('en-DK', {maximumFractionDigits: 2});
+  // Decimals only where they carry information: none from 1,000 up.
+  const format = value => value == null ? '—' : Number(value).toLocaleString('en-GB', {maximumFractionDigits: Math.abs(value) >= 1000 ? 0 : 2});
   const fields = ['labFormula','labName','labSignal','labForecast','labLookback','labDirection','labLower','labUpper','labSizing','labOuterLower','labOuterUpper','labMaxSize','labEvaluation','labSetup','labCapacity','labPower','labEfficiency','labChargeFee','labSellFee','labCapital','labPosition','labCost','labLoss'];
   let fundamentals = null;
   let initialReplay = true;
@@ -35,8 +36,11 @@
   function buildLibrary() {
     el('strategyLibrary').replaceChildren(...presets.map((p,i)=>{
       const card=document.createElement('button');card.type='button';card.className='strategy-card';card.dataset.preset=String(i);card.setAttribute('aria-pressed','false');
-      const parts=[['span','tag',p.tag],['b','',p.name],['small','',p.desc],['code','',presetRule(p)]];
-      for(const [tag,cls,text] of parts){const node=document.createElement(tag);if(cls)node.className=cls;node.textContent=text;card.append(node);}
+      const add=(parent,tag,cls,text='')=>{const node=document.createElement(tag);if(cls)node.className=cls;node.textContent=text;parent.append(node);return node;};
+      add(card,'span','tag',p.tag);add(card,'b','',p.name);add(card,'small','',p.desc);
+      // The rule as the signal plus one chip per side, so a threshold never wraps away from its label.
+      const [signal,...conditions]=presetRule(p).split(' · '),rule=add(card,'span','rule');add(rule,'code','',signal).style.flexBasis='100%';
+      conditions.forEach(text=>add(rule,'span',`chip ${text.split(' ')[0]}`,text));
       card.addEventListener('click',()=>applyPreset(p));
       return card;
     }));
@@ -61,7 +65,7 @@
     if(p.sizing){el('labOuterLower').value=p.outerLower;el('labOuterUpper').value=p.outerUpper;el('labMaxSize').value=p.maxSize;}
     updateFields(); dirty(); initialReplay=true; el('labForm').requestSubmit();
   }
-  function compact(value) {return value==null||!Number.isFinite(value)?'—':Number(value).toLocaleString('en-DK',{maximumFractionDigits:Math.abs(value)>=100?0:2});}
+  function compact(value) {return value==null||!Number.isFinite(value)?'—':Number(value).toLocaleString('en-GB',{maximumFractionDigits:Math.abs(value)>=100?0:2});}
   function buildFactors() {
     el('factorGrid').replaceChildren(...factorTiles.map(([key,label,unit])=>{
       const tile=document.createElement('div');tile.className='factor';tile.dataset.factor=key;
@@ -132,7 +136,7 @@
   function renderReplay() {
     el('replayCursor').max=result.intervals.length;el('replayCursor').value=replayCursor;
     const row=result.intervals[replayCursor-1];
-    el('replayTime').textContent=row?`${row.HourUTC.slice(0,16).replace('T',' ')} UTC · interval ${replayCursor.toLocaleString()} / ${result.intervals.length.toLocaleString()}`:'Start of test · no intervals completed';
+    el('replayTime').textContent=row?`${row.HourUTC.slice(0,16).replace('T',' ')} UTC · interval ${replayCursor.toLocaleString('en-GB')} / ${result.intervals.length.toLocaleString('en-GB')}`:'Start of test · no intervals completed';
     el('replayPrice').textContent=row?compact(row.Actual_Price):'—';
     renderFactors();
     const strength=row?ReplayMath.strength(row.Custom_Signal,result.settings):null;
@@ -305,7 +309,7 @@
     if (min < 0 && max > 0) { ctx.setLineDash([3,4]); ctx.strokeStyle='#33416f'; ctx.beginPath(); ctx.moveTo(left,y(0)); ctx.lineTo(right,y(0)); ctx.stroke(); ctx.setLineDash([]); }
     const active = runs.indexOf(result);
     series.forEach((points,j)=>{
-      ctx.strokeStyle=runColors[j];ctx.lineWidth=j===active?2.2:1.4;ctx.globalAlpha=j===active?1:.6;ctx.beginPath();
+      ctx.lineJoin='round';ctx.strokeStyle=runColors[j];ctx.lineWidth=j===active?2.2:1.4;ctx.globalAlpha=j===active?1:.6;ctx.beginPath();
       points.forEach((value,i)=>{const x=left+i/result.intervals.length*(right-left);if(i===0)ctx.moveTo(x,y(value));else ctx.lineTo(x,y(value));});ctx.stroke();
     });
     ctx.globalAlpha=1; ctx.fillStyle='#9aa8cc';
@@ -318,12 +322,13 @@
     if (!rect.width) return;
     canvas.width=Math.round(rect.width*scale);canvas.height=Math.round(rect.height*scale);
     const ctx=canvas.getContext('2d');ctx.scale(scale,scale);ctx.font=chartFont;
-    // The x-axis spans a fixed window (1 day, 1 week or the whole test); it fills left to right, then scrolls.
     const span=el('chartWindow').value==='all'?result.intervals.length:Number(el('chartWindow').value);
-    const slots=Math.max(2,Math.min(span,result.intervals.length));
     // While playing, the position is fractional: the window scrolls and the newest point is interpolated.
     const total=result.intervals.length, pos=replayTimer?Math.min(total,Math.max(replayCursor,replayFloat)):replayCursor;
-    const cursor=Math.floor(pos), frac=cursor<total?pos-cursor:0, origin=Math.max(0,pos-slots);
+    const cursor=Math.floor(pos), frac=cursor<total?pos-cursor:0;
+    // The x-axis starts at one day and widens with the replay up to the chosen window (1 day, 1 week or the
+    // whole test), then scrolls, so the lines use the chart's width from the start.
+    const slots=Math.max(2,Math.min(span,total,Math.max(96,pos*1.06))), origin=Math.max(0,pos-slots);
     const start=Math.max(0,Math.floor(origin)), rows=result.intervals.slice(start,cursor);
     const left=65,right=rect.width-16,width=right-left,top=16,priceBottom=rect.height*.55,signalTop=rect.height*.67,bottom=rect.height-28;
     ctx.fillStyle='#9aa8cc';ctx.fillText('SIGNAL · formula output units',left,signalTop-14);
@@ -337,7 +342,7 @@
     // The price forecast the strategy traded on, from the selected forecast model (known day-ahead).
     const forecasts=(result.factors?.forecast||[]).slice(start,cursor);
     // The axes ease towards a new range while playing, so a new high or low does not make the lines jump.
-    const axisKey=`${result.runId}|${slots}`, ease=(name,target)=>{
+    const axisKey=`${result.runId}|${span}`, ease=(name,target)=>{
       const shown=axis[name];
       if(!replayTimer||axis.key!==axisKey||!shown)return axis[name]=target;
       return axis[name]=[shown[0]+(target[0]-shown[0])*.2,shown[1]+(target[1]-shown[1])*.2];
@@ -357,7 +362,7 @@
     ctx.save();ctx.beginPath();ctx.rect(left,0,width,rect.height);ctx.clip();
     rows.forEach((row,i)=>{
       // Shading deepens with position size, so sized-up intervals stand out.
-      const alpha=Math.min(.42,.13*(row.Size_Multiplier||1));
+      const alpha=Math.min(.5,.2*(row.Size_Multiplier||1));
       const dir=direction(row);
       ctx.fillStyle=dir>0?`rgba(79,224,176,${alpha})`:dir<0?`rgba(255,143,171,${alpha})`:'rgba(255,255,255,0)';
       ctx.fillRect(x(i)-band/2,top,band,priceBottom-top);ctx.fillRect(x(i)-band/2,signalTop,band,bottom-signalTop);
@@ -373,16 +378,23 @@
     });
     ctx.restore();
     ctx.strokeStyle='#243159';ctx.lineWidth=1;
-    for(let i=0;i<=3;i++){
-      const value=priceMin+(priceMax-priceMin)*i/3,y=priceY(value);
-      ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(right,y);ctx.stroke();ctx.textAlign='right';ctx.fillStyle='#9aa8cc';ctx.fillText(format(value),left-9,y+4);
+    // Gridlines at round prices (a 1/2/2.5/5 step), three to six of them.
+    const rough=(priceMax-priceMin)/4,power=10**Math.floor(Math.log10(rough)),step=[1,2,2.5,5,10].map(m=>m*power).find(value=>value>=rough*.8);
+    for(let value=Math.ceil(priceMin/step)*step;value<=priceMax;value+=step){
+      const y=priceY(value);
+      ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(right,y);ctx.stroke();ctx.textAlign='right';ctx.fillStyle='#9aa8cc';ctx.fillText(compact(value+0),left-9,y+4);
     }
     for(const threshold of [result.settings.lower,result.settings.upper]){
       ctx.setLineDash([4,5]);ctx.strokeStyle='#8193bf';ctx.beginPath();ctx.moveTo(left,signalY(threshold));ctx.lineTo(right,signalY(threshold));ctx.stroke();ctx.setLineDash([]);
       ctx.textAlign='right';ctx.fillText(format(threshold),left-9,signalY(threshold)+4);
     }
     function line(values,y,color,dash=[],lineWidth=2,headValue=null){ctx.strokeStyle=color;ctx.lineWidth=lineWidth;ctx.setLineDash(dash);ctx.beginPath();let connected=false;values.forEach((value,i)=>{if(!Number.isFinite(value)){connected=false;return;}if(connected)ctx.lineTo(x(i),y(value));else ctx.moveTo(x(i),y(value));connected=true;});if(connected&&Number.isFinite(headValue))ctx.lineTo(x(values.length-1+frac),y(headValue));ctx.stroke();ctx.setLineDash([]);}
-    ctx.save();ctx.beginPath();ctx.rect(left,0,width+6,rect.height);ctx.clip();
+    ctx.save();ctx.beginPath();ctx.rect(left,0,width+6,rect.height);ctx.clip();ctx.lineJoin='round';
+    // A soft fill under the price gives it weight over the forecast.
+    const fill=ctx.createLinearGradient(0,top,0,priceBottom);fill.addColorStop(0,'rgba(165,180,252,.28)');fill.addColorStop(1,'rgba(165,180,252,0)');
+    ctx.fillStyle=fill;ctx.beginPath();ctx.moveTo(x(0),priceBottom);rows.forEach((row,i)=>ctx.lineTo(x(i),priceY(row.Actual_Price)));
+    if(head.price!=null)ctx.lineTo(x(rows.length-1+frac),priceY(head.price));
+    ctx.lineTo(x(rows.length-1+frac),priceBottom);ctx.closePath();ctx.fill();
     line(forecasts,priceY,'#e8ecf8',[5,4],1.6,head.forecast);line(rows.map(row=>row.Actual_Price),priceY,'#a5b4fc',[],2,head.price);line(rows.map(row=>row.Custom_Signal),signalY,'#f5b54a',[],2,head.signal);
     ctx.restore();
     const inspected=pointer==null?rows.length-1:Math.min(rows.length-1,Math.round(Math.max(0,Math.min(1,pointer))*(slots-1)));
@@ -392,7 +404,7 @@
     const forecast=forecasts[inspected], markerForecast=atHead&&head.forecast!=null?head.forecast:forecast, markerPrice=atHead&&head.price!=null?head.price:row.Actual_Price;
     if(Number.isFinite(markerForecast)){ctx.fillStyle='#e8ecf8';ctx.beginPath();ctx.arc(markerX,priceY(markerForecast),3,0,Math.PI*2);ctx.fill();}
     ctx.fillStyle='#a5b4fc';ctx.beginPath();ctx.arc(markerX,priceY(markerPrice),3,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle='#9aa8cc';ctx.textAlign='left';ctx.fillText(rows[0].HourUTC.slice(5,16).replace('T',' '),left,rect.height-6);ctx.textAlign='right';ctx.fillText(rows.at(-1).HourUTC.slice(5,16).replace('T',' ')+' UTC',right,rect.height-6);
+    ctx.fillStyle='#9aa8cc';ctx.textAlign='left';ctx.fillText(rows[0].HourUTC.slice(5,16).replace('T',' '),left,rect.height-11);ctx.textAlign='right';ctx.fillText(rows.at(-1).HourUTC.slice(5,16).replace('T',' ')+' UTC',Math.min(right,Math.max(left+200,x(rows.length-1+frac))),rect.height-11);
     if(light)return;  // frame-by-frame redraws leave the text summary to the regular updates
     el('signalChartStatus').textContent=`${row.HourUTC.slice(0,16).replace('T',' ')} UTC · price ${format(row.Actual_Price)} DKK/MWh${Number.isFinite(forecast)?` · forecast ${format(forecast)} (error ${format(row.Actual_Price-forecast)})`:''} · signal ${format(row.Custom_Signal)} · ${positionName(row.Position||0)} · last ${rows.length} completed intervals`;
   }
@@ -409,7 +421,7 @@
     el('activeFormula').textContent=result.settings.signal==='formula'?result.settings.formula:result.settings.signal.replaceAll('_',' ');
     const longHigh=result.settings.direction==='buy_high';
     el('activeRule').textContent=`${longHigh?'Short':'Long'} ≤ ${format(result.settings.lower)} · ${longHigh?'Long':'Short'} ≥ ${format(result.settings.upper)} · Flat between thresholds`;
-    el('labPeriod').textContent=`${prop ? 'Prop proxy' : 'Physical battery'} · ${result.period.start.slice(0,16)} to ${result.period.end.slice(0,16)} UTC · ${result.period.rows.toLocaleString()} intervals · ${result.settings.signal === 'formula' ? result.settings.formula : result.settings.signal} · thresholds ${result.settings.lower} / ${result.settings.upper}`;
+    el('labPeriod').textContent=`${prop ? 'Prop proxy' : 'Physical battery'} · ${result.period.start.slice(0,16)} to ${result.period.end.slice(0,16)} UTC · ${result.period.rows.toLocaleString('en-GB')} intervals · ${result.settings.signal === 'formula' ? result.settings.formula : result.settings.signal} · thresholds ${result.settings.lower} / ${result.settings.upper}`;
     el('labPnl').textContent=format(s.total_cashflow); el('labPnl').className=s.total_cashflow>=0?'positive':'negative';
     el('labDrawdown').textContent=format(s.max_drawdown); el('labActive').textContent=format(s.active_intervals);
     el('labWarmup').textContent=`${s.warmup_intervals} warm-up holds · fees ${format(s.total_fee_cost)} DKK`;
@@ -421,7 +433,7 @@
     renderRisk(windowed, label);
     renderRobustness();
     el('labWindow').textContent=windowed.length
-      ? `Showing the ${windowName} through the replay time: ${windowed[0].HourUTC.slice(0,16).replace('T',' ')} – ${windowed.at(-1).HourUTC.slice(0,16).replace('T',' ')} UTC · ${windowed.length.toLocaleString()} intervals. Change the chart window to switch period.`
+      ? `Showing the ${windowName} through the replay time: ${windowed[0].HourUTC.slice(0,16).replace('T',' ')} – ${windowed.at(-1).HourUTC.slice(0,16).replace('T',' ')} UTC · ${windowed.length.toLocaleString('en-GB')} intervals. Change the chart window to switch period.`
       : 'No intervals completed yet.';
     const body=el('labRows'), otherBody=el('labOtherRows'); body.replaceChildren(); otherBody.replaceChildren();
     const fragment=document.createDocumentFragment(), otherFragment=document.createDocumentFragment();
@@ -967,7 +979,7 @@
     // Shade the chart window the results refer to.
     ctx.fillStyle='rgba(83,58,253,.14)';ctx.fillRect(x(from),top,Math.max(1,x(Math.max(from,to-1))-x(from)),bottom-top);
     ctx.setLineDash([3,4]);ctx.strokeStyle='#33416f';ctx.beginPath();ctx.moveTo(left,y(0));ctx.lineTo(right,y(0));ctx.stroke();ctx.setLineDash([]);
-    const path=(series,color,dash)=>{ctx.strokeStyle=color;ctx.lineWidth=dash.length?1.5:2.2;ctx.setLineDash(dash);ctx.beginPath();series.forEach((value,i)=>i?ctx.lineTo(x(i),y(value)):ctx.moveTo(x(i),y(value)));ctx.stroke();ctx.setLineDash([]);};
+    const path=(series,color,dash)=>{ctx.lineJoin='round';ctx.strokeStyle=color;ctx.lineWidth=dash.length?1.5:2.2;ctx.setLineDash(dash);ctx.beginPath();series.forEach((value,i)=>i?ctx.lineTo(x(i),y(value)):ctx.moveTo(x(i),y(value)));ctx.stroke();ctx.setLineDash([]);};
     path(sumCum,'#a5b4fc',[5,4]);if(equalCum.length)path(equalCum,'#e8ecf8',[2,3]);path(bookCum,'#4fe0b0',[]);
     const maxNet=Math.max(1,...book.net.map(Math.abs)),mid=(barTop+bottom)/2,barWidth=Math.max(1,width/n);
     for(let t=0;t<to;t++){const h=book.net[t]/maxNet*(bottom-barTop)/2;if(!h)continue;ctx.fillStyle=h>0?'rgba(79,224,176,.55)':'rgba(255,143,171,.55)';ctx.fillRect(x(t),h>0?mid-h:mid,barWidth,Math.abs(h));}
@@ -998,7 +1010,7 @@
     records=null; dirty(); const file=el('labCsv').files[0];
     if(!file){el('labCsvStatus').textContent='No file loaded.';return;}
     readingFile=true;el('labRun').disabled=true;
-    try{if(file.size>2000000)throw new Error('CSV must be smaller than 2 MB.');records=parseCsv(await file.text());el('labCsvStatus').textContent=`${records.length.toLocaleString()} signal rows loaded.`;status('CSV loaded. Run the backtest to validate timestamp coverage.');}
+    try{if(file.size>2000000)throw new Error('CSV must be smaller than 2 MB.');records=parseCsv(await file.text());el('labCsvStatus').textContent=`${records.length.toLocaleString('en-GB')} signal rows loaded.`;status('CSV loaded. Run the backtest to validate timestamp coverage.');}
     catch(error){el('labCsvStatus').textContent=error.message;status(error.message,true);}
     finally{readingFile=false;el('labRun').disabled=false;}
   });
@@ -1024,7 +1036,7 @@
     try {
       if(file.size>2000000) throw new Error('CSV must be smaller than 2 MB.');
       fundamentals=parseCsv(await file.text(),true);
-      el('labFundamentalStatus').textContent=`${fundamentals.length.toLocaleString()} rows loaded: ${Object.keys(fundamentals[0]).filter(key=>key!=='HourUTC').join(', ')}.`;
+      el('labFundamentalStatus').textContent=`${fundamentals.length.toLocaleString('en-GB')} rows loaded: ${Object.keys(fundamentals[0]).filter(key=>key!=='HourUTC').join(', ')}.`;
       status('Fundamentals loaded. Run to check timestamp coverage.');
     } catch(error) {el('labFundamentalStatus').textContent=error.message;status(error.message,true);}
     finally {readingFile=false;el('labRun').disabled=false;}
