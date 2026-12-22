@@ -201,6 +201,7 @@
   <details class="more"><summary><b>How accurate are the forecasts?</b><span>All the models I tested, including the neural networks</span></summary><div class="body">
     <p class="note">The first six were tested on the same 112 days. SARIMAX, LSTM and CNN-LSTM come from the earlier thesis comparison, so compare those within a pair.</p>
     <div class="table-wrap"><table class="model-table"><thead><tr><th>Model</th><th>Type</th><th>Source</th><th class="num">Inputs</th><th class="num">MAE, EUR</th><th class="num">RMSE, EUR</th><th class="num">sMAPE</th><th class="num">R²</th><th class="num">Coverage</th></tr></thead><tbody id="modelRows"></tbody></table></div>
+    <p class="note">In December 2026 I corrected a timing fault in the demand data and retrained the tree models. The SARIMAX and neural network rows are from before that, on their own test period.</p>
   </div></details>
 </main>
 
@@ -249,16 +250,16 @@ fetch('/data/range-trading.json').then(response=>{if(!response.ok)throw new Erro
 function renderRangeTrading(){
   const tested=state.rangeTrading; if(!tested)return;
   const share=value=>`${Math.round(value*100)}%`,whole=value=>dkk.format(value),rows=tested.rules[isProp()?'prop':'battery'],[single,...plans]=tested.battery_plans,careful=plans.find(plan=>plan.caution===.25);
-  const better=rows.filter(row=>row.skip.difference[0]>0).length,worse=rows.filter(row=>row.skip.difference[1]<0).length,milder=rows.filter(row=>row.skip.worst_days>row.now.worst_days).length;
+  const gaining=rows.filter(row=>row.skip.difference[0]>0),better=gaining.length,losing=gaining.filter(row=>row.now.profit<0).length,worse=rows.filter(row=>row.skip.difference[1]<0).length,milder=rows.filter(row=>row.skip.worst_days>row.now.worst_days).length;
   $('#planTable').hidden=isProp();
   $('#rangeTradingVerdict').textContent=isProp()
     ?`Not for a trader. Over ${tested.days} days, skipping uncertain trades made the worst days milder for ${milder} of ${rows.length} rules, but no rule clearly earned more and ${worse} clearly earned less. Trading smaller instead of skipping gave the same picture.`
-    :`Yes, for a careful battery plan. Over ${tested.days} days, a little caution earned about the same (${whole(careful.profit)} against ${whole(single.profit)} DKK), while losing days fell from ${share(single.losing_days)} to ${share(careful.losing_days)}.`;
+    :`Yes, for a careful battery plan. Over ${tested.days} days, a little caution earned ${Math.abs(careful.profit/single.profit-1)<.05?'about the same':careful.profit>single.profit?'more':'less'} (${whole(careful.profit)} against ${whole(single.profit)} DKK), while losing days fell from ${share(single.losing_days)} to ${share(careful.losing_days)}.`;
   $('#planRows').innerHTML=[single,...plans].map(plan=>`<tr><td>${plan.name||(plan.caution?`${share(plan.caution)} of the way to the bad end`:'Middle of the range')}</td><td class="num">${whole(plan.profit)}</td><td class="num">${share(plan.losing_days)}</td><td class="num">${whole(plan.worst_days)}</td><td class="num">${whole(plan.largest_drop)}</td><td class="num">${whole(plan.cycles)}</td></tr>`).join('');
   $('#rangeRuleRows').innerHTML=rows.map(row=>`<tr><td>${plain(row.name)}</td><td class="num">${share(row.kept)}</td><td class="num">${whole(row.now.profit)}</td><td class="num">${whole(row.skip.profit)}</td><td class="num">${whole(row.now.worst_days)}</td><td class="num">${whole(row.skip.worst_days)}</td></tr>`).join('');
   $('#rangeTradingNote').textContent=isProp()
     ?'A trader earns from price moves within the day, not from the price level, which is one reason a range around the level helps little. Worst days are the average of the worst tenth.'
-    :`${better} of ${rows.length} rules clearly earned more by skipping, and both lose money without it. Worst days are the average of the worst tenth. The difference in profit between the careful plan and the plain one could be anywhere from ${whole(careful.difference[0])} to ${whole(careful.difference[1])} DKK, so only the lower risk is clear. The 25% level was the best of the four in this same test, so expect a little less from it.`;
+    :`${better} of ${rows.length} rules clearly earned more by skipping${losing?`, and ${losing===better?'all':losing} of those lose money without it`:''}. Worst days are the average of the worst tenth. The difference in profit between the careful plan and the plain one could be anywhere from ${whole(careful.difference[0])} to ${whole(careful.difference[1])} DKK, so only the lower risk is clear. The levels were compared on these same days, so expect a little less from whichever looks best.`;
 }
 // A link straight to the range: open it, and scroll once the results above it have their final height.
 let scrollToRange=location.hash==='#price-range'; if(scrollToRange)$('#price-range').open=true;

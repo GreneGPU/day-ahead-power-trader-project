@@ -1,6 +1,6 @@
 {
   "source_file": "final_15min_day_ahead_safe_modeling_dataset.csv",
-  "source_sha256": "d9c51b57c71bc72c590f00c333943ce844ce145bc0810c7d24057f571899f0b2",
+  "source_sha256": "773916b000691e0f43c099c4a7a9d704e55585af270abdeb2eec4fae4ce14939",
   "rows": 10744,
   "columns": [
     "system_balance_MWh_known_lag96",
@@ -20,6 +20,6 @@
     "gas_price_roll_mean_7d_known_lag96",
     "load_fc"
   ],
-  "timestamp_format": "%d-%m-%y %H:%M (UTC)",
+  "timestamp_format": "ISO8601 (UTC)",
   "lag_policy": "Preserve supplied lagged values; no recomputation, filling or extra shifting."
 }

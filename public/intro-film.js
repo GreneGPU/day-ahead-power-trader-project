@@ -206,7 +206,7 @@
   }
 
   // ---- Scene 5: validate ----
-  const errors = [['Ensemble, transfer, stacked', 17.85, 'lowest error'], ['Ensemble, transfer, averaged', 19.81, ''], ['Ensemble, 15-minute only', 21.30, '']];
+  const errors = [['Ensemble, transfer, stacked', 18.34, 'lowest error'], ['Ensemble, transfer, averaged', 20.03, ''], ['Ensemble, 15-minute only', 22.51, '']];
   function validate(t) {
     // Wide: the walk-forward diagram and the error bars sit side by side. Narrow: one after the other, full size.
     const first = narrow ? 1 - prog(t, 5, 5.5) : 1, second = narrow ? prog(t, 5.5, 6.1) : 1;

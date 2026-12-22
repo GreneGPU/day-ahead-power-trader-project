@@ -63,8 +63,9 @@ def main() -> None:
         raise ValueError(f"Unknown trading setup(s): {', '.join(unknown)}")
     for setup in requested:
         output_path = output_dir / f"default_{setup}_comparison.json.gz"
+        snapshot = build_snapshot(setup)  # before opening the file, so a stopped run leaves the old one
         with gzip.open(output_path, "wt", encoding="utf-8", compresslevel=9) as handle:
-            json.dump(build_snapshot(setup), handle, separators=(",", ":"), allow_nan=False)
+            json.dump(snapshot, handle, separators=(",", ":"), allow_nan=False)
         print(f"Wrote {output_path.relative_to(PROJECT_ROOT)} ({output_path.stat().st_size:,} bytes)")
 
 

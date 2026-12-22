@@ -34,9 +34,9 @@ def test_forecast_for_a_day_has_version_range_and_actual():
 def test_risk_and_accuracy():
     risk = client.get("/api/risk", params={"trade_as": "battery"}).json()
     assert [row["chance"] for row in risk["limits"]] == [0.1, 0.05] and risk["limits"][1]["limit"] <= risk["limits"][0]["limit"]
-    assert client.get("/api/risk", params={"rule": "Wide-spread days only"}).json()["limits"] is None
+    assert client.get("/api/risk", params={"rule": "Wind fade", "trade_as": "battery"}).json()["limits"] is None
     assert "Choose one of" in client.get("/api/risk", params={"rule": "nope"}).json()["detail"]
-    assert client.get("/api/accuracy").json()["average_miss"] == pytest.approx(18.48)
+    assert client.get("/api/accuracy").json()["average_miss"] == pytest.approx(18.02)
 
 
 def test_current_protocol():

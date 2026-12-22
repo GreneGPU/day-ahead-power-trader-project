@@ -40,7 +40,8 @@ def test_limits_only_use_earlier_days(setup):
             assert new[key] == pytest.approx(old[key]) if key == "expected" else \
                 [m["limit"] for m in new[key]] == pytest.approx([m["limit"] for m in old[key]])
     assert after[40]["result"] != pytest.approx(before[40]["result"])
-    assert after[45]["forecast"][0]["limit"] != pytest.approx(before[45]["forecast"][0]["limit"])
+    # Later limits do learn from the changed days, though a quantile need not move at once.
+    assert any(new["forecast"][0]["limit"] != pytest.approx(old["forecast"][0]["limit"]) for old, new in zip(before[41:], after[41:]))
 
 
 @pytest.mark.parametrize("setup", ["prop", "battery"])

@@ -43,7 +43,7 @@
   "candidate_rule": "training-CV gate on the last 2 CV folds only (not adopted)",
   "candidate_champions": [
     "Hourly_Baseline",
-    "Hourly_Baseline",
+    "TL_Residual_Average",
     "Hourly_Baseline",
     "Hourly_Baseline",
     "Hourly_Baseline",
