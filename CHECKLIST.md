@@ -34,10 +34,10 @@ A box is ticked when the step works, is tested, and is live. Steps are in build 
 - [ ] Say clearly when inputs are missing or late
 
 ## 6. Events before prices
-- [ ] Collect outage messages for power plants and cables, with the time each was published
-- [ ] Measure what prices did after earlier outages
-- [ ] Add outages as a model input; keep them only if unseen days improve
-- [ ] List of current events with their expected effect
+- [x] Collect outage messages for power plants and cables, with the time each was published
+- [x] Measure what prices did after earlier outages
+- [x] Try outages as a model input; keep them only if unseen days improve (they did not, so they are left out)
+- [x] List of current outages (no expected effect shown: none could be measured)
 
 ## 7. A model on every stage
 - [ ] Production: wind and solar output

@@ -469,6 +469,12 @@ Adding the price range's errors directly to the plan was tried first and rejecte
 
 `scripts/build_story.py` builds `public/data/story.json`: the dotted map (region outlines and wind turbines from OpenStreetMap) and one ordinary forecast day, chosen because its average error is closest to the usual one. `GET /api/power-now` returns Energinet's latest five-minute reading for DK1, kept for a minute: production, the flow on each cable, and demand as production plus net import.
 
+### Outages
+
+Companies must publish outages of cables and power plants as market messages, free from Nord Pool. `scripts/collect_outages.py` downloads every version for DK1, and `src/intraday_power_quant/outages.py` rebuilds what was known at 11:30 the day before each delivery day, counting each unit once. `GET /api/outages` lists what is out of service now.
+
+`scripts/build_outage_test.py` checks whether this helps an hourly LightGBM model, retrained each year on earlier years (1,649 days, 2021 to 29 September 2025; `public/data/outage-test.json`). Average error changed by -0.20 EUR/MWh (95% interval -0.43 to 0.02), and by -0.12 with the outages of random other days. New cable outages of 500 MW or more did not move prices measurably against the forecast. Outages are therefore not a model input. The 15-minute model itself was not retrained with them.
+
 ### Side project: oil stocks from space
 
 `public/oil.html` estimates the crude oil stored at Cushing, Oklahoma, from shadows inside 355 tanks with floating roofs. `scripts/build_oil_storage.py` collects the data (no keys needed) and `src/intraday_power_quant/oil_storage.py` holds the method.

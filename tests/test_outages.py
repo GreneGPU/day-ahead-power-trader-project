@@ -75,3 +75,14 @@ def test_the_live_list_has_one_line_per_unit_with_its_largest_loss(monkeypatch):
     monkeypatch.setattr(module, "_cache", None)
     monkeypatch.setattr(module, "urlopen", lambda request, timeout: io.BytesIO(b"{}"))
     assert TestClient(app).get("/api/outages").status_code == 502
+
+
+def test_the_saved_outage_test_is_complete():
+    import json
+
+    test = json.loads((Path(__file__).resolve().parents[1] / "public" / "data" / "outage-test.json").read_text(encoding="utf-8"))
+    assert [row["year"] for row in test["years"]] == [2021, 2022, 2023, 2024, 2025]
+    assert sum(row["days"] for row in test["years"]) == test["days"]
+    for change in test["changes"].values():
+        assert change["range"][0] <= change["change"] <= change["range"][1]
+    assert {row["group"] for row in test["effects"]} == {"cables_in", "cables_out", "plants"}

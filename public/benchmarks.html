@@ -174,6 +174,17 @@
     <p class="note" id="rangeTradingNote"></p>
   </div></details>
 
+  <details class="more" id="outage-test"><summary><b>Does it help to know about outages?</b><span>Cables and power plants out of service, 2021 to 2025</span></summary><div class="body">
+    <p id="outageVerdict">Loading…</p>
+    <h3>Average forecast error with and without outages, EUR/MWh</h3>
+    <p class="note">The same hourly model, trained on earlier years only. The last column gives it the outages of a random other day, to show how much the error moves by chance.</p>
+    <div class="table-wrap"><table><thead><tr><th>Year</th><th class="num">Without</th><th class="num">With</th><th class="num">Shuffled</th></tr></thead><tbody id="outageYears"></tbody></table></div>
+    <h3>Prices when a large outage was new, EUR/MWh</h3>
+    <p class="note">How far prices ended above or below the forecast without outages, compared with other hours. Large means 500 MW more missing than the day before.</p>
+    <div class="table-wrap"><table><thead><tr><th>Out of service</th><th class="num">Days</th><th class="num">Change</th><th class="num">Likely range</th></tr></thead><tbody id="outageEffects"></tbody></table></div>
+    <p class="note">Only messages published before 11:30 the day before are used, in the version that was known then. This is a separate hourly model, not the 15-minute forecast on this site. Source: Nord Pool market messages.</p>
+  </div></details>
+
   <details class="more" id="access"><summary><b>Use it from a program or an AI assistant</b><span>Web addresses and an MCP server</span></summary><div class="body">
     <p>To let an AI assistant ask for the forecast, its range and its risk, add this address as an MCP server (some assistants call it a custom connector). It needs no key.</p>
     <p class="address"><code>https://greneportfolio.vercel.app/api/assistant</code></p>
@@ -226,6 +237,14 @@ fetch('/api/price-range?days=120').then(response=>{if(!response.ok)throw new Err
   if(state.comparison)renderPrice();
 }).catch(()=>{$('#rangeVerdict').textContent='The price range could not be loaded. Reload the page to try again.'});
 // Tested once per forecast by scripts/build_range_trading.py.
+fetch('/data/outage-test.json').then(response=>{if(!response.ok)throw new Error();return response.json()}).then(test=>{
+  const sign=value=>`${value>0?'+':value<0?'\u2212':''}${Math.abs(value).toFixed(1)}`,change=test.changes['with outages'],chance=test.changes.placebo,helps=change.range[1]<0&&change.change<chance.range[0];
+  const moved=value=>`${value<0?'lowered':'raised'} the average error by ${Math.abs(value).toFixed(2)} EUR/MWh`;
+  $('#outageVerdict').textContent=`${helps?'Yes.':'Not measurably.'} Over ${fmt(test.days,0)} days, knowing the outages before the auction ${moved(change.change)}, and shuffled outages ${moved(chance.change)}. ${helps?'The gain is larger than chance.':'That is too close to chance, so outages are not part of the model.'}`;
+  $('#outageYears').innerHTML=test.years.map(row=>`<tr><td>${row.year}</td><td class="num">${row.without.toFixed(1)}</td><td class="num">${row['with outages'].toFixed(1)}</td><td class="num">${row.placebo.toFixed(1)}</td></tr>`).join('');
+  const names={cables_in:'Cables, coming in',cables_out:'Cables, going out',plants:'Power plants'};
+  $('#outageEffects').innerHTML=test.effects.map(row=>`<tr><td>${names[row.group]}</td><td class="num">${row.days}</td>${row.days<30?'<td class="num" colspan="2">Too few days to say</td>':`<td class="num">${sign(row.price_change)}</td><td class="num">${sign(row.range[0])} to ${sign(row.range[1])}</td>`}</tr>`).join('');
+}).catch(()=>{$('#outageVerdict').textContent='The outage test could not be loaded.'});
 fetch('/data/range-trading.json').then(response=>{if(!response.ok)throw new Error();return response.json()}).then(tested=>{state.rangeTrading=tested;renderRangeTrading()}).catch(()=>{$('#rangeTradingVerdict').textContent='These results could not be loaded. Reload the page to try again.'});
 function renderRangeTrading(){
   const tested=state.rangeTrading; if(!tested)return;
