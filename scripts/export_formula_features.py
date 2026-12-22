@@ -12,8 +12,9 @@ from intraday_power_quant.formulas import THESIS_FEATURES
 
 def export(source: Path, output: Path):
     features = pd.read_csv(source, usecols=["HourUTC", *THESIS_FEATURES])
-    # The thesis CSV is day-first (e.g. 04-03-26), with UTC delivery times.
-    features["HourUTC"] = pd.to_datetime(features["HourUTC"], format="%d-%m-%y %H:%M", utc=True)
+    # The thesis CSV is day-first (e.g. 04-03-26), the modeling data ISO (2026-03-04 ...); both are UTC delivery times.
+    layout = "ISO8601" if str(features["HourUTC"].iloc[0])[:4].isdigit() else "%d-%m-%y %H:%M"
+    features["HourUTC"] = pd.to_datetime(features["HourUTC"], format=layout, utc=True)
     times = pd.read_csv(output / "predictions.csv.gz", usecols=["HourUTC"])
     times["HourUTC"] = pd.to_datetime(times["HourUTC"], utc=True)
     aligned = times.merge(features, on="HourUTC", how="left", validate="one_to_one")
@@ -25,7 +26,7 @@ def export(source: Path, output: Path):
         "source_file": source.name,
         "source_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
         "rows": len(aligned), "columns": THESIS_FEATURES,
-        "timestamp_format": "%d-%m-%y %H:%M (UTC)",
+        "timestamp_format": f"{layout} (UTC)",
         "lag_policy": "Preserve supplied lagged values; no recomputation, filling or extra shifting.",
     }, indent=2), encoding="utf-8")
     print(f"Exported {len(aligned)} timestamps and {len(THESIS_FEATURES)} features.")
