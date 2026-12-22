@@ -60,7 +60,7 @@ def test_current_protocol_refusals():
     assert modern("tools/call", {"name": "get_accuracy"}, **{"Mcp-Name": "other"}).json()["error"]["code"] == -32020
     old = client.post("/api/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, headers={"MCP-Protocol-Version": "1999-01-01"})
     assert old.status_code == 400 and old.json()["error"]["code"] == -32022
-    assert client.post("/api/mcp", content="not json").status_code == 400
+    assert client.post("/api/mcp", content="not json", headers={"Content-Type": "application/json"}).status_code == 422
     assert client.post("/api/mcp", json=[]).status_code == 400
     assert modern("tools/list", Origin="https://elsewhere.example").status_code == 403
     assert client.get("/api/mcp").status_code == 405

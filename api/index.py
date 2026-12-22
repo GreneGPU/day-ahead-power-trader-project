@@ -13,7 +13,7 @@ import sys
 from typing import Any, Literal
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi import Body, FastAPI, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 
@@ -520,20 +520,15 @@ def public_accuracy(request: Request) -> dict[str, Any]:
 
 
 @app.post("/api/mcp")
-async def mcp(request: Request) -> Response:
+def mcp(request: Request, body: Any = Body(default=None)) -> Response:
     """MCP server for AI assistants: the same three answers as tools."""
+    # Not an async function: on Vercel the only one in this app answered every request with an empty 200.
     origin = request.headers.get("origin")
     if origin and origin.split("://")[-1] != request.headers.get("host"):
         return Response(status_code=403)  # another website must not use a visitor's browser to call this
     _check_rate(request)
-    raw = await request.body()
-    try:
-        if len(raw) > 20_000:
-            raise ValueError
-        body = json.loads(raw)
-    except ValueError:
-        return Response(json.dumps({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Send valid JSON under 20 kB."}}),
-                        status_code=400, media_type="application/json")
+    if int(request.headers.get("content-length") or 0) > 20_000:
+        raise HTTPException(status_code=413, detail="Send less than 20 kB.")
     status, answer = handle(body, request.headers, MCP_TOOLS)
     return Response(json.dumps(answer) if answer is not None else None, status_code=status,
                     media_type="application/json" if answer is not None else None)
