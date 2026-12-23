@@ -1,6 +1,7 @@
 """What set today's price in western Denmark: the day against the past 30 days, from Energinet's open data.
 
-Everything used was known when the auction set the price. Wind is only named as the likely reason when its
+Energinet publishes its wind forecast at 18:00, six hours after the auction closed, so it stands in for the morning
+forecasts that bidders used. Wind is only named as the likely reason when its
 forecast was far from usual and the price moved the other way. From August to December 2026 the price moved the
 other way on 85% of the days with wind more than 25% from usual.
 """

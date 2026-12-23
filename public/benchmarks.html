@@ -185,6 +185,16 @@
     <p class="note">Only messages published before 11:30 the day before are used, in the version that was known then. This is a separate hourly model, not the 15-minute forecast on this site. Source: Nord Pool market messages.</p>
   </div></details>
 
+  <details class="more" id="stage-test"><summary><b>Does a model for every stage help?</b><span>Wind, sun, cables, storage and demand, 2024 to 2025</span></summary><div class="body">
+    <p id="stageVerdict">Loading…</p>
+    <h3>Average price error with each stage added, EUR/MWh</h3>
+    <div class="table-wrap"><table><thead><tr><th>What the price model knows</th><th class="num">Error</th><th class="num">Change</th><th class="num">Likely range</th></tr></thead><tbody id="stagePrices"></tbody></table></div>
+    <h3>How far off each stage model is, MW</h3>
+    <div class="table-wrap"><table><thead><tr><th>Stage</th><th class="num">My model</th><th class="num">Official forecast</th><th class="num">Same as two days before</th></tr></thead><tbody id="stageRows"></tbody></table></div>
+    <p class="note" id="stageNote"></p>
+    <p class="note">My models only use what was public by 11:30 the day before, including weather forecasts issued two days ahead. This is a separate hourly test, not the 15-minute forecast on this site. Sources: Energinet, NVE, <a href="https://open-meteo.com/">Open-Meteo</a>.</p>
+  </div></details>
+
   <details class="more" id="access"><summary><b>Use it from a program or an AI assistant</b><span>Web addresses and an MCP server</span></summary><div class="body">
     <p>To let an AI assistant ask for the forecast, its range and its risk, add this address as an MCP server (some assistants call it a custom connector). It needs no key.</p>
     <p class="address"><code>https://greneportfolio.vercel.app/api/assistant</code></p>
@@ -201,6 +211,7 @@
   <details class="more"><summary><b>How accurate are the forecasts?</b><span>All the models I tested, including the neural networks</span></summary><div class="body">
     <p class="note">The first six were tested on the same 112 days. SARIMAX, LSTM and CNN-LSTM come from the earlier thesis comparison, so compare those within a pair.</p>
     <div class="table-wrap"><table class="model-table"><thead><tr><th>Model</th><th>Type</th><th>Source</th><th class="num">Inputs</th><th class="num">MAE, EUR</th><th class="num">RMSE, EUR</th><th class="num">sMAPE</th><th class="num">R²</th><th class="num">Coverage</th></tr></thead><tbody id="modelRows"></tbody></table></div>
+    <p class="note">One input was too new: the official wind and sun forecast comes out at 18:00 the day before, but the auction closes at 12:00. A real bid would have had to use an earlier forecast. <a href="#stage-test">I tested what that changes</a>.</p>
     <p class="note">In December 2026 I corrected a timing fault in the demand data and retrained the tree models. The SARIMAX and neural network rows are from before that, on their own test period.</p>
   </div></details>
 </main>
@@ -246,6 +257,18 @@ fetch('/data/outage-test.json').then(response=>{if(!response.ok)throw new Error(
   const names={cables_in:'Cables, coming in',cables_out:'Cables, going out',plants:'Power plants'};
   $('#outageEffects').innerHTML=test.effects.map(row=>`<tr><td>${names[row.group]}</td><td class="num">${row.days}</td>${row.days<30?'<td class="num" colspan="2">Too few days to say</td>':`<td class="num">${sign(row.price_change)}</td><td class="num">${sign(row.range[0])} to ${sign(row.range[1])}</td>`}</tr>`).join('');
 }).catch(()=>{$('#outageVerdict').textContent='The outage test could not be loaded.'});
+fetch('/data/stage-test.json').then(response=>{if(!response.ok)throw new Error();return response.json()}).then(test=>{
+  const sign=value=>`${value>0?'+':value<0?'\u2212':''}${Math.abs(value).toFixed(2)}`,error=test.price_error,own=test.changes.production,late=test.changes['late official'];
+  const added=['transport','demand','storage','all'],useful=added.filter(name=>test.changes[name].range[1]<0&&test.changes[name].change<test.changes.shuffled.range[0]);
+  const names={transport:'Flow on each cable',demand:'Demand',storage:'Reservoirs and gas stores',all:'All three'};
+  $('#stageVerdict').textContent=`Wind and sun do${useful.length?'':', the rest does not'}. Over ${fmt(test.days,0)} days, my own wind and sun forecasts cut the price error from ${error['no weather'].toFixed(1)} to ${error.production.toFixed(1)} EUR/MWh. The official forecast, which comes out after the auction has closed, gives ${error['late official'].toFixed(1)}${late.range[0]<0&&late.range[1]>0?', so using only what was known in time costs nothing measurable':''}. ${useful.length?`Also useful: ${useful.map(name=>names[name].toLowerCase()).join(', ')}.`:'Forecasts of the cables, demand and storage are left out of the price model.'}`;
+  const row=(name,key)=>{const change=test.changes[key];return `<tr><td>${name}</td><td class="num">${error[key].toFixed(2)}</td>${change?`<td class="num">${sign(change.change)}</td><td class="num">${sign(change.range[0])} to ${sign(change.range[1])}</td>`:'<td class="num"></td><td class="num"></td>'}</tr>`};
+  $('#stagePrices').innerHTML=row('No forecast of wind or sun','no weather')+row('My wind and sun forecasts','production')+row('Official wind and sun, too late to use','late official')+added.map(name=>row(`Mine, plus ${names[name].toLowerCase()}`,name)).join('')+row('Mine, plus all three from random other days','shuffled');
+  const stages={wind:'Wind',sun:'Sun',demand:'Demand',norway:'Cable to Norway',sweden:'Cable to Sweden',germany:'Lines to Germany',netherlands:'Cable to the Netherlands',britain:'Cable to Great Britain',east_denmark:'Cable to eastern Denmark'};
+  $('#stageRows').innerHTML=Object.keys(stages).map(key=>test.stages.find(stage=>stage.stage===key)).map(stage=>`<tr><td>${stages[stage.stage]}</td><td class="num">${fmt(stage.model,0)}</td><td class="num">${stage.official?fmt(Math.min(stage.official,stage.official_corrected),0):'None'}</td><td class="num">${fmt(stage.two_days_ago,0)}</td></tr>`).join('');
+  const water=test.reservoirs;
+  $('#stageNote').textContent=`Changes are against my wind and sun forecasts, except the one for those, which is against having none. Each official forecast is shown with or without its usual error removed, whichever was better. My demand model starts from the official one. For Norway's reservoirs, my forecast of next week's change misses by ${water.model.toFixed(2)} TWh, against ${water.usual_change.toFixed(2)} for the usual change at that time of year.`;
+}).catch(()=>{$('#stageVerdict').textContent='The stage test could not be loaded.'});
 fetch('/data/range-trading.json').then(response=>{if(!response.ok)throw new Error();return response.json()}).then(tested=>{state.rangeTrading=tested;renderRangeTrading()}).catch(()=>{$('#rangeTradingVerdict').textContent='These results could not be loaded. Reload the page to try again.'});
 function renderRangeTrading(){
   const tested=state.rangeTrading; if(!tested)return;
@@ -262,6 +285,7 @@ function renderRangeTrading(){
     :`${better} of ${rows.length} rules clearly earned more by skipping${losing?`, and ${losing===better?'all':losing} of those lose money without it`:''}. Worst days are the average of the worst tenth. The difference in profit between the careful plan and the plain one could be anywhere from ${whole(careful.difference[0])} to ${whole(careful.difference[1])} DKK, so only the lower risk is clear. The levels were compared on these same days, so expect a little less from whichever looks best.`;
 }
 // A link straight to the range: open it, and scroll once the results above it have their final height.
+document.querySelectorAll('a[href="#stage-test"]').forEach(link=>link.addEventListener('click',()=>{$('#stage-test').open=true}));
 let scrollToRange=location.hash==='#price-range'; if(scrollToRange)$('#price-range').open=true;
 let calculationTimer=null;
 

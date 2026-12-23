@@ -115,7 +115,7 @@ DAILY_FORECAST_COLUMNS = {"forecast_rank": "Forecast_Daily_Rank", "forecast_z": 
 
 
 def daily_forecast_features(times: pd.Series, forecast: pd.Series) -> pd.DataFrame:
-    """Shape of each delivery day's forecast curve, all known before the day-ahead auction.
+    """Shape of each delivery day's forecast curve, all from the forecast made the day before.
 
     forecast_rank is 0 for the day's cheapest forecast interval and 100 for the priciest.
     """

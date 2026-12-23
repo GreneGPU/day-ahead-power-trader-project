@@ -40,11 +40,12 @@ A box is ticked when the step works, is tested, and is live. Steps are in build 
 - [x] List of current outages (no expected effect shown: none could be measured)
 
 ## 7. A model on every stage
-- [ ] Production: wind and solar output
-- [ ] Transport: flow on the cables to Norway, Sweden, Germany, the Netherlands and Great Britain
-- [ ] Storage: Nordic water reservoirs and gas stores
-- [ ] Demand: consumption
-- [ ] For each: score against the official forecast, and keep it only if it helps the price forecast
+- [x] Production: wind and solar output (kept: helps the price forecast, and replaces an official forecast that comes out too late)
+- [x] Transport: flow on the cables to Norway, Sweden, Germany, the Netherlands and Great Britain
+- [x] Storage: Norway's water reservoirs and Denmark's gas stores (Sweden's reservoirs not included)
+- [x] Demand: consumption
+- [x] For each: score against the official forecast where there is one, and keep it only if it helps the price forecast (cables, storage and demand did not)
+- [ ] Retrain the 15-minute forecast on inputs that were all public before the auction
 
 ## 8. Access for programs and AI agents
 - [x] Documented address that returns the forecast, range and risk
@@ -66,4 +67,4 @@ Cushing, Oklahoma, stores much of the US crude oil in tanks with floating roofs.
 - [x] Estimate the total stock, scored on later weeks against the official US figures
 - [x] Compare with simply repeating last week's figure
 - [x] A page with the tanks, the estimate and the score
-- [ ] Updates itself every day when there is a new clear image or official figure
+- [x] Updates itself every day when there is a new clear image or official figure

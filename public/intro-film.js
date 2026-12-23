@@ -94,7 +94,7 @@
     text('72-hour gap filled and flagged', rx, top - H * .045, {size: 12, color: C.amber, align: 'right', a: prog(t, 3.9, 4.3) * gapShown});
     text('one clock, in 15-minute steps', rx, top - H * .045, {size: 12, color: C.muted, align: 'right', a: snap * (1 - gapShown)});
 
-    const my = H * .575, rowH = H * .088, cols = ['at auction', '1 day back', '2 days back', '7 days back'], gap = 8, cw = (rx - lx - gap * 3) / 4;
+    const my = H * .575, rowH = H * .088, cols = ['same hour', '1 day back', '2 days back', '7 days back'], gap = 8, cw = (rx - lx - gap * 3) / 4;
     const rowsM = [['wind forecast', [1, 1, 1, 1]], ['temperature', [0, 1, 1, 1]], ['gas price', [0, 1, 1, 1]]];
     cols.forEach((col, c) => text(narrow ? col.replace(' back', '') : col, lx + c * (cw + gap) + cw / 2, my - 8, {size: 11, color: C.muted, align: 'center', mono: true, a: prog(t, 5 + c * .25, 5.5 + c * .25)}));
     rowsM.forEach(([name, known], r) => {
@@ -106,7 +106,7 @@
         else { strokeBox(x, y, cw, rowH - 8, C.pink, a * .8, 4, [4, 3]); text('not known yet', x + cw / 2, y + (rowH - 8) / 2 + 4, {size: 10.5, color: C.muted, align: 'center', a: narrow ? 0 : a}); }
       });
     });
-    text(narrow ? '76 inputs, all known in advance' : '76 inputs per row, all known before the auction', W * .05, H * .91, {size: 14, weight: 600, a: prog(t, 7, 7.8)});
+    text(narrow ? '76 inputs from the day before' : '76 inputs per row, all from the day before or earlier', W * .05, H * .91, {size: 14, weight: 600, a: prog(t, 7, 7.8)});
   }
 
   // ---- Scene 3: model ----
@@ -268,7 +268,7 @@
 
   const SCENES = [
     {title: 'Gather', dur: 9, draw: gather, caption: 'Five years of hourly prices and five months of 15-minute prices, together with forecasts of demand, wind and sun, the weather and the price of gas.'},
-    {title: 'Clean', dur: 9, draw: clean, caption: 'Everything is put on the same clock and gaps are filled and marked. Each row only holds what was known before the daily auction, including values from one, two and seven days earlier.'},
+    {title: 'Clean', dur: 9, draw: clean, caption: 'Everything is put on the same clock and gaps are filled and marked. Each row only holds what was known the day before, including values from one, two and seven days earlier.'},
     {title: 'Model', dur: 11, draw: model, caption: 'There is far more history for hourly prices, so the patterns are learnt there. A second model then adapts them to 15-minute prices by learning what needs correcting. This is called transfer learning.'},
     {title: 'Train', dur: 10, draw: train, caption: 'I trained four kinds of model in two ways: only on 15-minute prices, and by first learning from hourly prices. They were tree models, SARIMAX and two neural networks (LSTM and CNN-LSTM).'},
     {title: 'Validate', dur: 11, draw: validate, caption: 'To test fairly, a model is trained on the past, forecasts the next 14 days, and the process repeats eight times. The ensemble had the lowest error when it first learned from hourly prices.'},

@@ -486,6 +486,27 @@ Companies must publish outages of cables and power plants as market messages, fr
 
 `scripts/build_outage_test.py` checks whether this helps an hourly LightGBM model, retrained each year on earlier years (1,649 days, 2021 to 29 September 2025; `public/data/outage-test.json`). Average error changed by -0.20 EUR/MWh (95% interval -0.43 to 0.02), and by -0.12 with the outages of random other days. New cable outages of 500 MW or more did not move prices measurably against the forecast. Outages are therefore not a model input. The 15-minute model itself was not retrained with them.
 
+### A model for every stage
+
+`python scripts/collect_stages.py` collects hourly production, demand and cable flows (Energinet), Norway's reservoirs (NVE), Denmark's gas stores, and weather forecasts as issued two days ahead (Open-Meteo's archive, from February 2024). `python scripts/build_stage_test.py` then trains a model for each stage on earlier data only, adds its forecasts to an hourly price model, and writes `public/data/stage-test.json`. `src/intraday_power_quant/stages.py` holds the rules for what was public at 11:30 the day before.
+
+**Known problem in the main forecast:** its wind, sun and total production forecasts are Energinet's day-ahead versions, published at 18:00, while the auction closes at 12:00. So the published accuracy (MAE 18.02) uses information a bidder did not have. Some "24 hours earlier" measurements were also too new for the afternoon hours, but limiting those made no difference in the hourly test.
+
+Hourly test, 428 days from July 2024 to September 2025, average price error in EUR/MWh:
+
+| The price model knows | Error | Change (95% interval) |
+| --- | --- | --- |
+| No forecast of wind or sun | 27.41 | |
+| Own wind and sun forecasts, from weather issued two days ahead | 20.66 | -6.75 (-8.24 to -5.33) |
+| Official wind and sun forecasts, too late to use | 20.81 | +0.14 (-0.38 to 0.73) |
+| Own, plus cable flows | 21.01 | +0.35 (0.04 to 0.64) |
+| Own, plus demand | 20.67 | +0.01 (-0.23 to 0.21) |
+| Own, plus reservoirs and gas | 21.02 | +0.35 (-0.03 to 0.76) |
+| Own, plus all three | 20.97 | +0.31 (-0.03 to 0.71) |
+| Own, plus all three from random other days | 20.66 | 0.00 (-0.27 to 0.25) |
+
+The first change is against no forecast, the others against the own forecasts. Only wind and sun are worth keeping. The official wind forecast is still the more accurate one (324 MW off with its usual error removed, against 370), but the price model does equally well with the earlier one. This has not been tested on the 15-minute forecast yet.
+
 ### Side project: oil stocks from space
 
 `public/oil.html` estimates the crude oil stored at Cushing, Oklahoma, from shadows inside 355 tanks with floating roofs. `scripts/build_oil_storage.py` collects the data (no keys needed) and `src/intraday_power_quant/oil_storage.py` holds the method.
