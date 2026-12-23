@@ -28,17 +28,19 @@ FIRST_WEEK = "2024-02-25"
 MODEL = "ecmwf_ifs025"
 
 
-def ask(url: str) -> dict:
-    for wait in (5, 65, 65, 65, 0):
+def ask(url: str) -> list[dict]:
+    """The answer, trying again when the connection drops or the limit for one minute is reached."""
+    for attempt in range(1, 16):
         try:
-            with urlopen(Request(url, headers={"Accept": "application/json"}), timeout=45) as response:  # noqa: S310
+            with urlopen(Request(url, headers={"Accept": "application/json"}), timeout=60) as response:  # noqa: S310
                 return json.loads(response.read())
-        except OSError as error:  # a dropped connection, or over the limit for one minute
-            reason = error.read()[:300].decode() if isinstance(error, HTTPError) else str(error)
-            if not wait or "Daily" in reason:
+        except OSError as error:
+            limited = isinstance(error, HTTPError)
+            reason = error.read()[:300].decode() if limited else str(error)
+            if attempt == 15 or "Daily" in reason or "Hourly" in reason:
                 raise RuntimeError(reason) from error
-            print("Waiting:", reason, flush=True)
-            time.sleep(wait)
+            print("Trying again:", reason, flush=True)
+            time.sleep(65 if limited else 10)
     raise AssertionError
 
 
@@ -47,10 +49,14 @@ def collect(first: pd.Timestamp, last: pd.Timestamp) -> pd.DataFrame:
     names = [f"{name}_previous_day{day}" for name in ("precipitation", "temperature_2m") for day in range(1, 6)]
     weeks = pd.date_range(first, last, freq="7D")
     rows = []
-    for number, (_, latitude, longitude, _, _, height) in enumerate(PLACES):
-        hourly = ask("https://previous-runs-api.open-meteo.com/v1/forecast?" + urlencode({
-            "latitude": latitude, "longitude": longitude, "elevation": height, "models": MODEL, "hourly": ",".join(names),
-            "start_date": (first + pd.Timedelta(days=3)).date(), "end_date": (last + pd.Timedelta(days=8)).date()}))["hourly"]
+    answers = ask("https://previous-runs-api.open-meteo.com/v1/forecast?" + urlencode({
+        "latitude": ",".join(str(place[1]) for place in PLACES), "longitude": ",".join(str(place[2]) for place in PLACES),
+        "elevation": ",".join(str(place[5]) for place in PLACES), "models": MODEL, "hourly": ",".join(names),
+        "start_date": (first + pd.Timedelta(days=3)).date(), "end_date": (last + pd.Timedelta(days=8)).date()}, safe=","))
+    if len(answers) != len(PLACES):
+        raise ValueError("Not every place was answered.")
+    for number, answer in enumerate(answers):
+        hourly = answer["hourly"]
         table = pd.DataFrame({name: hourly[name] for name in names}, pd.to_datetime(hourly["time"]), dtype=float)
         for week in weeks:
             for day in range(1, 6):
@@ -60,7 +66,6 @@ def collect(first: pd.Timestamp, last: pd.Timestamp) -> pd.DataFrame:
                 rain, warmth = part[f"precipitation_previous_day{day}"], part[f"temperature_2m_previous_day{day}"]
                 if len(part) == 24 and rain.notna().all() and warmth.notna().all():
                     rows.append((week.date().isoformat(), day, number, round(rain.sum(), 1), round(warmth.mean(), 1)))
-        time.sleep(3)
     return pd.DataFrame(rows, columns=["week_end", "day", "place", "rain", "warmth"])
 
 
@@ -77,3 +82,5 @@ if __name__ == "__main__":
         old.sort_values(["week_end", "day", "place"]).to_csv(FILE, index=False)
         print(first.date(), end.date(), len(new), flush=True)
         first = end + pd.Timedelta(days=7)
+        if first <= last:
+            time.sleep(65)  # stay under the limit for one minute
