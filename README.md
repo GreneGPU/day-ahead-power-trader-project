@@ -413,24 +413,36 @@ The website's backtests run on **walk-forward out-of-sample forecasts** for 13 N
 ```powershell
 pip install -e ".[training]"
 python scripts/repair_demand.py
-python -m intraday_power_quant.cli walk-forward --data-dir data/processed --output-dir outputs/walk_forward
+python scripts/collect_stages.py
+python scripts/build_in_time_data.py
+python -m intraday_power_quant.cli walk-forward --data-dir data/in_time --output-dir outputs/walk_forward
 python scripts/export_walk_forward.py
-python scripts/build_price_ranges.py
 python scripts/enrich_deployment_features.py
+python scripts/build_price_ranges.py
 python scripts/import_imbalance_prices.py --from-api
-python scripts/export_formula_features.py data/processed/final_15min_day_ahead_safe_modeling_dataset.csv
+python scripts/export_formula_features.py data/in_time/final_15min_day_ahead_safe_modeling_dataset.csv
 python scripts/build_saved_comparisons.py
 python scripts/build_range_trading.py
 python scripts/build_story.py
 ```
 
-`data/raw` needs the thesis modeling datasets with ISO timestamps (the thesis CSVs are day-first, `dd-mm-yy HH:MM`). Energinet's `Forecasts_Hour` has no DK1 data for 22–24 November 2025; those 72 hours of day-ahead wind/solar features come from the modeling dataset's own forecasts and are flagged in `deployment_data/manifest.json`.
+`data/raw` needs the thesis modeling datasets with ISO timestamps (the thesis CSVs are day-first, `dd-mm-yy HH:MM`).
 
 ### Demand correction (22 December 2026)
 
 In the 15-minute dataset, demand ran ahead of time: hours that repeat the one before were missing, so every later value landed too early. The day-ahead demand forecast lost 15 hours between October and March and the actual demand 4 hours at the clock change on 26 October. `scripts/repair_demand.py` finds the gaps by comparing daily shapes with correctly timed series (Energy-Charts' forecast for all of Denmark, CC BY 4.0, and settled DK1 consumption) and writes a corrected copy to `data/processed`; the original is unchanged. On older, correctly timed data with 16 hours removed at random, it put 95% to 99% of hours back in the right place. The correction is an estimate until the columns are downloaded again from ENTSO-E.
 
-All forecasts were retrained on the corrected data. The main forecast's MAE went from 18.48 to 18.02 EUR/MWh (95% interval for the change -1.4 to 0.2, so not a clear gain). The hourly training data before October 2025 is not affected. The SARIMAX, LSTM and CNN-LSTM rows come from the thesis and were not rerun.
+All forecasts were retrained on the corrected data. The main forecast's MAE went from 18.48 to 18.02 EUR/MWh (95% interval for the change -1.4 to 0.2, so not a clear gain). The hourly training data before October 2025 is not affected. (These scores still used wind and sun forecasts that came out too late, see below.) The SARIMAX, LSTM and CNN-LSTM rows come from the thesis and were not rerun.
+
+### Only what was known before the auction (23 December 2026)
+
+The day-ahead auction closes at 12:00. Energinet's day-ahead wind, sun and total production forecasts come out at 18:00, and some "24 hours earlier" measurements had not happened yet for the afternoon hours. `scripts/build_in_time_data.py` writes a copy of the modeling data to `data/in_time` without them:
+
+* **Wind and sun** come from the project's own models, trained every month on earlier data, from weather forecasts issued two days ahead (Open-Meteo). Before May 2024 the official forecasts remain, for learning only; no test interval uses them. The trading rules use the same forecasts.
+* **Expected total production** is dropped.
+* **Measurements** from 11:00 onwards the day before are replaced by those one day older, and gas prices by the day before that. Measured wind and demand come from settled data, which in practice is published later than the real-time readings a bidder would use.
+
+These choices were fixed before the retraining was run. The main forecast's MAE went from 18.02 to 20.16 EUR/MWh (95% interval for the change 0.95 to 3.54). The SARIMAX, LSTM and CNN-LSTM rows come from the thesis and still use the late forecasts.
 
 ### Choosing the forecast without hindsight
 
@@ -439,13 +451,13 @@ The website's `Prediction` series is the **walk-forward champion**, chosen per b
 * **Nested selection:** the candidate (hourly baseline, TL residual average, TL residual stacking, direct 15-minute) with the lowest MAE on all *earlier* blocks' out-of-sample forecasts; the first block uses the configured champion.
 * **Training-CV gate:** a model trained on 15-minute data may only be champion if its time-series cross-validated MAE on that block's *training* data beats the hourly baseline's; otherwise the block falls back to the baseline.
 
-Result: the hourly baseline is champion in all 8 blocks (MAE 18.02 EUR/MWh), and it also has the lowest error overall: TL pure stacking scores 18.34, the configured TL average 20.03 and the direct 15-minute ensemble 22.51. The transfer models failed the gate in all 8 blocks. The gate is conservative (its early CV folds train on little data). A **candidate rule**, the same gate measured on the last 2 CV folds only, is evaluated alongside without being adopted: it passes the residual model in blocks 2 and 4 and picks the TL average in block 2, where that did worse (27.53 against 16.51), so its overall error is higher (19.40). Its per-block decisions are recorded (`Candidate_Champion` in `walk_forward_blocks.csv`, `candidate_champions` in the deployment manifest) so it can be validated on future data before replacing the official rule. The ungated transfer forecast remains available as `Transfer_Residual_Prediction`. Per-block champions, gate errors and train-CV vs test errors are written to `outputs/walk_forward/walk_forward_blocks.csv`.
+Result: the hourly baseline is champion in 7 of 8 blocks and the TL average in block 5, which gives an MAE of 20.16 EUR/MWh. Looking back, the TL average alone would have been best (18.60), ahead of TL pure stacking (19.36), the hourly baseline (20.31) and the direct 15-minute ensemble (21.68), but that was not known beforehand, so it is not the main forecast. A **candidate rule**, the same gate measured on the last 2 CV folds only, is evaluated alongside without being adopted. It picks the TL average in blocks 5 to 8 and scores 18.82, better than the official rule here; with the earlier inputs it did worse (19.40 against 18.02), so it stays a candidate until there is new data to test it on. Its per-block decisions are recorded (`Candidate_Champion` in `walk_forward_blocks.csv`, `candidate_champions` in the deployment manifest). The ungated transfer forecast remains available as `Transfer_Residual_Prediction`. Per-block champions, gate errors and train-CV vs test errors are written to `outputs/walk_forward/walk_forward_blocks.csv`.
 
 ### Price range
 
 `src/intraday_power_quant/price_range.py` puts a range around the main forecast: the forecast plus the spread of its own earlier errors within two hours of the same time of day, where an error 21 days old counts half as much as yesterday's. Day D only uses errors from days before D, all of which are published before D's auction closes. The first 21 days have no range. `python scripts/build_price_ranges.py` writes `deployment_data/price_ranges.csv.gz` and `price_range_check.json`; run it whenever the forecasts change. `GET /api/price-range?days=40` returns the low (10%), middle and high (90%) price in DKK/MWh with the check.
 
-On 91 unseen days the 80% range held 79.3% of prices (95% interval 75% to 83%, resampling whole days). It is slightly too narrow on calm days (76%) and too wide on windy days (83%). The same recipe around "tomorrow repeats today" needs a range 61% wider. The recipe's settings were picked after comparing 13 variants on these same days; their scores were close (this was before the demand correction below; the recipe was kept unchanged), but the check is not fully independent of that choice. The range is only for the main forecast, and it does not foresee rare price spikes.
+On 91 unseen days the 80% range held 79.7% of prices (95% interval 76% to 84%, resampling whole days). It is slightly too narrow on calm days (77%) and too wide on windy days (83%). The same recipe around "tomorrow repeats today" needs a range 39% wider. The recipe's settings were picked after comparing 13 variants on these same days; their scores were close (this was before the demand correction below; the recipe was kept unchanged), but the check is not fully independent of that choice. The range is only for the main forecast, and it does not foresee rare price spikes.
 
 ### Risk before the day
 
@@ -454,7 +466,7 @@ On 91 unseen days the 80% range held 79.3% of prices (95% interval 75% to 83%, r
 * **Forecast:** what the forecast says the plan will make, plus how far the rule's earlier days ended from that, scaled by plan size.
 * **Past prices:** today's plan at the prices of each earlier day (historical simulation, the usual method).
 
-Adding the price range's errors directly to the plan was tried first and rejected: rules that buy the cheapest forecast hours pick the hours where the forecast is most wrong, and results fell past the 1 in 10 limit on 17% of trader days. With the forecast method above it is 9% for both the trader and battery rules, and 4% to 5% for the 1 in 20 limit. Scored on how well the limits fit (quantile loss, about 90 days), it beats past prices by about 10% for the battery rules but is about 30% worse for the trader rules, which only depend on price changes within the day. Rules with fewer than 15 checked days show no limits.
+Adding the price range's errors directly to the plan was tried first and rejected: rules that buy the cheapest forecast hours pick the hours where the forecast is most wrong, and results fell past the 1 in 10 limit on 17% of trader days. With the forecast method above it is 9% to 10% for both the trader and battery rules, and 5% to 6% for the 1 in 20 limit. Scored on how well the limits fit (quantile loss, about 90 days), it beats past prices by 6% to 11% for the battery rules but is about 23% worse for the trader rules, which only depend on price changes within the day. Rules with fewer than 15 checked days show no limits.
 
 `POST /api/custom-strategy/risk` takes the same request as `/api/custom-strategy` and always checks the whole history, without the daily loss limit. The front page shows it under *How much could it lose in a day?*
 
@@ -462,8 +474,8 @@ Adding the price range's errors directly to the plan was tried first and rejecte
 
 `scripts/build_range_trading.py` tests on the 91 days with a range whether the range improves trading (`public/data/range-trading.json`, shown on the benchmarks page):
 
-* **Battery plan:** the best plan for the day at the middle price, moved a set share towards the bad end of the range. At 25% it earned 962,193 DKK against 978,635 for the plain forecast, and losing days fell from 30% to 20%. The 95% interval for the profit difference is -175,000 to 111,000 DKK, so only the lower risk is clear. All four levels are shown; without extra caution it earned most (1,018,107), but with 34% losing days. A few other ways to use the range were also tried on these days, and gave similar results.
-* **Fixed rules:** skip a trade when the day's average price lies inside the 80% range. For the trader no rule clearly earned more and 8 of 12 clearly earned less. For the battery, 3 of 10 clearly earned more. Trading smaller instead of skipping (trader only) did not help either.
+* **Battery plan:** the best plan for the day at the middle price, moved a set share towards the bad end of the range. At 25% it earned 1,028,537 DKK against 1,034,514 for the plain forecast, and losing days fell from 32% to 15%. The 95% interval for the profit difference is -144,000 to 112,000 DKK, so only the lower risk is clear. All four levels are shown; without extra caution it earned most (1,088,055), but with 30% losing days. A few other ways to use the range were tried on these days with the earlier forecast, and gave similar results.
+* **Fixed rules:** skip a trade when the day's average price lies inside the 80% range. For the trader no rule clearly earned more and 8 of 12 clearly earned less. For the battery, 2 of 10 clearly earned more. Trading smaller instead of skipping (trader only) did not help either.
 
 `GET /api/forecast.csv` returns the forecast, its range and the actual price for use in another model.
 
@@ -490,7 +502,7 @@ Companies must publish outages of cables and power plants as market messages, fr
 
 `python scripts/collect_stages.py` collects hourly production, demand and cable flows (Energinet), Norway's reservoirs (NVE), Denmark's gas stores, and weather forecasts as issued two days ahead (Open-Meteo's archive, from February 2024). `python scripts/build_stage_test.py` then trains a model for each stage on earlier data only, adds its forecasts to an hourly price model, and writes `public/data/stage-test.json`. `src/intraday_power_quant/stages.py` holds the rules for what was public at 11:30 the day before.
 
-**Known problem in the main forecast:** its wind, sun and total production forecasts are Energinet's day-ahead versions, published at 18:00, while the auction closes at 12:00. So the published accuracy (MAE 18.02) uses information a bidder did not have. Some "24 hours earlier" measurements were also too new for the afternoon hours, but limiting those made no difference in the hourly test.
+This test is what led to the main forecast's change to inputs known in time, described above.
 
 Hourly test, 428 days from July 2024 to September 2025, average price error in EUR/MWh:
 
@@ -505,7 +517,7 @@ Hourly test, 428 days from July 2024 to September 2025, average price error in E
 | Own, plus all three | 20.97 | +0.31 (-0.03 to 0.71) |
 | Own, plus all three from random other days | 20.66 | 0.00 (-0.27 to 0.25) |
 
-The first change is against no forecast, the others against the own forecasts. Only wind and sun are worth keeping. The official wind forecast is still the more accurate one (324 MW off with its usual error removed, against 370), but the price model does equally well with the earlier one. This has not been tested on the 15-minute forecast yet.
+The first change is against no forecast, the others against the own forecasts. Only wind and sun are worth keeping. The official wind forecast is still the more accurate one (324 MW off with its usual error removed, against 370), but the price model does equally well with the earlier one. On the 15-minute forecast the change did cost accuracy (18.02 to 20.16).
 
 ### Side project: oil stocks from space
 
@@ -534,11 +546,11 @@ The comparison also includes the **Strategy Lab's ready-made strategies** (tagge
 
 The site is written for someone arriving from a CV. The front page (`public/index.html`) has four parts: who built it and why (with the film), three findings, one strategy test, and expandable rows for everything else. `/benchmarks.html` shows a ranking, the selected strategy, and the same kind of expandable rows. Rows only do their calculations while open.
 
-Visible wording is plain: *Trader* is the Prop proxy setup, *Battery owner* the battery setup, and *Is it skill or luck?* the robustness and significance checks described below. The style is deliberately simple: `public/site.css` holds a dark page with light text, one blue, green for buying and red for selling, system fonts, and thin lines between parts. Chart and film colours are set in `strategy-lab.js`, `benchmarks.html` and `intro-film.js`. Planned work is in [CHECKLIST.md](CHECKLIST.md). The three findings are typed into the page (forecast error 18.5 against 25.2 EUR/MWh for repeating the same time yesterday, the ensemble with the lowest error of the model families, the clock-only rule ahead on 92 of 112 days), so update them when the data changes.
+Visible wording is plain: *Trader* is the Prop proxy setup, *Battery owner* the battery setup, and *Is it skill or luck?* the robustness and significance checks described below. The style is deliberately simple: `public/site.css` holds a dark page with light text, one blue, green for buying and red for selling, system fonts, and thin lines between parts. Chart and film colours are set in `strategy-lab.js`, `benchmarks.html` and `intro-film.js`. Planned work is in [CHECKLIST.md](CHECKLIST.md). The three findings are typed into the page (forecast error 20.2 against 25.2 EUR/MWh for repeating the same time yesterday, the ensemble with the lowest error of the model families, the clock-only rule ahead on 92 of 112 days), so update them when the data changes.
 
 ## Introduction film
 
-The landing page's hero holds a 64-second animated introduction (`public/intro-film.js`, `public/intro-film.css`): gather, clean, model, train, validate, trade. The train chapter shows how the four model families (tree ensembles, SARIMAX, LSTM, CNN-LSTM) were each trained two ways: directly on 15-minute data, and with transfer learning from a model trained first on the hourly history, neural networks included. It is drawn on a canvas as a pure function of time rather than shipped as a video file, so it stays sharp at any size, weighs a few kilobytes and can be edited as code. It has a play/pause button, chapter buttons, and a caption per chapter that says the same in words; the Model and Train chapters state the central idea outright: patterns are learnt on the hourly market and adapted to the 15-minute market; it plays while on screen and waits on a finished frame for visitors who prefer reduced motion. The figures in it (47,066 hourly rows, 14,108 quarter-hours, 76 features, 8 walk-forward blocks, the model errors) are typed into the script, so update them there when the data or models change.
+The landing page's hero holds a 64-second animated introduction (`public/intro-film.js`, `public/intro-film.css`): gather, clean, model, train, validate, trade. The train chapter shows how the four model families (tree ensembles, SARIMAX, LSTM, CNN-LSTM) were each trained two ways: directly on 15-minute data, and with transfer learning from a model trained first on the hourly history, neural networks included. It is drawn on a canvas as a pure function of time rather than shipped as a video file, so it stays sharp at any size, weighs a few kilobytes and can be edited as code. It has a play/pause button, chapter buttons, and a caption per chapter that says the same in words; the Model and Train chapters state the central idea outright: patterns are learnt on the hourly market and adapted to the 15-minute market; it plays while on screen and waits on a finished frame for visitors who prefer reduced motion. The figures in it (47,066 hourly rows, 14,108 quarter-hours, 75 inputs, 8 walk-forward blocks, the model errors) are typed into the script, so update them there when the data or models change.
 
 The benchmark dashboard opens in the trading setup last used in the Strategy Lab (Prop proxy or battery): the lab stores the choice on the device and adds `?setup=` to its benchmark links.
 

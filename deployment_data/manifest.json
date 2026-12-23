@@ -13,17 +13,11 @@
     "Transfer_Residual_Prediction"
   ],
   "feature_columns": [
-    "Wind_Offshore_DayAhead_MW",
-    "Wind_Onshore_DayAhead_MW",
     "Wind_Total_DayAhead_MW",
-    "Solar_DayAhead_MW",
-    "Wind_Total_Intraday_MW",
-    "Wind_Intraday_Revision_MW"
+    "Solar_DayAhead_MW"
   ],
-  "feature_source": "Energinet Forecasts_Hour, DK1",
-  "feature_source_url": "https://www.energidataservice.dk/tso-electricity/Forecasts_Hour",
-  "feature_gap_filled_hours": 72,
-  "feature_gap_fill_source": "Modeling dataset wind/solar day-ahead forecasts (hourly mean of 15-min values); intraday columns left empty",
+  "feature_source": "Own forecasts from weather forecasts issued two days ahead (Open-Meteo), DK1",
+  "feature_source_url": "https://open-meteo.com/en/docs/previous-runs-api",
   "imbalance_source": "Energinet Data Service ImbalancePrice, DK1",
   "imbalance_source_url": "https://www.energidataservice.dk/tso-electricity/ImbalancePrice",
   "imbalance_rows": 10744,
@@ -34,7 +28,7 @@
     "Hourly_Baseline",
     "Hourly_Baseline",
     "Hourly_Baseline",
-    "Hourly_Baseline",
+    "TL_Residual_Average",
     "Hourly_Baseline",
     "Hourly_Baseline",
     "Hourly_Baseline"
@@ -43,12 +37,12 @@
   "candidate_rule": "training-CV gate on the last 2 CV folds only (not adopted)",
   "candidate_champions": [
     "Hourly_Baseline",
+    "Hourly_Baseline",
+    "Hourly_Baseline",
+    "Hourly_Baseline",
     "TL_Residual_Average",
-    "Hourly_Baseline",
-    "Hourly_Baseline",
-    "Hourly_Baseline",
-    "Hourly_Baseline",
-    "Hourly_Baseline",
-    "Hourly_Baseline"
+    "TL_Residual_Average",
+    "TL_Residual_Average",
+    "TL_Residual_Average"
   ]
 }

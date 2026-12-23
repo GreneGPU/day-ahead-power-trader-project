@@ -2,8 +2,7 @@
 
 A quarter-hour's edge is how far its middle price lies from the day's average, and its uncertainty is the
 distance from the middle price to the bad end of the 80% range: the high price when buying, the low price
-when selling. Everything is known the day before, but the wind and sun forecast in the model comes out at 18:00,
-after the auction has closed at 12:00.
+when selling. Everything is known before the day-ahead auction.
 """
 from __future__ import annotations
 

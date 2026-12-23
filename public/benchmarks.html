@@ -192,7 +192,7 @@
     <h3>How far off each stage model is, MW</h3>
     <div class="table-wrap"><table><thead><tr><th>Stage</th><th class="num">My model</th><th class="num">Official forecast</th><th class="num">Same as two days before</th></tr></thead><tbody id="stageRows"></tbody></table></div>
     <p class="note" id="stageNote"></p>
-    <p class="note">My models only use what was public by 11:30 the day before, including weather forecasts issued two days ahead. This is a separate hourly test, not the 15-minute forecast on this site. Sources: Energinet, NVE, <a href="https://open-meteo.com/">Open-Meteo</a>.</p>
+    <p class="note">My models only use what was public by 11:30 the day before, including weather forecasts issued two days ahead. This is a separate hourly test. The 15-minute forecast on this site now uses the same wind and sun forecasts. Sources: Energinet, NVE, <a href="https://open-meteo.com/">Open-Meteo</a>.</p>
   </div></details>
 
   <details class="more" id="access"><summary><b>Use it from a program or an AI assistant</b><span>Web addresses and an MCP server</span></summary><div class="body">
@@ -211,7 +211,7 @@
   <details class="more"><summary><b>How accurate are the forecasts?</b><span>All the models I tested, including the neural networks</span></summary><div class="body">
     <p class="note">The first six were tested on the same 112 days. SARIMAX, LSTM and CNN-LSTM come from the earlier thesis comparison, so compare those within a pair.</p>
     <div class="table-wrap"><table class="model-table"><thead><tr><th>Model</th><th>Type</th><th>Source</th><th class="num">Inputs</th><th class="num">MAE, EUR</th><th class="num">RMSE, EUR</th><th class="num">sMAPE</th><th class="num">R²</th><th class="num">Coverage</th></tr></thead><tbody id="modelRows"></tbody></table></div>
-    <p class="note">One input was too new: the official wind and sun forecast comes out at 18:00 the day before, but the auction closes at 12:00. A real bid would have had to use an earlier forecast. <a href="#stage-test">I tested what that changes</a>.</p>
+    <p class="note">The first six only use what was public before the auction closed at 12:00 the day before. Until 23 December 2026 they used the official wind and sun forecast, which comes out at 18:00. Replacing it with <a href="#stage-test">my own, made in time</a>, raised the main forecast&#8217;s error from 18.0 to 20.2. The SARIMAX and neural network rows still use the late one.</p>
     <p class="note">In December 2026 I corrected a timing fault in the demand data and retrained the tree models. The SARIMAX and neural network rows are from before that, on their own test period.</p>
   </div></details>
 </main>

@@ -280,7 +280,7 @@ def test_saved_comparisons_are_available_without_recalculation() -> None:
         assert len(payload["strategies"]) == expected_count + lab_count  # plus the Strategy Lab presets
         assert payload["request"]["days"] == 40  # matches the dashboard's default history window
         if setup == "battery":
-            assert math.isclose(_benchmark_rows(payload)[0]["Cashflow"], 309354.599364, rel_tol=1e-9)
+            assert math.isclose(_benchmark_rows(payload)[0]["Cashflow"], 343985.269317, rel_tol=1e-9)
         assert all(len(row["Walk_Forward_Blocks"]) == 2 for row in _benchmark_rows(payload))
         assert set(payload["strategy_series"]) == {
             row["Strategy"] for row in payload["strategies"]

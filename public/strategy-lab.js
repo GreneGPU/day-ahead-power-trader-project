@@ -110,7 +110,7 @@
   }
   const caveats={
     trader:'These are paper profits, useful for comparing rules and not as expected returns. All prices for a day are set in one auction the day before, so nobody could buy at 10:00 and sell at 10:15 at these prices.',
-    battery:'A battery could trade at these prices by bidding in the auction the day before, though the wind and sun forecast used here comes out a few hours too late for that. Grid and trading fees are included, but not what the battery costs or how it wears.'};
+    battery:'A battery could trade at these prices by bidding in the auction the day before. Grid and trading fees are included, but not what the battery costs or how it wears.'};
   // One sentence with the result of the whole test, so nobody has to wait for the replay.
   function outcome(run) {
     const days=dailyPnl(run), total=Math.round(run.intervals.at(-1).Cumulative_Cashflow), down=days.filter(value=>value<0).length;

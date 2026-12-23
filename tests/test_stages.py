@@ -89,3 +89,25 @@ def test_gas_in_store_is_two_days_old_and_compared_with_earlier_years():
     first = known["gas_stored"][known["gas_stored"] == 9999].index[0].tz_convert(stages.DANISH)
     assert first == pd.Timestamp("2024-06-11", tz=stages.DANISH)
     assert known["gas_against_usual"].iloc[0] == 2024 - 2019.5  # the middle of 2016 to 2023
+
+
+@pytest.mark.parametrize("per_hour", [1, 4])
+def test_the_modeling_data_holds_nothing_from_after_the_auction(per_hour):
+    index = pd.date_range("2024-01-01", periods=24 * 20 * per_hour, freq=f"{60 // per_hour}min", tz="UTC")
+    clock, day = np.arange(len(index), dtype=float), 24 * per_hour
+    frame = pd.DataFrame({"HourUTC": index.astype(str), "price_DK1": clock}, index)
+    for name in stages.LATE:
+        frame[name] = 1e9
+    for name in [*stages.MEASURED, "gas_price"]:
+        for back in (day, 2 * day):
+            frame[f"{name}_lag_{back}"] = clock - back
+    for name in [*stages.MEASURED_ONCE, *stages.GAS]:
+        frame[name.replace("lag24", f"lag{day}")] = clock - day
+    hours = pd.date_range("2023-12-31", "2024-01-22", freq="h", tz="UTC")
+    own = pd.DataFrame({"wind": -1.0, "sun": -2.0}, hours)
+    found = stages.only_known_in_time(frame, own, per_hour).iloc[3 * day:]
+    assert (found["wind_total_fc"] == -1).all() and (found["renewable_total_fc"] == -3).all() and "gen_fc" not in found
+    local = found.index.tz_convert(stages.DANISH)
+    since_midnight = (local.hour * 60 + local.minute) // (60 // per_hour)
+    cutoff = clock[3 * day:] - since_midnight - day + stages.LAST_KNOWN_HOUR * per_hour
+    assert (found.drop(columns=["HourUTC", "price_DK1"]).max(axis=1) < cutoff).all()

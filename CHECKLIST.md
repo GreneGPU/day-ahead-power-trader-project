@@ -45,7 +45,7 @@ A box is ticked when the step works, is tested, and is live. Steps are in build 
 - [x] Storage: Norway's water reservoirs and Denmark's gas stores (Sweden's reservoirs not included)
 - [x] Demand: consumption
 - [x] For each: score against the official forecast where there is one, and keep it only if it helps the price forecast (cables, storage and demand did not)
-- [ ] Retrain the 15-minute forecast on inputs that were all public before the auction
+- [x] Retrain the 15-minute forecast on inputs that were all public before the auction
 
 ## 8. Access for programs and AI agents
 - [x] Documented address that returns the forecast, range and risk

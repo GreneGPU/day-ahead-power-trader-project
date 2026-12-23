@@ -97,3 +97,32 @@ def reservoir_known(levels: pd.DataFrame, index: pd.DatetimeIndex) -> pd.DataFra
     table.index = pd.DatetimeIndex(levels.index).tz_localize(DANISH) + pd.DateOffset(days=5)
     table = table.sort_index()
     return table.reindex(index.tz_convert(DANISH), method="ffill").set_axis(index)
+
+
+def only_known_in_time(frame: pd.DataFrame, own: pd.DataFrame, rows_per_hour: int = 1) -> pd.DataFrame:
+    """The modeling data with everything that came out after the auction replaced, same column names.
+
+    ``own`` holds the hourly wind and sun forecasts made in time. Where they do not exist yet the late official
+    ones stay, which is only allowed for data a model learns from. ``frame`` is indexed by time.
+    """
+    index, day, two = frame.index, 24 * rows_per_hour, 48 * rows_per_hour
+    late = index.tz_convert(DANISH).hour >= LAST_KNOWN_HOUR
+    found = frame.drop(columns=["gen_fc", "wind_offshore_fc", "wind_onshore_fc"])  # only the total is forecast in time
+    hours = index.floor("h")
+    for column, name in (("wind_total_fc", "wind"), ("solar_fc", "sun")):
+        found[column] = own[name].reindex(hours).set_axis(index).fillna(frame[column])
+    found["renewable_total_fc"] = found["wind_total_fc"] + found["solar_fc"]
+    if rows_per_hour > 1:  # how fast each is changing around the hour, because the forecasts themselves are hourly
+        for column, name in (("wind_change_fc", "wind"), ("solar_change_fc", "sun")):
+            change = (own[name].shift(-1) - own[name].shift(1)) / 2
+            found[column] = change.reindex(hours).set_axis(index)
+    for name in MEASURED:
+        if f"{name}_lag_{day}" in found:
+            found.loc[late, f"{name}_lag_{day}"] = found.loc[late, f"{name}_lag_{two}"]
+    found[f"gas_price_lag_{day}"] = found[f"gas_price_lag_{two}"]
+    for names, rows in ((MEASURED_ONCE, late), (GAS, np.ones(len(index), bool))):
+        for name in names:
+            column = name.replace("lag24", f"lag{day}")
+            older = earlier(frame[column], index, 24).fillna(frame[column])  # the first day has nothing older
+            found.loc[rows, column] = older[rows]
+    return found

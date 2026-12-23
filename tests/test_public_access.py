@@ -34,9 +34,19 @@ def test_forecast_for_a_day_has_version_range_and_actual():
 def test_risk_and_accuracy():
     risk = client.get("/api/risk", params={"trade_as": "battery"}).json()
     assert [row["chance"] for row in risk["limits"]] == [0.1, 0.05] and risk["limits"][1]["limit"] <= risk["limits"][0]["limit"]
-    assert client.get("/api/risk", params={"rule": "Wind fade", "trade_as": "battery"}).json()["limits"] is None
     assert "Choose one of" in client.get("/api/risk", params={"rule": "nope"}).json()["detail"]
-    assert client.get("/api/accuracy").json()["average_miss"] == pytest.approx(18.02)
+    assert client.get("/api/accuracy").json()["average_miss"] == pytest.approx(20.16)
+
+
+def test_no_risk_limits_for_a_rule_with_too_few_days(monkeypatch):
+    import api.index
+    from intraday_power_quant import forecast_risk
+
+    monkeypatch.setattr(forecast_risk, "MIN_CHECKED_DAYS", 10_000)
+    api.index._rule_risk.cache_clear()
+    answer = client.get("/api/risk", params={"rule": "Residual demand", "trade_as": "battery"}).json()
+    api.index._rule_risk.cache_clear()  # the patched answer must not reach other tests
+    assert answer["limits"] is None and "too few days" in answer["note"]
 
 
 def test_current_protocol():
