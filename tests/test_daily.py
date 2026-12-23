@@ -149,7 +149,7 @@ def test_one_dropped_connection_is_tried_again_but_a_refusal_is_not(monkeypatch)
 
     monkeypatch.setattr(collect_daily, "ask", ask)
     monkeypatch.setattr(collect_daily.time, "sleep", waits.append)
-    assert collect_daily.fetch("https://example.test/a") == {"ok": True} and waits == [10, 20]
+    assert collect_daily.fetch("https://example.test/a") == {"ok": True} and waits == [5, 10]
     with pytest.raises(HTTPError):
         collect_daily.fetch("https://example.test/refused")
     assert len(calls) == 4

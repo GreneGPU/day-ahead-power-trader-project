@@ -26,17 +26,17 @@ QUARTERS_FROM = "2025-10-01"  # prices are set for each quarter-hour from this d
 AGAIN = 6  # days fetched once more, because late corrections happen
 
 
-def fetch(url: str, tries: int = 5):
+def fetch(url: str, tries: int = 6, timeout: float = 60):
     """Ask again after a dropped connection, a busy server or a limit, so that one hiccup does not cost the day."""
     for attempt in range(1, tries + 1):
         try:
-            return ask(url, timeout=60)
+            return ask(url, timeout=timeout)
         except OSError as error:  # covers timeouts, dropped connections and HTTP errors
             code = getattr(error, "code", None)
             if attempt == tries or (code is not None and code != 429 and code < 500):
                 raise
             told = re.search(rb"again in (\d+) seconds", error.read()) if code == 429 else None
-            wait = min(int(told.group(1)), 310) + 3 if told else 65 if code == 429 else 10 * attempt
+            wait = min(int(told.group(1)), 310) + 3 if told else 65 if code == 429 else 5 * attempt
             print(f"{url.split('?')[0]}: {error}, trying again in {wait} seconds", flush=True)
             time.sleep(wait)
 
@@ -110,7 +110,7 @@ def weather(tomorrow: date) -> pd.DataFrame:
         latitude, longitude = PLACES[place]
         hourly = fetch("https://previous-runs-api.open-meteo.com/v1/forecast?" + urlencode({
             "latitude": latitude, "longitude": longitude, "start_date": start, "end_date": tomorrow.isoformat(), "models": model,
-            "wind_speed_unit": "ms", "hourly": ",".join(f"{name}_previous_day2" for name in WEATHER)}))["hourly"]
+            "wind_speed_unit": "ms", "hourly": ",".join(f"{name}_previous_day2" for name in WEATHER)}), timeout=20)["hourly"]  # answers in 2 seconds, but some connections from GitHub hang
         times = pd.DatetimeIndex(pd.to_datetime(hourly["time"], utc=True))
         return pd.DataFrame({f"{place}_{short}_{model[:3]}": pd.Series(hourly[f"{name}_previous_day2"], times, dtype=float) for name, short in WEATHER.items()})
 
