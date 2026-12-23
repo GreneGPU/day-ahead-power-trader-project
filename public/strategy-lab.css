@@ -66,7 +66,7 @@
 .settings code{color:var(--ink);font:14px var(--mono)}
 .formula{margin-bottom:24px}
 .formula textarea{width:100%;min-height:48px;padding:11px 12px;border:1px solid var(--edge);border-radius:4px;background:var(--soft);color:var(--ink);font:16px/1.5 var(--mono);resize:vertical;field-sizing:content}
-.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .feature-guide h4{margin:18px 0 4px;color:var(--ink);font-size:15px}
 .feature-guide dl{margin:0}
 .feature-guide dt{margin-top:8px;color:var(--ink)}
@@ -127,19 +127,19 @@
 #pfNotes{margin-top:22px}
 
 @media (max-width:1000px){
-  .intro{grid-template-columns:1fr;gap:36px;padding:24px 0 56px}
-  .findings-list{grid-template-columns:1fr}
+  .intro{grid-template-columns:minmax(0,1fr);gap:36px;padding:24px 0 56px}
+  .findings-list{grid-template-columns:minmax(0,1fr)}
   .findings-list>*{padding-block:22px 26px}
   .findings-list>*+*{border-left:0;border-top:1px solid var(--line)}
-  .workbench{grid-template-columns:1fr;gap:28px}
-  .settings{grid-template-columns:1fr 1fr}
-  .numbers{grid-template-columns:1fr 1fr}
-  .rb-grid{grid-template-columns:1fr}
+  .workbench{grid-template-columns:minmax(0,1fr);gap:28px}
+  .settings{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .numbers{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .rb-grid{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:640px){
-  .lab-head{grid-template-columns:1fr;align-items:start}
+  .lab-head{grid-template-columns:minmax(0,1fr);align-items:start}
   #signalCanvas{height:300px}
-  .settings{grid-template-columns:1fr}
+  .settings{grid-template-columns:minmax(0,1fr)}
   .readings{gap:8px 28px}
   .replay-controls label:first-of-type{margin-left:0}
 }

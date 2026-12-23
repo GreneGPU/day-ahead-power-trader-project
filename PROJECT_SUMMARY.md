@@ -1,5 +1,7 @@
 # Project Summary
 
+> **Early record, before the corrections of December 2026.** The error figures below come from the first runs. Those used wind and sun forecasts that were published after the auction, and demand data with a timing fault. The current main forecast is off by **19.8 EUR/MWh** on average over 112 unseen days. See the README for the corrected results.
+
 ## What This Is
 
 `Day-Ahead Power Trading Project` is a portfolio-grade extension of the master-thesis notebook. It converts the one-cell notebook into a reusable Python project for 15-minute day-ahead DK1 electricity-price forecasting, transfer-learning evaluation, and forecast-driven flexibility simulation.
