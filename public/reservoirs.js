@@ -43,6 +43,23 @@
     });
     const picture=document.createElement('pre');picture.innerHTML=lines.join('\n');$('tanks').replaceChildren(picture);
   }
+  // One bar for the same week of every year, this year in white, and the usual level as a dashed line.
+  function everyYear(id,{years,usual},unit,write){
+    const figure=$(id),{year,level}=years,now=level.at(-1),top=Math.max(...level),less=year.filter((_,i)=>i<year.length-1&&level[i]<now),count=year.length;
+    const list=names=>names.length<2?String(names[0]):`${names.slice(0,-1).join(', ')} and ${names.at(-1)}`,step=top?100/top:0;
+    figure.querySelector('span').textContent=`${!less.length?`This year is the lowest since ${year[0]}.`:less.length===count-1?`This year is the highest since ${year[0]}.`:less.length<5?`Since ${year[0]}, only ${list(less)} ${less.length>1?'were':'was'} lower.`:`${less.length} of the ${count-1} years before were lower.`} The dashed line is the usual level.`;
+    const bars=year.map((name,i)=>{const bar=document.createElement('div'),mark=document.createElement('i');
+      bar.style.setProperty('--h',`${level[i]*step}%`);bar.append(mark);if(i===count-1)bar.className='now';
+      if(i===count-1||i===0||(name%5===0&&i>2&&i<count-3)){const label=document.createElement('small');label.textContent=name;bar.append(label)}return bar});
+    const line=document.createElement('hr');line.style.setProperty('--h',`${usual.at(-1)*step}%`);
+    // One label above the bars: this year's value, or the year pointed at. Kept inside the chart at both ends.
+    const plot=figure.querySelector('.bars'),label=document.createElement('b');plot.replaceChildren(...bars,line,label);
+    const say=i=>{label.textContent=`${year[i]}: ${write(level[i])} ${unit}`;const middle=bars[i].offsetLeft+bars[i].offsetWidth/2;label.style.left=`${Math.max(0,Math.min(plot.clientWidth-label.offsetWidth,middle-label.offsetWidth/2))}px`};
+    const pick=event=>{const i=bars.indexOf(event.target.closest('.bars div'));if(i>=0)say(i)};
+    plot.addEventListener('pointerover',pick);plot.addEventListener('click',pick);plot.addEventListener('pointerleave',event=>{if(event.pointerType==='mouse')say(count-1)});
+    addEventListener('resize',()=>say(count-1));say(count-1);document.fonts?.ready.then(()=>say(count-1));
+    figure.querySelector('tbody').replaceChildren(...year.map((name,i)=>{const row=document.createElement('tr');for(const text of [name,write(level[i])]){const cell=document.createElement('td');cell.textContent=text;row.append(cell)}return row}));
+  }
   const compare=(now,usual)=>Math.abs(now/usual-1)<.03?'about as much as usual':`${percent(Math.abs(now/usual-1))} ${now<usual?'less':'more'} than usual`;
   function table(id,rows){$(id).replaceChildren(...rows.map(cells=>{const row=document.createElement('tr');for(const cell of cells){const td=document.createElement('td'),[text,kind]=Array.isArray(cell)?cell:[cell,''];td.textContent=text;if(kind)td.className=kind;row.append(td)}return row}))}
   fetch('/data/reservoirs.json').then(response=>{if(!response.ok)throw new Error();return response.json()}).then(data=>{
@@ -57,6 +74,7 @@
     $('snowText').textContent=`This is next spring’s water. Where the lakes are, the snow held ${Math.round(lying)} mm of water on ${date(time(snow.last)+3*864e5)}, ${compare(lying,snow.usual.at(-1))} for the time of year.${lying<snow.low.at(-1)?' That is less than in any of the 20 years before.':''}`;
     const stock=gas.level.at(-1);
     $('gasText').textContent=`The two underground stores held ${one(stock)} TWh on ${date(time(gas.last))}, ${compare(stock,gas.usual.at(-1))} for the time of year. Gas often sets the power price when there is little wind.`;
+    everyYear('waterYears',water,'TWh',one);everyYear('snowYears',snow,'mm',value=>String(Math.round(value)));everyYear('gasYears',gas,'TWh',one);
     const first=scores[0],last=scores.at(-1);
     $('scoreSince').textContent=`${first.weeks} weeks since ${date(time(data.scored_since),{month:'long',year:'numeric'})}, as if made at the time`;
     $('scoreText').textContent=`One week ahead it is off by ${first.middle.toFixed(2)} TWh on average, against ${first.usual.toFixed(2)} for simply using the usual change. The weather forecast helps most in the first weeks. Eight weeks ahead it is ${last.middle.toFixed(2)} against ${last.usual.toFixed(2)}.${data.uses_weather_forecast?'':' No weather forecast could be fetched this week, so the forecast above was made without one.'}`;

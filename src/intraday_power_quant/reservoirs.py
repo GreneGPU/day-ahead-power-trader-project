@@ -29,6 +29,13 @@ def against_earlier_years(levels: pd.Series, least: int = 10) -> pd.DataFrame:
     return pd.DataFrame(found)
 
 
+def same_week(levels: pd.Series) -> pd.DataFrame:
+    """The level in the week of the newest one, for that year and each of the years it is compared with."""
+    week = week_of_year(levels.index)
+    own = levels[week == week[-1]][-(USUAL_YEARS + 1):]
+    return pd.DataFrame({"year": own.index.isocalendar().year.to_numpy(dtype=int), "level": own.to_numpy()})
+
+
 def forecasts(stored: pd.Series, ahead: int, known: pd.DataFrame, turned_out: pd.DataFrame | None = None, weather: pd.DataFrame | None = None) -> pd.DataFrame:
     """The forecast ``ahead`` weeks on from every week, made as if in that week. ``actual`` is empty while unknown.
 

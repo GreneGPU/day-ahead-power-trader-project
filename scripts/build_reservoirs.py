@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "src")]
 
 from intraday_power_quant.norway_weather import country, known_on_wednesday, measured, rest_forecast, rest_measured  # noqa: E402
-from intraday_power_quant.reservoirs import FIRST_SCORED_YEAR, WEEKS_AHEAD, against_earlier_years, forecasts, score  # noqa: E402
+from intraday_power_quant.reservoirs import FIRST_SCORED_YEAR, WEEKS_AHEAD, against_earlier_years, forecasts, same_week, score  # noqa: E402
 
 SHOWN_WEEKS = 104
 AREAS = {1: "South-east", 2: "South-west", 3: "Middle", 4: "North", 5: "West"}  # price areas NO1 to NO5
@@ -36,9 +36,10 @@ def numbers(values: pd.Series, digits: int = 2) -> list:
 
 def shown(levels: pd.Series, least: int) -> dict:
     """The last two years of weeks, next to the same weeks of the years before them."""
-    earlier = against_earlier_years(levels, least)
+    earlier, years = against_earlier_years(levels, least), same_week(levels)
     return {"first": levels.index[-SHOWN_WEEKS].date().isoformat(), "last": levels.index[-1].date().isoformat(),
-            "level": numbers(levels[-SHOWN_WEEKS:]), **{name: numbers(earlier[name][-SHOWN_WEEKS:]) for name in earlier}}
+            "level": numbers(levels[-SHOWN_WEEKS:]),
+            "years": {"year": years["year"].tolist(), "level": numbers(years["level"])}, **{name: numbers(earlier[name][-SHOWN_WEEKS:]) for name in earlier}}
 
 
 def build(water: pd.DataFrame, gas: pd.Series, places: dict[str, pd.DataFrame], issued: pd.DataFrame, today: pd.Timestamp) -> dict:

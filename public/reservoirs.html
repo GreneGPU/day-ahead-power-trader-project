@@ -27,12 +27,19 @@
     .part{padding-block:44px 52px}.part h2{font-size:24px}.part>p{margin-top:12px;max-width:68ch}.first{padding-top:34px}
     canvas{display:block;width:100%;height:340px;margin-top:22px}#snowChart,#gasChart{height:240px}
     .keys{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:10px;color:var(--muted);font-size:15px}.keys span{display:inline-flex;align-items:center;gap:7px}.keys i{width:16px;border-top:2px solid var(--c)}.keys .box{height:11px;border:0;background:var(--c)}.keys .dash{border-top-style:dashed}
+    .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+    .years{position:relative;margin:34px 0 0}.years figcaption b{display:block;color:var(--ink);font-weight:600}.years figcaption span{display:block;margin-top:4px;max-width:68ch}
+    .bars{position:relative;display:flex;height:150px;margin:42px 0 26px;border-bottom:1px solid var(--line)}
+    .bars div{position:relative;flex:1;min-width:0}.bars i{position:absolute;inset:auto 1px 0;max-width:26px;margin:auto;height:var(--h);border-radius:3px 3px 0 0;background:#70757f}.bars .now i{background:var(--ink)}.bars div:hover i{background:#a5a9b1}.bars .now:hover i{background:var(--ink)}
+    .bars small{position:absolute;top:calc(100% + 5px);left:50%;transform:translateX(-50%);color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}.bars .now small{color:var(--ink)}
+    .bars b{position:absolute;bottom:calc(100% + 8px);color:var(--ink);font-size:15px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums;pointer-events:none}
+    .bars hr{position:absolute;inset:auto 0 var(--h);margin:0;border:0;border-top:1.5px dashed #9fa0a3;pointer-events:none}
     .tanks-grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:28px 52px;align-items:center;margin-top:24px}
     #tanks{margin:0;container-type:inline-size}#tanks pre{margin:0;color:var(--muted);font:min(1.8cqw,15px)/1.12 var(--mono);white-space:pre}#tanks .w{color:#6f93c6}#tanks .t{color:#a9c8f5}#tanks .u{color:var(--signal)}#tanks .n{color:var(--ink)}
     .areas td small{color:var(--muted)}.areas .less{color:var(--sell)}.areas .more-water{color:var(--buy)}
     .body p+p,.body .table-wrap+p{margin-top:12px}.scores{max-width:760px;margin-top:14px}
     @media (max-width:1000px){.tanks-grid{grid-template-columns:minmax(0,1fr)}}
-    @media (max-width:640px){.page-head{padding-top:20px}canvas{height:270px}.figures{gap:12px 32px}}
+    @media (max-width:640px){.bars div:first-child small{left:0;transform:none}.bars .now small{left:auto;right:0;transform:none}.page-head{padding-top:20px}canvas{height:270px}.figures{gap:12px 32px}}
   </style>
 </head>
 <body>
@@ -66,6 +73,7 @@
     </div>
     <canvas id="waterChart" role="img" aria-label="Energy stored in Norway&#8217;s reservoirs over two years and the forecast, against earlier years"></canvas>
     <div class="keys" aria-hidden="true"><span><i style="--c:#f3f3ef"></i>Level, TWh</span><span><i class="dash" style="--c:#7aa7e8"></i>Forecast</span><span><i class="box" style="--c:rgba(122,167,232,.35)"></i>Likely range</span><span><i class="dash" style="--c:#9fa0a3"></i>Usual</span><span><i class="box" style="--c:#2a2d34"></i>Lowest to highest in 20 years</span></div>
+    <figure class="years" id="waterYears"><figcaption><b>The same week in every year</b><span></span></figcaption><div class="bars" aria-hidden="true"></div><div class="visually-hidden"><table><caption>Water in the same week of every year, TWh</caption><tbody></tbody></table></div></figure>
   </section>
 
   <section class="part band" aria-labelledby="areas-title">
@@ -83,6 +91,7 @@
     <p id="snowText"></p>
     <canvas id="snowChart" role="img" aria-label="Snow at Norway&#8217;s hydropower lakes over two years, against earlier years"></canvas>
     <div class="keys" aria-hidden="true"><span><i style="--c:#f3f3ef"></i>Snow, mm of water</span><span><i class="dash" style="--c:#9fa0a3"></i>Usual</span><span><i class="box" style="--c:#2a2d34"></i>Lowest to highest in 20 years</span></div>
+    <figure class="years" id="snowYears"><figcaption><b>The same week in every year</b><span></span></figcaption><div class="bars" aria-hidden="true"></div><div class="visually-hidden"><table><caption>Snow in the same week of every year, mm of water</caption><tbody></tbody></table></div></figure>
   </section>
 
   <section class="part band" aria-labelledby="gas-title">
@@ -90,6 +99,7 @@
     <p id="gasText"></p>
     <canvas id="gasChart" role="img" aria-label="Gas in Denmark&#8217;s two underground stores over two years, against earlier years"></canvas>
     <div class="keys" aria-hidden="true"><span><i style="--c:#f3f3ef"></i>Level, TWh</span><span><i class="dash" style="--c:#9fa0a3"></i>Usual</span><span><i class="box" style="--c:#2a2d34"></i>Lowest to highest since 2015</span></div>
+    <figure class="years" id="gasYears"><figcaption><b>The same week in every year</b><span></span></figcaption><div class="bars" aria-hidden="true"></div><div class="visually-hidden"><table><caption>Gas in the same week of every year, TWh</caption><tbody></tbody></table></div></figure>
   </section>
 
   <details class="more"><summary><b>How good is the forecast?</b><span id="scoreSince">As if made at the time</span></summary><div class="body">

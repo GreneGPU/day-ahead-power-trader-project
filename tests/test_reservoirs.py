@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from intraday_power_quant.norway_weather import LEAST_WEEKS, PLACES, known_on_wednesday, rest_forecast, rest_measured, series, water_in
-from intraday_power_quant.reservoirs import against_earlier_years, forecasts, score
+from intraday_power_quant.reservoirs import against_earlier_years, forecasts, same_week, score
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -115,6 +115,12 @@ def test_snow_answers_are_dated_and_gaps_are_empty():
     assert found.index[0] == pd.Timestamp("2026-12-10") and found.iloc[0] == 64.1 and np.isnan(found.iloc[1])
 
 
+def test_the_same_week_of_every_year_agrees_with_the_range(stored):
+    years, earlier = same_week(stored), against_earlier_years(stored).iloc[-1]
+    assert len(years) == 21 and years["year"].is_unique and years["level"].iloc[-1] == stored.iloc[-1]
+    assert years["level"][:-1].min() == earlier["low"] and years["level"][:-1].max() == earlier["high"]
+
+
 def test_a_missing_week_is_refused(stored, known):
     with pytest.raises(ValueError, match="gaps"):
         forecasts(stored.drop(stored.index[700]), 1, known.drop(stored.index[700]))
@@ -125,6 +131,9 @@ def test_published_data_is_complete():
     water = data["water"]
     assert len(water["level"]) == 104 and None not in water["level"] and 0 < water["level"][-1] < water["capacity"]
     assert [row["weeks_ahead"] for row in data["scores"]] == list(range(1, 9)) and len(water["coming"]["usual"]) == len(data["ahead"]) == 8
+    for name in ("water", "snow", "gas"):
+        part = data[name]
+        assert part["years"]["level"][-1] == part["level"][-1] and min(part["years"]["level"][:-1]) == part["low"][-1]
     assert len(data["snow"]["level"]) == 104 and None not in data["snow"]["level"]
     assert all(row["middle"] < row["usual"] < row["same"] for row in data["scores"])
     assert all(row["without"] < row["usual"] for row in data["longer"])
