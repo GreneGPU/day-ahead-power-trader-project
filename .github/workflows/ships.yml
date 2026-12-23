@@ -1,0 +1,37 @@
+# Once a week, after PortWatch publishes: new tanker counts for the page about energy ships.
+name: Energy ships
+
+on:
+  schedule:
+    - cron: "37 18 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: ships
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install "numpy>=1.26" pytest
+      - run: python scripts/build_ships.py
+      - run: python -m pytest -q tests/test_ships.py -k "weeks or published"
+        env:
+          PYTHONPATH: src
+      - name: Publish
+        run: |
+          if git diff --quiet -- public/data/straits.json; then echo "Nothing new."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Energy ships: new tanker counts" -- public/data/straits.json
+          git pull --rebase origin main
+          git push origin HEAD:main

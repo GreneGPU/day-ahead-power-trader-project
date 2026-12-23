@@ -68,3 +68,10 @@ Cushing, Oklahoma, stores much of the US crude oil in tanks with floating roofs.
 - [x] Compare with simply repeating last week's figure
 - [x] A page with the tanks, the estimate and the score
 - [x] Updates itself every day when there is a new clear image or official figure
+
+## 11. Side project: energy ships
+- [x] Live map of tankers in the northern Baltic
+- [x] Tankers a day through ten straits since 2019, updated every week
+- [x] Say what the signals miss, above all in the Strait of Hormuz
+- [ ] Tankers through the Great Belt (needs the Danish Maritime Authority's archive, which could not be reached)
+- [ ] Test whether tanker traffic helps to forecast anything

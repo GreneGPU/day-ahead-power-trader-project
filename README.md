@@ -550,6 +550,12 @@ The page updates itself: `.github/workflows/oil.yml` runs `python scripts/build_
 * **Score:** each of the 185 images since 2021 is estimated using only stock figures published before it. Average miss 2.3 million barrels, correlation 0.90. The last published figure misses by 1.2, so the images do not beat it, and adding them to it did not help. A figure from a year earlier misses by 8.4. If learning stops after 2022, the miss on later images is 3.5.
 * **Choices:** the shadow measure and penalty were chosen on 2018 to 2022, but first results for later years had already been seen by then.
 
+### Energy ships
+
+`public/ships.html` follows tankers. The live map comes from `GET /api/ships` (`src/intraday_power_quant/ships_now.py`): ships that report type 80 to 89 and were heard in the last hour by stations on the Finnish coast (Fintraffic / digitraffic.fi, CC BY 4.0). `scripts/build_ships.py` writes `public/data/straits.json`, weekly averages of the IMF PortWatch estimates of tankers a day through ten straits since 2019. `.github/workflows/ships.yml` runs it every Wednesday. It fetches the last 14 months and keeps the older weeks. `--map` rebuilds the dotted maps from Natural Earth.
+
+The counts miss ships that switch their signal off. In the Strait of Hormuz since March 2026 that makes them far too low, and the page says so. PortWatch data is under the IMF's terms: name the source, and ask the IMF before any commercial use.
+
 ### Why the front page and the benchmarks differ
 
 The same fixed rule gives the same result on both when the settings match (`tests/test_forecast_risk.py` checks this). By default only the period differs: the front page covers the last 30 days and the benchmarks the last 20. Neither uses a daily loss limit; both let you set one.

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Energy ships: tankers at sea right now. Jakob Grene</title>
+  <meta name="description" content="Tankers in the Baltic Sea right now, and how many pass Hormuz, Suez and other straits, from the position signals ships send.">
+  <link rel="canonical" href="https://greneportfolio.vercel.app/ships.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Jakob Grene">
+  <meta property="og:title" content="Where are the tankers?">
+  <meta property="og:description" content="Tankers in the Baltic Sea right now, and how many pass Hormuz, Suez and other straits, from the position signals ships send.">
+  <meta property="og:url" content="https://greneportfolio.vercel.app/ships.html">
+  <meta property="og:image" content="https://greneportfolio.vercel.app/share.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Wind turbines at sea, drawn in text characters">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%231d2327'/%3E%3Cpath d='M5 22l7-7 5 4 10-11' fill='none' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="preload" href="/fonts/Geist-Medium.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/site.css">
+  <script src="/analytics.js" defer></script>
+  <script src="/tables.js" defer></script>
+  <style>
+    .page-head{padding:40px 0 0}.page-head p{margin-top:14px;max-width:68ch;font-size:18px}
+    .live{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:28px 52px;margin-block:36px 56px}.live h2,.straits h2{font-size:24px}
+    svg{display:block;width:100%;height:auto}.land{fill:#454a54}svg text{fill:var(--muted);font-family:var(--font)}
+    #seaMap{margin-top:14px}#seaMap text{font-size:13px}#seaMap .ship{cursor:pointer}#seaMap .ship path{fill:var(--signal)}#seaMap .ship circle.still{fill:var(--bg);stroke:var(--signal);stroke-width:1.6}
+    #seaMap .ship .hit{fill:transparent}#seaMap .ship.on path,#seaMap .ship.on .still{fill:var(--ink);stroke:var(--ink)}
+    .keys{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:10px;color:var(--muted);font-size:15px}.keys span{display:inline-flex;align-items:center;gap:7px}
+    .keys svg{width:12px;height:12px}.keys i{width:16px;border-top:2px solid var(--c)}
+    #picked{margin-top:12px;min-height:3.2em;color:var(--ink)}
+    .deep{margin:12px 0 0;padding:0;list-style:none}.deep li{border-top:1px solid var(--line)}.deep li:last-child{border-bottom:1px solid var(--line)}
+    .deep button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 16px;width:100%;padding:9px 8px;border:0;background:none;color:var(--ink);font:16px/1.4 var(--font);text-align:left;cursor:pointer}
+    .deep button:hover,.deep button[aria-pressed=true]{background:var(--soft)}.deep small{grid-column:1/-1;color:var(--muted);font-size:15px}.deep b{font-weight:600;font-variant-numeric:tabular-nums}
+    .straits{padding-block:44px 56px}.straits>p{margin-top:12px;max-width:68ch}
+    .straits-grid{display:grid;grid-template-columns:330px minmax(0,1fr);gap:28px 52px;margin-top:26px}
+    #world text{font-size:11px}#world circle{cursor:pointer}#world .strait{fill:rgba(221,160,79,.35);stroke:var(--signal);stroke-width:1.4}#world .strait.on{fill:var(--signal);stroke:var(--ink)}
+    .rank-row{display:grid;grid-template-columns:minmax(0,1fr) auto 62px;gap:0 12px;width:100%;padding:9px 10px;border:0;border-left:3px solid var(--line);background:none;color:var(--ink);font:16px/1.35 var(--font);text-align:left;cursor:pointer}
+    .rank-row:hover{background:var(--soft)}.rank-row[aria-pressed=true]{border-color:var(--blue);background:var(--soft);font-weight:600}
+    .rank-row span+span{text-align:right;font-variant-numeric:tabular-nums}.rank-row .change{color:var(--muted);font-weight:400}
+    .list-head{display:grid;grid-template-columns:minmax(0,1fr) auto 62px;gap:0 12px;padding:0 10px 8px 13px;color:var(--muted);font-size:14px}.list-head span+span{text-align:right}
+    #chart{display:block;width:100%;height:290px;margin-top:8px}.chart-title{color:var(--ink);font-size:16px;font-weight:600}
+    #straitText{margin-top:12px;color:var(--ink)}#warning{margin-top:14px;padding:14px 18px;background:var(--soft);font-size:16px}
+    .body p+p{margin-top:12px}
+    @media (max-width:1000px){.live,.straits-grid{grid-template-columns:minmax(0,1fr)}}
+    @media (max-width:640px){.page-head{padding-top:20px}#chart{height:230px}#seaMap text{font-size:24px}#seaMap .far{display:none}#world text{display:none}}
+  </style>
+</head>
+<body>
+<a class="skip-link" href="#live">Skip to the map</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="/">Jakob Grene</a>
+    <nav class="site-nav" aria-label="Site">
+      <a href="/#lab">Try a strategy</a>
+      <a href="/benchmarks.html">Benchmarks</a>
+      <a href="/oil.html">Oil from space</a>
+      <a href="/ships.html" aria-current="page">Energy ships</a>
+      <a href="https://github.com/GreneGPU/day-ahead-power-trader-project">Code</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <div class="page-head">
+    <h1>Where are the tankers?</h1>
+    <p>Larger ships must send out who they are and where they are. I use those signals to show the tankers in the Baltic Sea right now, and how many pass the straits that much of the world&#8217;s oil and gas goes through.</p>
+  </div>
+
+  <section class="live" id="live" aria-labelledby="live-title">
+    <div>
+      <h2 id="live-title">The northern Baltic right now</h2>
+      <p id="liveText" role="status" style="margin-top:10px">Loading the ships&#8230;</p>
+      <svg id="seaMap" viewBox="0 0 1000 540" role="img" aria-label="Map of tankers in the northern Baltic and the Gulf of Finland"></svg>
+      <div class="keys" aria-hidden="true"><span><svg viewBox="0 0 12 12"><path d="M6 0L10 12L6 9.5L2 12Z" fill="#dda04f"/></svg>Sailing, pointing the way it goes</span><span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4" fill="none" stroke="#dda04f" stroke-width="1.6"/></svg>Lying still</span></div>
+      <p id="picked" aria-live="polite"></p>
+    </div>
+    <div>
+      <h3>Deepest in the water</h3>
+      <p class="note" style="margin-top:6px">A deep ship is usually a full one. The crew types in depth and destination. &#8220;For orders&#8221; means it is not decided yet.</p>
+      <ol class="deep" id="deep"></ol>
+    </div>
+  </section>
+
+  <section class="straits band" id="straits" aria-labelledby="straits-title">
+    <h2 id="straits-title">Tankers through the world&#8217;s straits</h2>
+    <p>Average number a day over the last four weeks, and the change from the same weeks a year earlier. Ships that switch their signal off are not counted, so a drop is not always less traffic. Pick a strait to see its history.</p>
+    <div class="straits-grid">
+      <div>
+        <div class="list-head" aria-hidden="true"><span>Strait</span><span>A day</span><span>Change</span></div>
+        <div id="straitList"></div>
+      </div>
+      <div>
+        <svg id="world" viewBox="0 0 720 268" role="img" aria-label="World map with a circle at each strait, larger where more tankers pass"></svg>
+        <p class="chart-title" id="chartTitle" style="margin-top:22px"></p>
+        <canvas id="chart" role="img" aria-label="Tankers a day through the chosen strait, by week since 2019"></canvas>
+        <p id="straitText"></p>
+        <p id="warning" hidden>Since March 2026 this count is far too low. There is a conflict around the strait, and <a href="https://news.usni.org/2026/12/04/nearly-a-third-of-ships-sailing-through-tehran-tollbooth-arent-linked-to-iran">many ships now pass with their signals switched off</a>. Signals in the area are also <a href="https://www.iea.org/data-and-statistics/data-tools/middle-east-maritime-chokepoints-shipping-monitor">jammed and faked</a>. Traffic did fall sharply, but not to almost nothing.</p>
+      </div>
+    </div>
+  </section>
+
+  <details class="more"><summary><b>How it works</b><span>Where the numbers come from, and what they miss</span></summary><div class="body">
+    <p>The live map uses signals picked up on the Finnish coast. It shows ships that report themselves as tankers and were heard in the last hour. The signal does not say whether a tanker carries oil, chemicals or gas. A tanker with its transmitter off, or out of range, is missing.</p>
+    <p>The strait counts are the IMF&#8217;s own estimates, built from the same kind of signal seen by satellites. They cover all tankers, full or empty, in both directions, and are updated once a week. &#216;resund is only one of the ways into the Baltic: the largest tankers use the Great Belt, which is not counted here.</p>
+    <p>This page follows ships. It does not forecast prices, and I have not tested whether it could help to.</p>
+  </div></details>
+</main>
+<footer class="site-footer"><div class="wrap"><p>Ship positions: Fintraffic / <a href="https://www.digitraffic.fi/en/marine-traffic/">digitraffic.fi</a>, licence CC BY 4.0. Strait counts: <a href="https://portwatch.imf.org/">IMF PortWatch</a>. Coastlines: Natural Earth. Not for navigation.</p><p><a href="https://github.com/GreneGPU/day-ahead-power-trader-project">Code on GitHub</a></p></div></footer>
+<script src="/ships.js" defer></script>
+</body>
+</html>
