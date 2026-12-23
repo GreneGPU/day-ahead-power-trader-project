@@ -558,13 +558,18 @@ The counts miss ships that switch their signal off. In the Strait of Hormuz sinc
 
 ### Reservoirs and gas stores
 
-`public/reservoirs.html` shows how much energy is stored in Norway's reservoirs (NVE) and Denmark's two gas stores (Energinet) against the 20 years before, and forecasts the reservoirs one to eight weeks ahead. The forecast (`src/intraday_power_quant/reservoirs.py`) is the usual change for the time of year plus a share of last week's surprise. Its range comes from its own earlier errors. Every week since 2010 was scored as if made at the time:
+`public/reservoirs.html` shows how much energy is stored in Norway's reservoirs and mountains (NVE) and Denmark's two gas stores (Energinet) against earlier years, and forecasts the reservoirs one to eight weeks ahead.
 
-| Weeks ahead | Forecast, TWh off | Usual change | No change | Inside the 80% range |
+The forecast (`src/intraday_power_quant/reservoirs.py`) is the usual change for the time of year, corrected for what is unusual that week: snow, rain and melting, runoff, temperature, the level and last week's change. NVE publishes the level of a week that ended on Sunday on the Wednesday after, so the weather until that Wednesday morning is known. Snow and weather come from NVE's snow model at 34 places by the hydropower lakes (`norway_weather.py`). How much each counts is learned with ridge regression on earlier years at about the same time of year. The settings were chosen on 2010 to 2017, and 2018 to 2026 was scored once:
+
+| Weeks ahead | Forecast, TWh off | Without snow and weather | Usual change | Inside the 80% range |
 | --- | --- | --- | --- | --- |
-| 1 | 0.87 | 1.00 | 1.91 | 73% |
-| 4 | 2.73 | 2.83 | 7.04 | 77% |
-| 8 | 4.12 | 4.16 | 13.14 | 80% |
+| 1 | 0.58 | 0.90 | 1.05 | 77% |
+| 2 | 1.33 | 1.69 | 1.85 | 76% |
+| 4 | 2.46 | 2.89 | 3.01 | 75% |
+| 8 | 3.79 | 4.42 | 4.49 | 77% |
+
+One week ahead it was better than the version without snow and weather in every year. In 2022, when prices were extreme, it was worse from two weeks ahead and on. The snow and weather figures are the ones stored today, which may have been corrected since they first came out, so the live forecast could do slightly worse.
 
 `python scripts/build_reservoirs.py` writes `public/data/reservoirs.json`. `.github/workflows/reservoirs.yml` runs it every Wednesday after NVE publishes, and again on Thursday.
 

@@ -46,18 +46,20 @@
   const compare=(now,usual)=>Math.abs(now/usual-1)<.03?'about as much as usual':`${percent(Math.abs(now/usual-1))} ${now<usual?'less':'more'} than usual`;
   function table(id,rows){$(id).replaceChildren(...rows.map(cells=>{const row=document.createElement('tr');for(const cell of cells){const td=document.createElement('td'),[text,kind]=Array.isArray(cell)?cell:[cell,''];td.textContent=text;if(kind)td.className=kind;row.append(td)}return row}))}
   fetch('/data/reservoirs.json').then(response=>{if(!response.ok)throw new Error();return response.json()}).then(data=>{
-    const {water,ahead,areas,gas,scores}=data,now=water.level.at(-1),usual=water.usual.at(-1),end=ahead.at(-1),lowest=water.low.at(-1);
+    const {water,ahead,areas,gas,snow,scores}=data,now=water.level.at(-1),usual=water.usual.at(-1),end=ahead.at(-1),lowest=water.low.at(-1);
     $('waterText').textContent=`On ${date(time(water.last))} the dams held ${one(now)} TWh, ${percent(water.full)} of what they have room for and ${compare(now,usual)} for the time of year. ${now<lowest?'That is lower than in any of the 20 years before.':`The lowest level at this time in the 20 years before was ${one(lowest)}.`}`;
     $('stored').textContent=`${one(now)} TWh`;$('usual').textContent=`${one(usual)} TWh`;$('later').textContent=`${one(end.low)} to ${one(end.high)} TWh`;$('waterFigures').hidden=false;
     const gap=area=>area.full-area.usual,sorted=[...areas].sort((a,b)=>gap(a)-gap(b)),dry=sorted[0],wet=sorted.at(-1),south=areas.find(area=>area.area==='NO2');
     $('areasText').textContent=`Norway is five price areas, and the lines between them can only carry so much. The cable to Denmark starts in the south-west (NO2), which is ${percent(south.full)} full against a usual ${percent(south.usual)}. ${dry===south?'No other area is as far below normal.':`Furthest below normal is ${dry.area}, at ${percent(dry.full)} against ${percent(dry.usual)}.`}${gap(wet)>.03?` ${wet.area} has more than usual: ${percent(wet.full)} against ${percent(wet.usual)}.`:''}`;
     drawTanks(areas);
     table('areaRows',areas.map(area=>[`${area.name} (${area.area})`,one(area.capacity),[percent(area.full),gap(area)<-.03?'less':gap(area)>.03?'more-water':''],percent(area.usual)]));
+    const lying=snow.level.at(-1);
+    $('snowText').textContent=`This is next spring’s water. Where the lakes are, the snow held ${Math.round(lying)} mm of water on ${date(time(snow.last)+3*864e5)}, ${compare(lying,snow.usual.at(-1))} for the time of year.${lying<snow.low.at(-1)?' That is less than in any of the 20 years before.':''}`;
     const stock=gas.level.at(-1);
     $('gasText').textContent=`The two underground stores held ${one(stock)} TWh on ${date(time(gas.last))}, ${compare(stock,gas.usual.at(-1))} for the time of year. Gas often sets the power price when there is little wind.`;
     const first=scores[0],last=scores.at(-1);
-    $('scoreText').textContent=`One week ahead it is off by ${first.middle.toFixed(2)} TWh on average, against ${first.usual.toFixed(2)} for simply using the usual change. That lead shrinks quickly: eight weeks ahead the two are ${last.usual-last.middle<.1?'almost the same':'closer'}. The range is a little too narrow for the first weeks, where it held ${percent(first.inside)} of the results.`;
+    $('scoreText').textContent=`One week ahead it is off by ${first.middle.toFixed(2)} TWh on average, against ${first.usual.toFixed(2)} for simply using the usual change. Eight weeks ahead it is ${last.middle.toFixed(2)} against ${last.usual.toFixed(2)}, because nobody knows the weather that far ahead. The range is a little too narrow: it held ${percent(Math.min(...scores.map(row=>row.inside)))} to ${percent(Math.max(...scores.map(row=>row.inside)))} of the results.`;
     table('scoreRows',scores.filter(row=>[1,2,4,8].includes(row.weeks_ahead)).map(row=>[String(row.weeks_ahead),row.middle.toFixed(2),row.usual.toFixed(2),row.same.toFixed(2),percent(row.inside)]));
-    const draw=()=>{chart('waterChart',water,ahead,20);chart('gasChart',gas,[],2)};draw();addEventListener('resize',draw);
+    const draw=()=>{chart('waterChart',water,ahead,20);chart('snowChart',snow,[],200);chart('gasChart',gas,[],2)};draw();addEventListener('resize',draw);
   }).catch(()=>{$('waterText').textContent='The figures could not be loaded. Reload the page to try again.'});
 })();

@@ -25,7 +25,7 @@
     .page-head{padding:40px 0 0}.page-head p{margin-top:14px;max-width:68ch;font-size:18px}
     .figures{display:flex;flex-wrap:wrap;gap:14px 52px;margin:30px 0 0}.figures span{display:block;color:var(--muted);font-size:15px}.figures strong{display:block;color:var(--ink);font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}
     .part{padding-block:44px 52px}.part h2{font-size:24px}.part>p{margin-top:12px;max-width:68ch}.first{padding-top:34px}
-    canvas{display:block;width:100%;height:340px;margin-top:22px}#gasChart{height:240px}
+    canvas{display:block;width:100%;height:340px;margin-top:22px}#snowChart,#gasChart{height:240px}
     .keys{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:10px;color:var(--muted);font-size:15px}.keys span{display:inline-flex;align-items:center;gap:7px}.keys i{width:16px;border-top:2px solid var(--c)}.keys .box{height:11px;border:0;background:var(--c)}.keys .dash{border-top-style:dashed}
     .tanks-grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:28px 52px;align-items:center;margin-top:24px}
     #tanks{margin:0;container-type:inline-size}#tanks pre{margin:0;color:var(--muted);font:min(1.8cqw,15px)/1.12 var(--mono);white-space:pre}#tanks .w{color:#6f93c6}#tanks .t{color:#a9c8f5}#tanks .u{color:var(--signal)}#tanks .n{color:var(--ink)}
@@ -78,6 +78,13 @@
     <p class="note" style="margin-top:14px">A wider tank has room for more energy. The orange line is the usual level for the time of year.</p>
   </section>
 
+  <section class="part band" aria-labelledby="snow-title">
+    <h2 id="snow-title">Snow in the mountains</h2>
+    <p id="snowText"></p>
+    <canvas id="snowChart" role="img" aria-label="Snow at Norway&#8217;s hydropower lakes over two years, against earlier years"></canvas>
+    <div class="keys" aria-hidden="true"><span><i style="--c:#f3f3ef"></i>Snow, mm of water</span><span><i class="dash" style="--c:#9fa0a3"></i>Usual</span><span><i class="box" style="--c:#2a2d34"></i>Lowest to highest in 20 years</span></div>
+  </section>
+
   <section class="part band" aria-labelledby="gas-title">
     <h2 id="gas-title">Gas in Denmark&#8217;s stores</h2>
     <p id="gasText"></p>
@@ -85,13 +92,14 @@
     <div class="keys" aria-hidden="true"><span><i style="--c:#f3f3ef"></i>Level, TWh</span><span><i class="dash" style="--c:#9fa0a3"></i>Usual</span><span><i class="box" style="--c:#2a2d34"></i>Lowest to highest since 2015</span></div>
   </section>
 
-  <details class="more"><summary><b>How good is the forecast?</b><span>Every week since 2010, as if made at the time</span></summary><div class="body">
+  <details class="more"><summary><b>How good is the forecast?</b><span>Every week since 2018, as if made at the time</span></summary><div class="body">
     <p id="scoreText"></p>
     <div class="table-wrap scores"><table><thead><tr><th>Weeks ahead</th><th>Forecast</th><th>Usual change</th><th>No change</th><th>Inside the range</th></tr></thead><tbody id="scoreRows"></tbody></table></div>
     <p class="note">Average miss in TWh. The range aims to hold 80% of the results.</p>
   </div></details>
   <details class="more"><summary><b>How it works</b><span>The method, and what it does for the price forecast</span></summary><div class="body">
-    <p>The forecast is the average change in the same weeks of earlier years, plus a share of last week&#8217;s surprise. A wet or cold spell tends to last, so a surprise one week says a little about the next. The range comes from the forecast&#8217;s own earlier errors at about the same time of year. It knows nothing about snow or weather forecasts, which would be the next thing to add.</p>
+    <p>The forecast starts from the average change in the same weeks of earlier years. It then corrects for what is unusual right now: snow, rain and melting, temperature, the level itself and last week&#8217;s change. How much each counts is learned from earlier years at about the same time of year. The range comes from the forecast&#8217;s own earlier errors.</p>
+    <p>Snow and weather are read at 34 places by Norway&#8217;s hydropower lakes, from the snow model run by NVE. The level for a week that ends on Sunday comes out on Wednesday, so the first days of the next week are already known. I picked the settings on 2010 to 2017 and scored 2018 onwards once. One caution: the snow and weather figures are the ones stored today, and some may have been corrected since they first came out.</p>
     <p>The daily price forecast on the front page knows how full the reservoirs are, but I would not expect much from it. When I <a href="/benchmarks.html#stage-test">tested reservoirs and gas stores together</a> in another price model, they did not make it better. The latest prices probably reflect them already.</p>
   </div></details>
 </main>
