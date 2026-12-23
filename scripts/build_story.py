@@ -79,6 +79,13 @@ def build_map() -> dict:
                      for r, c in zip(*np.nonzero(shown))]}
 
 
+def weather_points() -> list:
+    """The places whose weather forecasts the wind and sun models read."""
+    from scripts.collect_stages import PLACES
+
+    return [[lon, lat] for lat, lon in PLACES.values()]
+
+
 def build_day() -> dict:
     """The forecast day whose average miss is closest to the usual one, so the picture is neither lucky nor unlucky."""
     from api.index import _complete_dates, _load_deployment_results
@@ -103,7 +110,7 @@ def build_day() -> dict:
 if __name__ == "__main__":
     if "--offline" not in sys.argv:
         fetch()
-    story = {"map": build_map(), "day": build_day()}
+    story = {"map": {**build_map(), "weather": weather_points()}, "day": build_day()}
     path = ROOT / "public" / "data" / "story.json"
     path.write_text(json.dumps(story, separators=(",", ":"), allow_nan=False), encoding="utf-8")
     print(len(story["map"]["dots"]), "dots", story["map"]["turbines"], "turbines", story["map"]["at_sea"], "at sea",

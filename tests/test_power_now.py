@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from api.index import app
 from intraday_power_quant import power_now as module
+from scripts.collect_stages import PLACES
 
 ROOT = Path(__file__).resolve().parents[1]
 READING = {"Minutes5UTC": "2026-12-22T21:40:00", "PriceArea": "DK1", "ProductionLt100MW": 400, "ProductionGe100MW": 600,
@@ -41,4 +42,5 @@ def test_story_data_is_complete():
     day = story["day"]
     assert all(len(day[name]) == 96 for name in ("wind", "solar", "habit", "forecast", "low", "high", "actual"))
     assert all(low <= high for low, high in zip(day["low"], day["high"])) and abs(day["miss"] - day["usual_miss"]) < 0.5
+    assert story["map"]["weather"] == [[lon, lat] for lat, lon in PLACES.values()]  # the map shows the points the models really use
     assert len(story["map"]["dots"]) > 1000 and 0 < story["map"]["at_sea"] < story["map"]["turbines"]

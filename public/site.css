@@ -1,9 +1,12 @@
 /* Shared styles: dark page, light ink, one blue, thin lines between parts. Buy is green, sell is red, everywhere. */
+/* Geist by Vercel, for headings only. Licence: /fonts/Geist-LICENSE.txt */
+@font-face{font-family:Geist;src:url(/fonts/Geist-Medium.woff2) format("woff2");font-weight:500;font-display:swap}
 :root{
   color-scheme:dark;
   --bg:#15161a;--ink:#f3f3ef;--text:#c6c7c7;--muted:#9fa0a3;--line:#2c2f36;--edge:#4a4f59;--soft:#1d1f24;
   --blue:#7aa7e8;--blue-dark:#a9c8f5;--buy:#5fbf88;--sell:#ee7d86;--signal:#dda04f;
   --font:"Segoe UI",-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+  --display:Geist,var(--font);
   --mono:Consolas,ui-monospace,SFMono-Regular,Menlo,monospace;
 }
 *{box-sizing:border-box}
@@ -13,9 +16,9 @@ body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 var(--font);o
 a{color:var(--blue);text-underline-offset:3px}
 a:hover{color:var(--blue-dark)}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-h1,h2,h3{margin:0;color:var(--ink);font-weight:500;line-height:1.2;text-wrap:balance}
-h1{font-size:clamp(32px,4.2vw,46px);line-height:1.12;letter-spacing:-.015em}
-h2{font-size:clamp(25px,2.6vw,31px);letter-spacing:-.01em}
+h1,h2,h3{margin:0;color:var(--ink);font-family:var(--display);font-weight:500;line-height:1.2;text-wrap:balance}
+h1{font-size:clamp(32px,4.2vw,46px);line-height:1.12;letter-spacing:-.03em}
+h2{font-size:clamp(25px,2.6vw,31px);letter-spacing:-.02em}
 h3{font-size:18px}
 p{margin:0}
 .wrap{--pad:32px;width:min(1184px,100%);margin-inline:auto;padding-inline:var(--pad)}

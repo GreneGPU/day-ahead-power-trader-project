@@ -7,8 +7,8 @@ A box is ticked when the step works, is tested, and is live. Steps are in build 
 ## 1. Look
 - [x] Dark colours on both pages, charts and film
 - [x] Thin lines framing the page and its parts
-- [ ] Display font for headings
-- [ ] Opening scene: wind turbines and sea drawn in text characters
+- [x] Display font for headings
+- [x] Opening scene: wind turbines and sea drawn in text characters (the blades follow the live wind reading)
 
 ## 2. Forecast as a range, not one number
 - [x] For every 15 minutes: a low, middle and high price, learned only from earlier forecast errors
@@ -54,11 +54,11 @@ A box is ticked when the step works, is tested, and is live. Steps are in build 
 
 ## 9. Tell the story on the front page
 - [x] Dotted map of DK1 with wind turbines and cables
-- [ ] Weather points on the map
+- [x] Weather points on the map
 - [x] The stages from production to demand, each with its own live number
 - [x] Three-layer picture (data, structure, range), drawn from real results
 - [x] What set the price today, explained from the day's data
-- [ ] Contact button
+- [ ] Contact button (needs the LinkedIn address)
 
 ## 10. Side project: oil stocks from space
 Cushing, Oklahoma, stores much of the US crude oil in tanks with floating roofs. The lower the roof, the longer the shadow inside the tank.

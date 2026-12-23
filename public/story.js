@@ -6,7 +6,7 @@
   // Where each cable lands in Denmark, where it leaves the map, and where its label sits.
   const cables={
     NO:{name:'Norway',from:[9.6,56.48],to:[8.1,58.1],label:[6.35,57.95]},
-    SE:{name:'Sweden',from:[10.12,57.07],to:[11.75,57.6],label:[11.05,57.85]},
+    SE:{name:'Sweden',from:[10.12,57.07],to:[11.75,57.6],label:[10.75,57.98]},
     GB:{name:'Great Britain',from:[9.13,55.49],to:[6.4,55.1],label:[6.25,55.52]},
     NL:{name:'Netherlands',from:[8.72,55.52],to:[7.1,54.5],label:[6.25,54.82]},
     DE:{name:'Germany',from:[9.28,55.02],to:[9.4,54.35],label:[9.65,54.5]},
@@ -15,11 +15,14 @@
   function drawMap(map){
     const dots=map.dots.map(([lon,lat,count])=>`<circle class="${count?'wind':'land'}" cx="${X(lon).toFixed(1)}" cy="${Y(lat).toFixed(1)}" r="${count?Math.min(.62,.3+count*.035).toFixed(2):.36}"/>`).join('');
     const lines=Object.entries(cables).map(([area,cable])=>`<path class="cable" id="cable${area}" d="M${X(cable.to[0])} ${Y(cable.to[1])}L${X(cable.from[0])} ${Y(cable.from[1])}"/><text x="${X(cable.label[0])}" y="${Y(cable.label[1])}">${cable.name}<tspan class="mw" id="mw${area}" x="${X(cable.label[0])}" dy="3.6"></tspan></text>`).join('');
-    $('systemMap').innerHTML=dots+lines;
+    const weather=map.weather.filter(([lon,lat])=>X(lon)>1&&X(lon)<99&&Y(lat)>1&&Y(lat)<115);
+    $('systemMap').innerHTML=dots+lines+weather.map(([lon,lat])=>`<circle class="weather" cx="${X(lon).toFixed(1)}" cy="${Y(lat).toFixed(1)}" r="1.15"/>`).join('');
+    $('weatherNote').textContent=`The wind and sun forecasts read the weather at ${map.weather.length} places, ${map.weather.length-weather.length} of them outside the map.`;
     $('turbines').textContent=whole.format(map.turbines);
   }
   function showNow(now){
     const {production,cables:flows}=now,row=(id,value)=>{$(id).innerHTML=`${whole.format(value)} <small>MW</small>`};
+    document.dispatchEvent(new CustomEvent('wind-now',{detail:production.wind}));  // turns the blades in the opening scene
     row('nowWind',production.wind);row('nowSun',production.sun);row('nowPlants',production.plants);row('nowDemand',now.demand);
     row('nowCables',Math.abs(now.net_import));$('nowCablesText').textContent=now.net_import>=0?'More comes in than goes out':'More goes out than comes in';
     for(const [area,flow] of Object.entries(flows)){

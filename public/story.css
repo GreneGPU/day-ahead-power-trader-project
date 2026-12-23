@@ -4,6 +4,7 @@
 .system h2~p:not(.note){margin-top:14px;max-width:54ch}#priceToday{color:var(--ink)}
 #systemMap{display:block;width:100%;height:auto;max-height:600px}
 #systemMap .land{fill:#454a54}#systemMap .wind{fill:var(--signal)}
+#systemMap .weather{fill:var(--bg);stroke:var(--ink);stroke-width:.45}
 #systemMap .cable{fill:none;stroke:var(--edge);stroke-width:.5}
 #systemMap .cable.in{stroke:var(--blue)}#systemMap .cable.out{stroke:var(--buy)}
 #systemMap .cable:is(.in,.out){stroke-dasharray:1.6 1.3;animation:flow 1.6s linear infinite}
@@ -16,7 +17,7 @@
 .stages dd{margin:0;color:var(--ink);font-size:21px;font-weight:600;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}.stages dd small{color:var(--muted);font-size:15px;font-weight:400}
 .system .note{margin-top:14px}
 .keys{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:14px;color:var(--muted);font-size:15px}
-.keys span{display:inline-flex;align-items:center;gap:7px}.keys i{width:14px;border-top:2px solid var(--c)}.keys .dot{width:8px;height:8px;border:0;border-radius:50%;background:var(--c)}
+.keys span{display:inline-flex;align-items:center;gap:7px}.keys i{width:14px;border-top:2px solid var(--c)}.keys .dot{width:8px;height:8px;border:0;border-radius:50%;background:var(--c)}.keys .ring{width:10px;height:10px;border:1.5px solid var(--ink);border-radius:50%}
 .outages{margin-top:40px}.outages h3{font-size:18px}
 .outages ul{display:grid;grid-template-columns:1fr 1fr;gap:0 64px;margin:12px 0 0;padding:0;list-style:none}
 .outages li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 20px;padding:11px 0;border-top:1px solid var(--line);color:var(--ink)}
