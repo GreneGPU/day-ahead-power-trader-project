@@ -28,7 +28,7 @@
     "Hourly_Baseline",
     "Hourly_Baseline",
     "Hourly_Baseline",
-    "TL_Residual_Average",
+    "TL_Residual_Stacked",
     "Hourly_Baseline",
     "Hourly_Baseline",
     "Hourly_Baseline"
@@ -40,9 +40,9 @@
     "Hourly_Baseline",
     "Hourly_Baseline",
     "Hourly_Baseline",
-    "TL_Residual_Average",
-    "TL_Residual_Average",
-    "TL_Residual_Average",
-    "TL_Residual_Average"
+    "Hourly_Baseline",
+    "Hourly_Baseline",
+    "Hourly_Baseline",
+    "TL_Residual_Stacked"
   ]
 }

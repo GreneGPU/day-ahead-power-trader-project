@@ -122,8 +122,8 @@
   <section class="findings band" aria-labelledby="findings-title">
     <h2 id="findings-title">What I found</h2>
     <div class="findings-list">
-      <div><h3>The forecast beats the obvious guess</h3><p>It misses by 20.2 EUR/MWh on average, when the price averages 96. Guessing that tomorrow repeats today misses by 25.2. Both are measured on 112 days the model had never seen, using only what was known before each auction.</p></div>
-      <div><h3>The ensemble performed best</h3><p>I compared SARIMAX, two neural networks and an ensemble of tree models on 15-minute prices. The ensemble had the lowest average error, 18.6 EUR/MWh, after first learning from hourly prices. SARIMAX came close at 18.7, on other test days. The forecast on this site scores 20.2, because which model to use was decided before each test period.</p></div>
+      <div><h3>The forecast beats the obvious guess</h3><p>It misses by 19.8 EUR/MWh on average, when the price averages 96. Guessing that tomorrow repeats today misses by 25.2. Both are measured on 112 days the model had never seen, using only what was known before each auction.</p></div>
+      <div><h3>The ensemble and SARIMAX came out level</h3><p>I compared SARIMAX, two neural networks and an ensemble of tree models on 15-minute prices. The best ensemble was off by 18.8 EUR/MWh on average and SARIMAX by 18.7, but on other test days. Both had first learned from hourly prices. The forecast on this site scores 19.8, because which model to use was decided before each test period.</p></div>
       <div><h3>Easy profits are mostly habit</h3><p>Prices follow a similar pattern every day. A rule that only looks at the clock came out ahead on 92 of the 112 days, so every strategy here is checked against that pattern.</p></div>
     </div>
   </section>
