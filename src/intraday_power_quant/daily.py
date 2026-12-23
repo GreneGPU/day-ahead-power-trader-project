@@ -140,15 +140,23 @@ def hour_models(names: tuple[str, ...] = ("lgb", "xgb", "cat")) -> dict:
     return found
 
 
+def fit_hours(hours: pd.DataFrame, first: pd.Timestamp) -> dict:
+    """The three models for the price of an hour, trained only on prices before ``first``."""
+    learn = hours[(hours.index < first) & hours["price"].notna()]
+    return {name: model.fit(learn.drop(columns="price"), learn["price"]) for name, model in hour_models().items()}
+
+
+def predict_hours(models: dict, rows: pd.DataFrame) -> pd.Series:
+    return pd.DataFrame({name: model.predict(rows) for name, model in models.items()}, rows.index).mean(axis=1)
+
+
 def forecast(hours: pd.DataFrame, quarters: pd.DataFrame, first: pd.Timestamp, last: pd.Timestamp) -> pd.DataFrame:
     """Forecast the quarter-hours from ``first`` up to ``last``, learning only from prices before ``first``.
 
     Each hour's inputs already hold only what was known the morning before that hour's own day.
     """
-    columns = [c for c in hours if c != "price"]
-    learn = hours[(hours.index < first) & hours["price"].notna()]
-    ask = hours[(hours.index >= first) & (hours.index < last)]
-    level = pd.DataFrame({name: model.fit(learn[columns], learn["price"]).predict(ask[columns]) for name, model in hour_models().items()}, ask.index)
+    ask = hours[(hours.index >= first) & (hours.index < last)].drop(columns="price")
+    level = pd.DataFrame({name: model.predict(ask) for name, model in fit_hours(hours, first).items()}, ask.index)
     level["average"] = level.mean(axis=1)
     inside = [c for c in quarters if c != "away"]
     shape_learn = quarters[(quarters.index < first) & quarters["away"].notna()]

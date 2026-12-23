@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Morning note on Danish power prices. Jakob Grene</title>
+  <meta name="description" content="A short note on tomorrow’s Danish power price, written every morning before the auction: what moves it, why the last forecast missed, and how five trading rules are doing.">
+  <link rel="canonical" href="https://greneportfolio.vercel.app/morning.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Jakob Grene">
+  <meta property="og:title" content="Morning note on Danish power prices">
+  <meta property="og:description" content="A short note on tomorrow’s Danish power price, written every morning before the auction: what moves it, why the last forecast missed, and how five trading rules are doing.">
+  <meta property="og:url" content="https://greneportfolio.vercel.app/morning.html">
+  <meta property="og:image" content="https://greneportfolio.vercel.app/share.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Wind turbines at sea, drawn in text characters">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%231d2327'/%3E%3Cpath d='M5 22l7-7 5 4 10-11' fill='none' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="preload" href="/fonts/Geist-Medium.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/site.css">
+  <script src="/analytics.js" defer></script>
+  <script src="/tables.js" defer></script>
+  <style>
+    .page-head{padding:40px 0 0}.page-head p{margin-top:14px;max-width:68ch;font-size:18px}
+    .part{padding-block:44px 52px}.part h2{font-size:24px}.part h3{margin-top:34px;font-size:17px}.part>p{margin-top:12px;max-width:68ch}.first{padding-top:34px}
+    .figures{display:flex;flex-wrap:wrap;gap:14px 52px;margin:26px 0 0}.figures span{display:block;color:var(--muted);font-size:15px}.figures strong{display:block;color:var(--ink);font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}
+    canvas{display:block;width:100%;height:280px;margin-top:22px}
+    .keys{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:10px;color:var(--muted);font-size:15px}.keys span{display:inline-flex;align-items:center;gap:7px}.keys i{width:16px;border-top:2px solid var(--c)}.keys .box{height:11px;border:0;background:var(--c)}.keys .dash{border-top-style:dashed}
+    .effects{max-width:680px;margin:16px 0 0;padding:0;list-style:none}.effects li{display:grid;grid-template-columns:130px 1fr 52px;gap:14px;align-items:center;padding:6px 0}.effects i{position:relative;height:16px}.effects i::before{content:"";position:absolute;inset:-6px auto -6px 50%;border-left:1px solid var(--edge)}.effects i::after{content:"";position:absolute;inset:0 var(--r) 0 var(--l);border-radius:2px;background:var(--c)}.effects strong{color:var(--ink);text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+    .rules{max-width:760px;margin-top:18px}.rules .less{color:var(--sell)}.body p+p{margin-top:12px}
+    @media (max-width:640px){.page-head{padding-top:20px}canvas{height:250px}.figures{gap:12px 32px}.effects li{grid-template-columns:104px 1fr 40px;gap:10px}}
+  </style>
+</head>
+<body>
+<a class="skip-link" href="#tomorrow">Skip to the note</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="/">Jakob Grene</a>
+    <nav class="site-nav" aria-label="Site">
+      <a href="/#lab">Try a strategy</a>
+      <a href="/morning.html" aria-current="page">Morning note</a>
+      <a href="/benchmarks.html">Benchmarks</a>
+      <a href="/oil.html">Oil from space</a>
+      <a href="/ships.html">Energy ships</a>
+      <a href="/reservoirs.html">Reservoirs</a>
+      <a href="https://github.com/GreneGPU/day-ahead-power-trader-project">Code</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <div class="page-head">
+    <h1>Morning note</h1>
+    <p>Power for tomorrow is sold in an auction at 12:00 today. This page is written by the model every morning before that: what it expects for western Denmark, what it got wrong last time, and the orders it would place.</p>
+  </div>
+
+  <section class="part first" id="tomorrow" aria-labelledby="day-title">
+    <h2 id="day-title">Tomorrow</h2>
+    <p id="dayText" role="status">Loading&#8230;</p>
+    <div id="dayBody" hidden>
+      <canvas id="dayChart" role="img" aria-label="Forecast price and likely range through the day, in euros per megawatt-hour"></canvas>
+      <div class="keys" aria-hidden="true"><span><i style="--c:#7aa7e8"></i>Forecast, EUR/MWh</span><span><i class="box" style="--c:rgba(122,167,232,.3)"></i>Likely range</span><span id="dayActual" hidden><i style="--c:#f3f3ef"></i>Price</span></div>
+      <h3 id="effectsTitle">What moves it from the day before</h3>
+      <ul class="effects" id="effects"></ul>
+      <p class="note" style="margin-top:10px">Change in the day&#8217;s average, EUR/MWh.</p>
+      <h3>What could go wrong</h3>
+      <p id="riskText" style="margin-top:8px;max-width:68ch"></p>
+    </div>
+  </section>
+
+  <section class="part band" aria-labelledby="miss-title">
+    <h2 id="miss-title">Why the last forecast missed</h2>
+    <p id="missText"></p>
+    <div class="figures" id="missFigures" hidden>
+      <div><span>Forecast, average</span><strong id="missForecast"></strong></div>
+      <div><span>Price, average</span><strong id="missPrice"></strong></div>
+      <div><span>Miss per quarter-hour</span><strong id="missSize"></strong></div>
+    </div>
+    <p id="missTest"></p>
+  </section>
+
+  <section class="part band" id="paper" aria-labelledby="paper-title">
+    <h2 id="paper-title">Paper trading</h2>
+    <p id="paperText"></p>
+    <canvas id="paperChart" role="img" aria-label="Profit over time of the five rules together, in millions of kroner"></canvas>
+    <div class="keys" aria-hidden="true"><span><i style="--c:#9fa0a3"></i>Replay, million DKK</span><span><i style="--c:#5fbf88"></i>Live</span><span><i class="dash" style="--c:#dda04f"></i>Same rules, using yesterday&#8217;s prices</span></div>
+    <div class="table-wrap rules"><table><thead><tr><th>Rule</th><th>Profit, DKK</th><th>A day</th><th>Losing days</th><th>Largest drop</th></tr></thead><tbody id="ruleRows"></tbody></table></div>
+    <p class="note" style="margin-top:12px;max-width:80ch">Each rule alone has the full battery. All five together share one. Fees are paid, wear on the battery is not counted.</p>
+  </section>
+
+  <details class="more"><summary><b>How the paper trading works</b><span>What is real in it and what is not</span></summary><div class="body">
+    <p>The trader is a battery with room for 100 MWh and a power of 25 MW. It loses 10% of the energy on the way in and out. It buys and sells in the day-ahead auction only, so every trade could have been made. The five rules are the ones in <a href="/#lab">the book on the front page</a>, with the same limits.</p>
+    <p>The replay runs from 1 July 2026. The rules were set on prices up to March, and the model was chosen on prices up to June, so neither had seen these days. The model was trained again every two weeks on earlier prices only. Still, a replay is made afterwards, and that is why the live part is shown in its own colour. Those orders are saved before the auction and never changed.</p>
+    <p>A real battery would earn less. It would wear out, large orders move the price, and some days it would be out of service.</p>
+  </div></details>
+  <details class="more"><summary><b>How the reasons are found</b><span>For tomorrow&#8217;s price and for the misses</span></summary><div class="body">
+    <p>The model is made of decision trees, and its forecast can be split into what each input added. The reasons for tomorrow are the change in those parts from one day to the next. They show what the model reacts to, which is not always what truly causes the price. &#8220;Other&#8221; is what the model cannot explain about the day before.</p>
+    <p>For a miss, I ask the model again with Energinet&#8217;s forecast of wind and sun in place of my own. That forecast comes out at 18:00, after the auction, and is close to what traders expected. If the miss shrinks, my wind or sun was the problem. If it does not, the reason is something the model does not see, such as demand, prices abroad or cables out of service.</p>
+  </div></details>
+</main>
+<footer class="site-footer"><div class="wrap"><p>Prices and Energinet&#8217;s forecasts: <a href="https://www.energidataservice.dk/">Energi Data Service</a>. Weather forecasts: <a href="https://open-meteo.com/">Open-Meteo</a>. Research, not financial advice.</p><p><a href="https://github.com/GreneGPU/day-ahead-power-trader-project">Code on GitHub</a></p></div></footer>
+<script src="/morning.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+// The morning note: tomorrow's forecast with its reasons, the last miss, and the paper trading.
+(() => {
+  const $=id=>document.getElementById(id),whole=new Intl.NumberFormat('en-GB',{maximumFractionDigits:0}),mean=values=>values.reduce((sum,v)=>sum+v,0)/values.length;
+  const get=url=>fetch(url).then(response=>{if(!response.ok)throw new Error(url);return response.json()});
+  const dayName=(day,options={weekday:'long',day:'numeric',month:'long'})=>new Date(`${day}T00:00Z`).toLocaleDateString('en-GB',{timeZone:'UTC',...options});
+  const signed=value=>`${value>0?'+':value<0?'−':''}${Math.abs(value).toFixed(0)}`,round=value=>whole.format(value).replace('-','−');
+  const million=value=>`${(value/1e6).toFixed(1).replace('-','−')} million`;
+  function frame(id,{low,high,step,write,left=44}){
+    const canvas=$(id),box=canvas.getBoundingClientRect(),scale=devicePixelRatio||1,c=canvas.getContext('2d'),bottom=box.height-24,top=10;
+    canvas.width=Math.round(box.width*scale);canvas.height=Math.round(box.height*scale);c.setTransform(scale,0,0,scale,0,0);
+    const y=value=>bottom-(value-low)/(high-low)*(bottom-top);
+    c.font='13px "Segoe UI",sans-serif';c.lineWidth=1;c.textAlign='right';
+    for(let value=low;value<=high+step/1e3;value+=step){c.strokeStyle=Math.abs(value)<step/1e3?'#4a4f59':'#30333b';c.beginPath();c.moveTo(left,y(value));c.lineTo(box.width,y(value));c.stroke();c.fillStyle='#9fa0a3';c.fillText(write(value),left-8,y(value)+4)}
+    c.textAlign='center';return {c,y,left,width:box.width,height:box.height,bottom,top};
+  }
+  const nice=span=>{const size=10**Math.floor(Math.log10(span/4));return [1,2,5,10].map(k=>k*size).find(step=>span/step<=5)};
+  const path=(c,points,colour,width=2,dash=[])=>{c.strokeStyle=colour;c.lineWidth=width;c.lineJoin='round';c.setLineDash(dash);c.beginPath();points.forEach(([x,y])=>c.lineTo(x,y));c.stroke();c.setLineDash([])};
+  function drawDay(day,actual){
+    const all=[...day.low,...day.high,...(actual||[]),0],step=nice(Math.max(...all)-Math.min(...all)),low=Math.floor(Math.min(...all)/step)*step,high=Math.ceil(Math.max(...all)/step)*step;
+    const {c,y,left,width,height}=frame('dayChart',{low,high,step,write:round}),count=day.forecast.length,x=i=>left+i/count*(width-left-2);
+    c.fillStyle='rgba(122,167,232,.22)';c.beginPath();day.high.forEach((v,i)=>c.lineTo(x(i),y(v)));for(let i=count-1;i>=0;i--)c.lineTo(x(i),y(day.low[i]));c.fill();
+    c.fillStyle='#9fa0a3';for(let i=0;i<count;i+=width<560?24:12)if(i){c.fillText(new Date(Date.parse(day.first_quarter)+i*9e5).toLocaleTimeString('en-GB',{timeZone:'Europe/Copenhagen',hour:'2-digit',minute:'2-digit'}),x(i),height-5)}
+    path(c,day.forecast.map((v,i)=>[x(i),y(v)]),'#7aa7e8');if(actual)path(c,actual.map((v,i)=>[x(i),y(v)]),'#f3f3ef');
+  }
+  function showDay(day,note,result){
+    const today=new Date().toLocaleDateString('en-CA',{timeZone:'Europe/Copenhagen'}),hours=[];
+    for(let i=0;i<day.forecast.length;i+=4)hours.push(mean(day.forecast.slice(i,i+4)));
+    const clock=i=>new Date(Date.parse(day.first_quarter)+i*36e5).toLocaleTimeString('en-GB',{timeZone:'Europe/Copenhagen',hour:'2-digit',minute:'2-digit'}),cheap=hours.indexOf(Math.min(...hours)),dear=hours.indexOf(Math.max(...hours));
+    const difference=Math.round(note.average)-Math.round(note.today),before=dayName(new Date(Date.parse(day.day)-864e5).toISOString().slice(0,10),{weekday:'long'});
+    $('day-title').textContent=`${dayName(day.day)}${day.day>today?', tomorrow':day.day===today?', today':''}`;
+    const versus=(now,then)=>Math.abs(now/then-1)<.1?'about the same as':`${Math.round(Math.abs(now/then-1)*100)}% ${now<then?'less than':'more than'}`,wind=note.wind;
+    $('dayText').textContent=`I expect ${round(note.average)} EUR/MWh on average, ${Math.abs(difference)<1?`the same as ${before}`:`${Math.abs(difference)} ${difference<0?'less':'more'} than ${before}`}. The cheapest hour starts at ${clock(cheap)}, at about ${round(hours[cheap])}, and the most expensive at ${clock(dear)}, at about ${round(hours[dear])}. The wind forecast is ${versus(wind.tomorrow,wind.today)} ${before} and ${versus(wind.tomorrow,wind.usual)} the past month.${note.free?' Most people are off work, so less power is used.':''}`;
+    const effects=Object.entries(note.effects).filter(([name,value])=>name!=='Other'&&Math.abs(value)>=.5).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])),small=Object.entries(note.effects).filter(([name,value])=>name!=='Other'&&Math.abs(value)<.5).reduce((sum,[,v])=>sum+v,0);
+    const rest=note.effects.Other+small;if(Math.abs(rest)>=.5)effects.push(['Other',rest]);
+    const top=Math.max(1,...effects.map(([,v])=>Math.abs(v)));
+    $('effectsTitle').textContent=`What moves it from ${before}`;
+    $('effects').replaceChildren(...effects.map(([name,value])=>{const item=document.createElement('li'),label=document.createElement('span'),bar=document.createElement('i'),number=document.createElement('strong'),size=Math.abs(value)/top*50;
+      label.textContent=name;number.textContent=signed(value);bar.style.setProperty('--l',`${value<0?50-size:50}%`);bar.style.setProperty('--r',`${value<0?50:50-size}%`);bar.style.setProperty('--c',name==='Other'?'#70757f':value<0?'#7aa7e8':'#dda04f');item.append(label,bar,number);return item}));
+    $('riskText').textContent=`Mostly the wind. With a quarter less wind than forecast I would expect ${round(note.weaker_wind)} EUR/MWh on average, and with a quarter more, ${round(note.stronger_wind)}. The likely range on the chart runs from ${round(Math.min(...day.low))} to ${round(Math.max(...day.high))} over the day.${note.free?' Holidays are rare in the data, so the model knows them less well.':''}`;
+    $('dayActual').hidden=!result;$('dayBody').hidden=false;
+    const draw=()=>drawDay(day,result?.actual);draw();addEventListener('resize',draw);
+  }
+  function showMiss(miss,test){
+    const [name,worst]=Object.entries(miss.parts).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]))[0],gap=miss.forecast-miss.price,helped=miss.miss-miss.miss_with_both,share=helped/miss.miss;
+    const windGap=miss.market_wind/miss.own_wind-1,wind=Math.abs(windGap)<.05?'My wind forecast was close to Energinet’s':`Energinet expected ${Math.round(Math.abs(windGap)*100)}% ${windGap>0?'more':'less'} wind than I did`;
+    const verdict=share>.5?`${wind}, and that explains most of it`:share>.1?`${wind}. That explains part of it`:share>-.1?`${wind}, so wind and sun do not explain it`:`${wind}, but using their numbers would have made it worse`;
+    const when={night:'at night, before 6:00',morning:'in the morning',afternoon:'in the afternoon',evening:'in the evening, after 18:00'}[name];
+    $('missText').textContent=`For ${dayName(miss.day)} I was ${Math.abs(gap)<1?'right on the average':`${round(Math.abs(gap))} EUR/MWh too ${gap>0?'high':'low'} on average`}. The largest miss was ${when}, where I was ${round(Math.abs(worst))} too ${worst>0?'high':'low'}. ${verdict}: with their wind and sun, the miss goes from ${round(miss.miss)} to ${round(miss.miss_with_both)} EUR/MWh.${share<=.5?' The rest comes from something the model does not see, such as demand, prices abroad or cables.':''}`;
+    $('missForecast').textContent=round(miss.forecast);$('missPrice').textContent=round(miss.price);$('missSize').textContent=round(miss.miss);$('missFigures').hidden=false;
+    const cut=1-test.with_both/test.miss,parts=Object.entries(test.parts).sort((a,b)=>b[1]-a[1]);
+    $('missTest').textContent=`Since July 2026 the miss was ${test.miss.toFixed(1)} EUR/MWh on average, and largest in the ${parts[0][0]} (${parts[0][1].toFixed(1)}). With Energinet’s wind and sun it would have been ${test.with_both.toFixed(1)}. ${cut>.05?`So better weather forecasts could remove about ${Math.round(cut*100)}% of it, and the rest is about how the price reacts.`:'So most of the miss is about how the price reacts, not about the weather.'}`;
+  }
+  function showPaper(data){
+    const live=data.live,{together,yesterdays_prices:naive,perfect_forecast:right}=data;
+    $('paperText').textContent=`The five rules from the front page, trading a battery together on the model’s forecasts. From ${dayName(data.first,{day:'numeric',month:'long'})} to ${dayName(data.last,{day:'numeric',month:'long'})} they made ${million(together.total)} DKK. With yesterday’s prices as the forecast they would have made ${million(naive.total)}, and with a perfect forecast ${million(right.total)}. ${live.days?`Of that, ${live.days} ${live.days===1?'day is':'days are'} live, with orders saved before the auction: ${round(live.total)} DKK.`:`Everything so far is a replay. Live orders, saved before each auction, count from ${dayName(data.live_from,{day:'numeric',month:'long'})}.`}`;
+    const cell=(text,kind)=>{const td=document.createElement('td');td.textContent=text;if(kind)td.className=kind;return td};
+    $('ruleRows').replaceChildren(...[['All five together',together],...Object.entries(data.rules)].map(([name,r])=>{const row=document.createElement('tr');row.append(cell(name),cell(round(r.total),r.total<0?'less':''),cell(round(r.per_day),r.per_day<0?'less':''),cell(String(r.losing_days)),cell(round(r.largest_drop)));return row}));
+    const sum=values=>{let total=0;return [0,...values.map(v=>total+=v)]},book=sum(data.book),other=sum(data.naive),start=Date.parse(data.first),split=Math.round((Date.parse(data.live_from)-start)/864e5);
+    const draw=()=>{const all=[...book,...other],step=nice(Math.max(...all)-Math.min(...all)),low=Math.floor(Math.min(...all)/step)*step,high=Math.ceil(Math.max(...all)/step)*step;
+      const {c,y,left,width,height}=frame('paperChart',{low,high,step,write:v=>(v/1e6).toFixed(step<1e6?1:0).replace('-','−')}),x=i=>left+i/(book.length-1)*(width-left-4);
+      c.fillStyle='#9fa0a3';let free=left;const first=new Date(start);for(let m=0;;m++){const at=Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+m,1),i=(at-start)/864e5;if(i>=book.length-1)break;const label=new Date(at).toLocaleDateString('en-GB',{timeZone:'UTC',month:'short'}),half=c.measureText(label).width/2;if(x(i)-half>=free-half&&x(i)+half<width){c.textAlign=i?'center':'left';c.fillText(label,x(i),height-5);free=x(i)+half+24}}
+      path(c,other.map((v,i)=>[x(i),y(v)]),'#dda04f',1.5,[5,4]);path(c,book.slice(0,split+1).map((v,i)=>[x(i),y(v)]),'#9fa0a3');
+      if(book.length>split+1){path(c,book.slice(split).map((v,i)=>[x(split+i),y(v)]),'#5fbf88',2.5);c.fillStyle='#5fbf88';c.beginPath();c.arc(x(book.length-1),y(book.at(-1)),3.5,0,7);c.fill()}};
+    draw();addEventListener('resize',draw);
+  }
+  const misses=get('/data/notes/misses.json');
+  misses.then(async({latest_note:latest})=>{
+    if(!latest){$('dayText').textContent='The first note is written tomorrow morning.';return}
+    const [day,note,score]=await Promise.all([get(`/data/daily/${latest}.json`),get(`/data/notes/${latest}.json`),get('/data/daily/score.json')]);
+    showDay(day,note,score.days.find(row=>row.day===latest));
+  }).catch(()=>{$('dayText').textContent='The note could not be loaded. Reload the page to try again.'});
+  Promise.all([misses,get('/data/notes/test.json')]).then(([{days},test])=>{if(days.length)showMiss(days.at(-1),test)}).catch(()=>{$('missText').textContent='The figures could not be loaded.'});
+  get('/data/paper/summary.json').then(showPaper).catch(()=>{$('paperText').textContent='The figures could not be loaded.'});
+})();

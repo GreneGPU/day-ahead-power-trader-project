@@ -1,0 +1,105 @@
+"""Paper trading with the daily forecast: write tomorrow's orders before the auction, and count what earlier ones earned.
+
+    python scripts/collect_daily.py
+    python scripts/build_paper.py replay    # once: every day since July 2026, from forecasts made without later prices
+    python scripts/build_paper.py           # every morning, after run_daily.py
+
+Orders are saved in public/data/paper as one file per day, before 12:00 Danish time, and never changed. The replay is
+fixed too. A day without orders earns nothing.
+"""
+from __future__ import annotations
+
+from datetime import timedelta
+import json
+from pathlib import Path
+import sys
+
+import numpy as np
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
+
+from build_daily_test import HISTORY  # noqa: E402
+from collect_daily import read  # noqa: E402
+from intraday_power_quant.paper import BOOK, TOGETHER, day_times, gas_known, orders, profit, summary, trade  # noqa: E402
+from run_daily import AUCTION_CLOSES, FOLDER as FORECASTS, clock, saved, write  # noqa: E402
+
+FOLDER = ROOT / "public" / "data" / "paper"
+REPLAY, BOARD = FOLDER / "replay.json", FOLDER / "summary.json"
+FIRST_DAY, FIRST_LIVE = "2026-07-01", "2026-12-25"  # orders have been saved before the auction since FIRST_LIVE
+
+
+def day_range(first: str, last: str) -> list[str]:
+    return [f"{d:%Y-%m-%d}" for d in pd.date_range(first, last)]
+
+
+def forecasts() -> pd.Series:
+    test = pd.read_csv(HISTORY, index_col=0)["forecast"]
+    test.index = pd.to_datetime(test.index, utc=True)
+    live = saved(FORECASTS)["forecast"].astype(float)
+    return pd.concat([test[~test.index.isin(live.index)], live]).sort_index()
+
+
+def replay(forecast: pd.Series, gas: pd.Series, price: pd.Series) -> dict:
+    last = f"{pd.Timestamp(FIRST_LIVE) - pd.Timedelta(days=1):%Y-%m-%d}"
+    daily, left = trade(day_range(FIRST_DAY, last), forecast, gas, price)
+    return {"unit": "DKK", "first": FIRST_DAY, "last": last, "days": {name: [round(v) for v in daily[name]] for name in daily}, "stored": {k: round(v, 4) for k, v in left.items()}}
+
+
+def order_files() -> list[dict]:
+    return [json.loads(path.read_text(encoding="utf-8")) for path in sorted(FOLDER.glob("20??-??-??.json"))]
+
+
+def place(now: pd.Timestamp, forecast: pd.Series, gas: pd.Series) -> None:
+    """Tomorrow's orders, if there is a forecast, they are not written yet and the auction is still open."""
+    day = f"{now.date() + timedelta(days=1)}"
+    path = FOLDER / f"{day}.json"
+    if path.exists() or now.hour >= AUCTION_CLOSES or day < FIRST_LIVE or not (FORECASTS / f"{day}.json").exists():
+        return
+    files = order_files()
+    stored = files[-1]["stored"] if files else json.loads(REPLAY.read_text(encoding="utf-8"))["stored"]
+    done, left = orders(day, forecast, float(gas[day]), stored)
+    made = clock()
+    if made.date() != now.date() or made.hour >= AUCTION_CLOSES:
+        return
+    write(path, {"day": day, "made": made.tz_convert("UTC").strftime("%Y-%m-%dT%H:%M:%SZ"), "unit": "MW, selling is positive", "gas": round(float(gas[day]), 2),
+                 "orders": {name: [round(float(v), 3) for v in power] for name, power in done.items()}, "stored": {k: round(v, 4) for k, v in left.items()}})
+    print(f"Orders for {day}: {np.abs(done[TOGETHER]).sum() / 4:.0f} MWh bought and sold")
+
+
+def board(gas: pd.Series, price: pd.Series) -> dict:
+    past = json.loads(REPLAY.read_text(encoding="utf-8"))
+    daily = pd.DataFrame(past["days"], day_range(past["first"], past["last"]), dtype=float)
+    files = {file["day"]: file for file in order_files()}
+    last = max(files, default=past["last"])
+    for day in day_range(FIRST_LIVE, last) if files else []:
+        real = price.reindex(day_times(day))
+        if real.isna().any():
+            break  # its auction has not been held yet
+        daily.loc[day] = {name: profit(files[day]["orders"][name], real) if day in files else 0.0 for name in daily}
+    days = list(daily.index)
+    # The same rules with a naive forecast, and with one that is always right, on the same days.
+    naive = trade(days, price.shift(1, freq="D"), gas, price)[0][TOGETHER]
+    right = trade(days, price, gas, price)[0][TOGETHER]
+    live = daily[TOGETHER][daily.index >= FIRST_LIVE]
+    return {"unit": "DKK", "first": days[0], "last": days[-1], "live_from": FIRST_LIVE, "book": [round(v) for v in daily[TOGETHER]],
+            "naive": [round(v) for v in naive], "together": summary(daily[TOGETHER]), "rules": {name: summary(daily[name]) for name in BOOK}, "yesterdays_prices": summary(naive), "perfect_forecast": summary(right),
+            "live": {"days": len(live), "without_orders": sum(day not in files for day in live.index), "total": round(float(live.sum()))}, "latest_orders": max(files, default=None)}
+
+
+def main() -> None:
+    FOLDER.mkdir(parents=True, exist_ok=True)
+    forecast, gas, price = forecasts(), gas_known(read("gas")["gas"]), read("prices")["DK1"]
+    if "replay" in sys.argv:
+        if order_files():
+            raise SystemExit("Live orders follow from the replay, so it can no longer be changed.")
+        write(REPLAY, replay(forecast, gas, price))
+    place(clock(), forecast, gas)
+    result = board(gas, price)
+    write(BOARD, result)
+    print(json.dumps({k: v for k, v in result.items() if k not in ("book", "naive")}))
+
+
+if __name__ == "__main__":
+    main()

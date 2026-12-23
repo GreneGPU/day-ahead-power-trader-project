@@ -1,0 +1,42 @@
+name: Once
+on: {push: {branches: [codex/posthog-session-replay-s4pkx0], paths: [.github/workflows/once.yml]}}
+permissions: {contents: write}
+jobs:
+  once:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: python -m pip install -e ".[training]" pytest
+      - uses: actions/cache/restore@v4
+        with: {path: data/daily, key: daily-none, restore-keys: daily-}
+      - run: python scripts/collect_daily.py
+      # The history of forecasts made without later prices, one more day: 23 December, the day before the first published one.
+      - run: |
+          python - <<'P'
+          import sys; sys.path[:0] = ["src", "scripts"]
+          import pandas as pd
+          from build_daily_test import HISTORY, tables
+          from intraday_power_quant.daily import forecast
+          hours, quarters, price = tables()
+          first = pd.Timestamp("2026-12-23", tz="Europe/Copenhagen")
+          found = forecast(hours, quarters, first, first + pd.Timedelta(days=1))[["forecast"]].round(2)
+          old = pd.read_csv(HISTORY, index_col=0); old.index = pd.to_datetime(old.index, utc=True)
+          found["actual"] = price.reindex(found.index).round(2)
+          out = pd.concat([old[old.index < found.index[0]], found]); out.index = out.index.tz_convert("UTC"); out.index.name = "time_utc"
+          out.to_csv(HISTORY, compression={"method": "gzip", "mtime": 0}, date_format="%Y-%m-%dT%H:%M:%SZ")
+          print(len(old), len(out))
+          P
+      - run: time python scripts/build_paper.py replay
+      - run: time python scripts/build_note.py test
+      - run: time python scripts/build_note.py
+      - uses: actions/upload-artifact@v4
+        with: {name: inputs, path: data/daily, retention-days: 3}
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deployment_data public/data
+          git commit -m "Paper-trading replay and the test of the misses"
+          git push
