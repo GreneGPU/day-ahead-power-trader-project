@@ -26,5 +26,8 @@
 .layers>p+.layer{margin-top:28px}
 .layer p{margin-top:8px;font-size:16px}.layer canvas{display:block;width:100%;height:170px}
 .layer .keys{margin-top:10px}
-@media (max-width:1000px){.system-grid{grid-template-columns:1fr;gap:28px}#systemMap{max-height:520px}.outages ul{grid-template-columns:1fr}.layer{grid-template-columns:1fr;gap:14px}}
+.tomorrow{padding-block:44px 48px}.tomorrow h2~p{margin-top:14px;max-width:66ch}
+.tomorrow-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:28px 64px;margin-top:28px}
+.tomorrow canvas{display:block;width:100%;height:270px}.tomorrow h3{font-size:18px}.tomorrow .stages{margin-top:14px}
+@media (max-width:1000px){.tomorrow-grid{grid-template-columns:1fr}.system-grid{grid-template-columns:1fr;gap:28px}#systemMap{max-height:520px}.outages ul{grid-template-columns:1fr}.layer{grid-template-columns:1fr;gap:14px}}
 @media (prefers-reduced-motion:reduce){#systemMap .cable{animation:none!important}}

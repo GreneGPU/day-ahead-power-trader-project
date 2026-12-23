@@ -52,6 +52,27 @@
     </figure>
   </section>
 
+  <section class="tomorrow band" id="tomorrow" aria-labelledby="tomorrow-title" hidden>
+    <h2 id="tomorrow-title">The price tomorrow</h2>
+    <p id="tomorrowText"></p>
+    <p id="tomorrowMissing" hidden></p>
+    <div class="tomorrow-grid" id="tomorrowGrid">
+      <div>
+        <canvas id="tomorrowChart" role="img" aria-label="The forecast price and its likely range through the day, in euros per megawatt-hour"></canvas>
+        <div class="keys" aria-hidden="true"><span><i style="--c:#7aa7e8"></i>Forecast, EUR/MWh</span><span><i class="dot" style="--c:rgba(122,167,232,.5)"></i>Likely range</span><span id="tomorrowActualKey" hidden><i style="--c:#f3f3ef"></i>Actual price</span></div>
+      </div>
+      <div>
+        <h3 id="scoreTitle">How good it has been</h3>
+        <dl class="stages">
+          <div><dt>Average error<small id="scoreDays"></small></dt><dd id="scoreMiss"></dd></div>
+          <div><dt>Repeating the day before<small>The obvious guess, on the same days</small></dt><dd id="scoreRepeat"></dd></div>
+          <div><dt>Prices inside the range<small>Should be 80%</small></dt><dd id="scoreRange"></dd></div>
+        </dl>
+      </div>
+    </div>
+    <p class="note" id="tomorrowNote"></p>
+  </section>
+
   <section class="system band" aria-labelledby="system-title">
     <div class="system-grid">
       <div>

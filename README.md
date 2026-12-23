@@ -519,6 +519,22 @@ Hourly test, 428 days from July 2024 to September 2025, average price error in E
 
 The first change is against no forecast, the others against the own forecasts. Only wind and sun are worth keeping. The official wind forecast is still the more accurate one (324 MW off with its usual error removed, against 370), but the price model does equally well with the earlier one. On the 15-minute forecast the change did cost accuracy (18.02 to 20.16).
 
+### A forecast every day
+
+`.github/workflows/daily.yml` runs on GitHub at 07:23 and 08:53 UTC, which is before the auction closes at 12:00 Danish time all year, and once more at 12:43 UTC when the real prices are out. Nobody's own computer has to be on. It runs three steps:
+
+```
+python scripts/collect_daily.py    # prices, gas, reservoirs, measured wind and sun, weather forecasts (free, no key)
+python scripts/run_daily.py        # forecast tomorrow, save it, score the earlier ones
+python scripts/build_daily_test.py # not in the job: the test on past days that gives the numbers below
+```
+
+The thesis model needs inputs that are not free every morning, so this is a lighter one (`src/intraday_power_quant/daily.py`). The average of XGBoost, LightGBM and CatBoost learns the price of each hour from hourly prices since May 2024, and a small LightGBM model learns how the quarters differ from their hour since October 2025. Inputs are recent prices in DK1, Germany, southern Norway and Stockholm's area, the project's own wind and sun forecasts, weather forecasts issued two days before, gas prices three days old, Norwegian reservoirs and the calendar.
+
+Choices were made on January to June 2026. The days from 1 July to 22 December 2026 were scored once, afterwards: it was off by 27.2 EUR/MWh on average over 175 days, against 43.3 for repeating the day before, when the price averaged 161.5. The range that should hold 80% of prices held 75%. In the test the model was trained every 14 days; the job trains every morning.
+
+Each forecast is one file in `public/data/daily`, with the time it was ready. The job refuses to publish if an earlier file has changed, and a forecast that is not ready by 12:00 is not published. If inputs are missing or too old, there is no forecast that day, and the front page says why. `score.json` holds the running score.
+
 ### Side project: oil stocks from space
 
 `public/oil.html` estimates the crude oil stored at Cushing, Oklahoma, from shadows inside 355 tanks with floating roofs. `scripts/build_oil_storage.py` collects the data (no keys needed) and `src/intraday_power_quant/oil_storage.py` holds the method.

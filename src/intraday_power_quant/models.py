@@ -29,6 +29,12 @@ def _import_sklearn() -> dict[str, Any]:
     }
 
 
+def _only_if_not_installed(package: str, error: ModuleNotFoundError) -> None:
+    """Use a stand-in model only when the package is absent, not when it is there but broken: that must be seen."""
+    if error.name != package:
+        raise ImportError(f"{package} is installed but cannot be loaded, because {error.name} is missing.") from error
+
+
 def optional_model_status() -> dict[str, bool]:
     import importlib.util
 
@@ -57,7 +63,8 @@ def make_xgb(random_state: int = 42) -> Any:
             random_state=random_state,
             n_jobs=-1,
         )
-    except ModuleNotFoundError:
+    except ModuleNotFoundError as error:
+        _only_if_not_installed("xgboost", error)
         return sklearn["HistGradientBoostingRegressor"](
             max_iter=800,
             learning_rate=0.03,
@@ -84,7 +91,8 @@ def make_lgb(random_state: int = 42) -> Any:
             verbose=-1,
             n_jobs=-1,
         )
-    except ModuleNotFoundError:
+    except ModuleNotFoundError as error:
+        _only_if_not_installed("lightgbm", error)
         return sklearn["RandomForestRegressor"](
             n_estimators=300,
             max_depth=12,
@@ -108,7 +116,8 @@ def make_cat(random_state: int = 42) -> Any:
             verbose=0,
             random_seed=random_state,
         )
-    except ModuleNotFoundError:
+    except ModuleNotFoundError as error:
+        _only_if_not_installed("catboost", error)
         return sklearn["ExtraTreesRegressor"](
             n_estimators=300,
             max_depth=16,

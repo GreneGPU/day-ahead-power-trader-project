@@ -1,0 +1,53 @@
+# Every morning: forecast tomorrow's prices before the auction closes at 12:00 Danish time, and score earlier forecasts.
+# GitHub can start scheduled jobs late, so there are two chances before 12:00. The second does nothing if the first
+# worked. The last run comes after the auction, when the real prices are out, and only updates the score.
+name: Daily forecast
+
+on:
+  schedule:
+    - cron: "23 7 * * *"
+    - cron: "53 8 * * *"
+    - cron: "43 12 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: daily
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: python -m pip install -e ".[training]" pytest
+      # The history collected so far; without it the job fetches all of it again, which takes some minutes.
+      - uses: actions/cache/restore@v4
+        with:
+          path: data/daily
+          key: daily-none
+          restore-keys: daily-
+      - run: python scripts/collect_daily.py
+      - run: python scripts/run_daily.py
+      - uses: actions/cache/save@v4
+        with:
+          path: data/daily
+          key: daily-${{ github.run_id }}-${{ github.run_attempt }}
+      - run: python -m pytest -q tests/test_daily.py
+      - name: Publish
+        run: |
+          if [ -n "$(git diff --name-only -- 'public/data/daily/20*.json')" ]; then echo "::error::An earlier forecast was changed."; exit 1; fi
+          git add public/data/daily
+          if git diff --cached --quiet; then echo "Nothing new."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Daily forecast and score"
+          git pull --rebase origin main
+          git push origin HEAD:main

@@ -73,6 +73,34 @@
     chart('layerPattern',[{values:day.habit,color:'#9fa0a3',dash:[5,4]},{values:day.forecast,color:'#7aa7e8'}],{});
     chart('layerRange',[{values:day.actual,color:'#f3f3ef'}],{band:day});
   }
+  // The daily forecast: made by a scheduled job each morning, one file a day that is never changed.
+  const one=new Intl.NumberFormat('en-GB',{minimumFractionDigits:1,maximumFractionDigits:1}),mean=list=>list.reduce((sum,value)=>sum+value,0)/list.length;
+  const dayName=(day,options={weekday:'long',day:'numeric',month:'long'})=>new Date(`${day}T00:00Z`).toLocaleDateString('en-GB',{timeZone:'UTC',...options});
+  function showScore(score,test){
+    const running=score.scored>0,from=running?score.average:{miss:test.forecast,repeat_miss:test.repeat,in_range:test.in_range};
+    $('scoreTitle').textContent=running?'How good it has been':'How good it was in a test';
+    $('scoreDays').textContent=running?`${score.scored===1?'One day':`${score.scored} days`} so far, EUR/MWh`:`${test.days} days since July 2026, EUR/MWh`;
+    $('scoreMiss').textContent=one.format(from.miss);$('scoreRepeat').textContent=one.format(from.repeat_miss);$('scoreRange').textContent=`${Math.round(from.in_range*100)}%`;
+    return running?` In a test on ${test.days} earlier days it was off by ${one.format(test.forecast)} on average, and repeating the day before by ${one.format(test.repeat)}.`:' The running score starts when the first prices are out.';
+  }
+  function showTomorrow(score,test,day){
+    const today=new Date().toLocaleDateString('en-CA',{timeZone:'Europe/Copenhagen'}),missing=score.not_made;
+    const scoreNote=showScore(score,test),light='This is a lighter model than the one in my thesis, because it can only use data that is free every morning.';
+    if(missing&&missing.day>=today){$('tomorrowMissing').textContent=`There is no forecast for ${dayName(missing.day)}, because ${missing.reason}.`;$('tomorrowMissing').hidden=false}
+    $('tomorrow').hidden=false;
+    if(!day){$('tomorrowText').textContent='A new forecast is made every morning, before the auction closes at 12:00.';$('tomorrowChart').parentElement.hidden=true;$('tomorrowNote').textContent=light+scoreNote;return}
+    $('tomorrow-title').textContent=day.day>today?'The price tomorrow':day.day===today?'The price today':'The latest forecast';
+    if(day.day<today&&!missing){$('tomorrowMissing').textContent='Newer forecasts are missing, because the daily job has not run.';$('tomorrowMissing').hidden=false}
+    const hours=[];for(let i=0;i<day.forecast.length;i+=4)hours.push(mean(day.forecast.slice(i,i+4)));
+    const clock=i=>new Date(Date.parse(day.first_quarter)+i*36e5).toLocaleTimeString('en-GB',{timeZone:'Europe/Copenhagen',hour:'2-digit',minute:'2-digit'});
+    const cheap=hours.indexOf(Math.min(...hours)),dear=hours.indexOf(Math.max(...hours)),result=score.days.find(item=>item.day===day.day);
+    $('tomorrowText').textContent=`For ${dayName(day.day)} the model expects ${whole.format(mean(day.forecast))} EUR/MWh on average. The cheapest hour starts at ${clock(cheap)}, at about ${whole.format(hours[cheap])}, and the most expensive at ${clock(dear)}, at about ${whole.format(hours[dear])}.${result?` The prices are now out, and it was off by ${one.format(result.miss)} on average.`:''}`;
+    const made=new Date(day.made).toLocaleString('en-GB',{timeZone:'Europe/Copenhagen',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
+    $('tomorrowNote').textContent=`Made ${made}, Danish time, before the auction closed at 12:00. Each forecast is saved and never changed. ${light}${scoreNote}`;
+    $('tomorrowActualKey').hidden=!result;
+    const draw=()=>chart('tomorrowChart',[{values:day.forecast,color:'#7aa7e8'},...(result?[{values:result.actual,color:'#f3f3ef'}]:[])],{band:day});
+    draw();addEventListener('resize',draw);
+  }
   const get=url=>fetch(url).then(response=>{if(!response.ok)throw new Error();return response.json()});
   get('/data/story.json').then(story=>{
     drawMap(story.map);
@@ -82,6 +110,8 @@
     drawDay(day);addEventListener('resize',()=>drawDay(day));
     return get('/api/power-now').then(showNow);
   }).catch(()=>{$('nowNote').textContent='The live readings are not available right now.'});
+  Promise.all([get('/data/daily/score.json'),get('/data/daily/test.json')])
+    .then(([score,test])=>(score.latest?get(`/data/daily/${score.latest}.json`):Promise.resolve(null)).then(day=>showTomorrow(score,test,day))).catch(()=>{});
   get('/api/outages').then(showOutages).catch(()=>{});
   // One after the other: both need the same prices, and the second then finds them already loaded.
   // Energinet can be busy for a minute, so each is tried once more after that.

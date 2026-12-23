@@ -28,10 +28,10 @@ A box is ticked when the step works, is tested, and is live. Steps are in build 
 - [x] Download the forecast as CSV for use in another model
 
 ## 5. A forecast every day
-- [ ] Collect the day's inputs before the auction closes at 12:00
-- [ ] Run the model on a schedule and store each forecast with its time, so it cannot be changed afterwards
-- [ ] "Tomorrow" on the front page, and a running score against actual prices
-- [ ] Say clearly when inputs are missing or late
+- [x] Collect the day's inputs before the auction closes at 12:00
+- [x] Run the model on a schedule and store each forecast with its time, so it cannot be changed afterwards
+- [x] "Tomorrow" on the front page, and a running score against actual prices
+- [x] Say clearly when inputs are missing or late
 
 ## 6. Events before prices
 - [x] Collect outage messages for power plants and cables, with the time each was published
