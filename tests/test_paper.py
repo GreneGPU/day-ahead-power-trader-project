@@ -10,7 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "src")]
 
-from intraday_power_quant.note import adjusted, day_rows, tomorrow, why, with_wind_and_sun  # noqa: E402
+from intraday_power_quant.note import REASONS, adjusted, day_rows, tomorrow, why, with_wind_and_sun  # noqa: E402
 from intraday_power_quant.paper import BATTERY, BOOK, DKK, EMPTY, TOGETHER, day_times, gas_known, orders, profit  # noqa: E402
 from intraday_power_quant.stages import DANISH  # noqa: E402
 
@@ -97,7 +97,7 @@ def table():
     rng = np.random.default_rng(2)
     wind, sun = rng.uniform(0, 4000, len(index)), rng.uniform(0, 1500, len(index))
     hours = pd.DataFrame({"hour": index.hour, "wind": wind, "sun": sun, "wind_day": wind, "sun_day": sun, "wind_against_yesterday": 0.0, "sun_against_yesterday": 0.0,
-                          "heat": rng.normal(5, 3, len(index)), "gas": 30.0, "DK1_1": rng.normal(90, 20, len(index))}, index)
+                          "heat": rng.normal(5, 3, len(index)), "gas": 30.0, "gas_change": 0.0, "free": 0, "DK1_1": rng.normal(90, 20, len(index))}, index)
     return hours.assign(price=150 - wind / 40 - sun / 60 + rng.normal(0, 2, len(index)))
 
 
@@ -110,9 +110,13 @@ def trained():
     return hours, day, fit_hours(hours, day)
 
 
+def test_no_input_counts_for_two_reasons():
+    listed = [column for columns in REASONS.values() for column in columns]
+    assert len(listed) == len(set(listed))
+
+
 def test_the_reasons_add_up_and_steady_wind_is_not_a_reason(trained):
-    hours, day, models = trained
-    hours = hours.assign(gas_change=0.0)
+    hours, day, _ = trained
     today, next_day = ((hours.index >= day + pd.DateOffset(days=n)) & (hours.index < day + pd.DateOffset(days=n + 1)) for n in (-1, 0))
     steady, windy = hours.copy(), hours.copy()
     for column in ("wind", "wind_day"):
@@ -123,7 +127,7 @@ def test_the_reasons_add_up_and_steady_wind_is_not_a_reason(trained):
         guess = pd.Series(80.0, table.index[next_day])
         found[name] = tomorrow(table, day, guess, 95.0)
         assert sum(found[name]["effects"].values()) == pytest.approx(-15, abs=0.2)
-    assert abs(found["steady"]["effects"]["Wind"]) < 0.5 and found["windy"]["effects"]["Wind"] < -30
+    assert abs(found["steady"]["effects"]["Wind in Denmark"]) < 0.5 and found["windy"]["effects"]["Wind in Denmark"] < -30
     assert found["windy"]["weaker_wind"] > found["windy"]["average"]
 
 

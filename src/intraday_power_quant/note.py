@@ -10,7 +10,9 @@ import pandas as pd
 from .daily import fit_hours, predict_hours
 from .stages import DANISH
 
-REASONS = {"Wind": ("wind",), "Sun": ("sun",), "Temperature": ("heat",), "Gas": ("gas",), "Day of the week": ("weekday", "free")}
+HOME = ("", "_day", "_against_yesterday")
+REASONS = {"Wind in Denmark": tuple(f"wind{end}" for end in HOME), "Wind abroad": ("wind_abroad", "wind_abroad_against_yesterday"),
+           "Sun": (*(f"sun{end}" for end in HOME), "sun_abroad"), "Temperature": ("heat", "heat_day"), "Gas": ("gas", "gas_change"), "Day of the week": ("weekday", "free")}
 LEVEL_DAYS = 90
 PARTS = {"night": (0, 6), "morning": (6, 12), "afternoon": (12, 18), "evening": (18, 24)}
 
@@ -19,12 +21,12 @@ def day_rows(hours: pd.DataFrame, day: pd.Timestamp) -> pd.DataFrame:
     return hours[(hours.index >= day) & (hours.index < day + pd.DateOffset(days=1))].drop(columns="price")
 
 
-def like_today(rows: pd.DataFrame, today: pd.DataFrame, starts: tuple[str, ...]) -> pd.DataFrame:
+def like_today(rows: pd.DataFrame, today: pd.DataFrame, columns: tuple[str, ...]) -> pd.DataFrame:
     """Tomorrow's inputs, but with these ones as they are today at the same time of day, so nothing changes from today."""
     hour = rows.index.tz_convert(DANISH).hour
     before = today.groupby(today.index.tz_convert(DANISH).hour).mean().reindex(range(24)).ffill().bfill()  # clocks change twice a year
     changed = rows.copy()
-    for column in [c for c in rows if c.startswith(starts)]:
+    for column in rows.columns.intersection(columns):
         changed[column] = 0.0 if column.endswith("_against_yesterday") else before[column].reindex(hour).to_numpy()
     return changed
 
@@ -47,7 +49,7 @@ def tomorrow(hours: pd.DataFrame, day: pd.Timestamp, forecast: pd.Series, today_
     models = fit_hours(hours, day)
     today, rows = day_rows(hours, day - pd.DateOffset(days=1)), day_rows(hours, day)
     usual, average = predict_hours(models, rows), float(forecast.mean())
-    effects = {name: round(float((usual - predict_hours(models, like_today(rows, today, starts))).mean()), 1) for name, starts in REASONS.items()}
+    effects = {name: round(float((usual - predict_hours(models, like_today(rows, today, columns))).mean()), 1) for name, columns in REASONS.items()}
     effects["Other"] = round(average - today_price - sum(effects.values()), 1)  # such as today being unusual, or the model's own miss for it
     weak = predict_hours(models, with_wind_and_sun(rows, wind=rows["wind"] * 0.75))
     strong = predict_hours(models, with_wind_and_sun(rows, wind=rows["wind"] * 1.25))
