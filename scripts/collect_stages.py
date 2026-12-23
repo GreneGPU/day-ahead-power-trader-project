@@ -31,8 +31,8 @@ CABLES = {"norway": "ExchangeNO_MWh", "sweden": "ExchangeSE_MWh", "germany": "Ex
           "britain": "ExchangeGB_MWh", "east_denmark": "ExchangeGreatBelt_MWh"}
 
 
-def ask(url: str):
-    with urlopen(Request(url, headers={"Accept": "application/json"}), timeout=300) as response:  # noqa: S310
+def ask(url: str, timeout: float = 300):
+    with urlopen(Request(url, headers={"Accept": "application/json"}), timeout=timeout) as response:  # noqa: S310
         return json.loads(response.read())
 
 

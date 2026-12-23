@@ -3,6 +3,7 @@ from datetime import date
 import json
 from pathlib import Path
 import sys
+from urllib.error import HTTPError, URLError
 
 import numpy as np
 import pandas as pd
@@ -11,6 +12,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "src")]
 
+import collect_daily  # noqa: E402
 import run_daily  # noqa: E402
 from intraday_power_quant.daily import free_days, hourly_table, own_wind_and_sun, quarter_table  # noqa: E402
 from intraday_power_quant.stages import DANISH  # noqa: E402
@@ -126,3 +128,28 @@ def test_missing_inputs_are_named_and_still_named_after_the_auction(job, monkeyp
     monkeypatch.setattr(run_daily, "missing_inputs", lambda *a: ["gas price"])
     assert "gas price" in job("2026-12-23 08:30")["not_made"]["reason"]
     assert "gas price" in job("2026-12-23 14:00")["not_made"]["reason"]
+
+
+def test_a_source_that_was_never_fetched_is_named(job, monkeypatch):
+    prices = run_daily.read("prices")
+    monkeypatch.setattr(run_daily, "read", lambda name: None if name == "weather" else prices)
+    assert "weather forecasts" in job("2026-12-23 08:30")["not_made"]["reason"]
+
+
+def test_one_dropped_connection_is_tried_again_but_a_refusal_is_not(monkeypatch):
+    calls, waits = [], []
+
+    def ask(url, timeout):
+        calls.append(url)
+        if "refused" in url:
+            raise HTTPError(url, 403, "no", {}, None)
+        if len(calls) < 3:
+            raise URLError(TimeoutError("handshake"))
+        return {"ok": True}
+
+    monkeypatch.setattr(collect_daily, "ask", ask)
+    monkeypatch.setattr(collect_daily.time, "sleep", waits.append)
+    assert collect_daily.fetch("https://example.test/a") == {"ok": True} and waits == [10, 20]
+    with pytest.raises(HTTPError):
+        collect_daily.fetch("https://example.test/refused")
+    assert len(calls) == 4

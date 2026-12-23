@@ -101,6 +101,7 @@ def clock() -> pd.Timestamp:
     return pd.Timestamp(datetime.now(timezone.utc)).tz_convert(DANISH)
 
 
+SOURCES = {"weather": "weather forecasts", "measured": "measured wind and sun", "gas": "gas price", "reservoirs": "reservoir levels"}
 LATE = f"it was not ready before the auction closed at {AUCTION_CLOSES}:00"
 
 
@@ -116,8 +117,10 @@ def main() -> int:
         before = (json.loads(board.read_text(encoding="utf-8")).get("not_made") or {}) if board.exists() else {}
         reason = before["reason"] if before.get("day") == day else LATE  # what went wrong this morning says more
     else:
-        hours, quarters, dk1 = tables()
-        problems = missing_inputs(hours, price, now)
+        problems = [name for file, name in SOURCES.items() if read(file) is None]
+        if not problems:
+            hours, quarters, dk1 = tables()
+            problems = missing_inputs(hours, price, now)
         if problems:
             reason = f"this was missing or too old: {', '.join(problems)}"
         else:

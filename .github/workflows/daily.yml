@@ -36,7 +36,9 @@ jobs:
           restore-keys: daily-
       - run: python scripts/collect_daily.py
       - run: python scripts/run_daily.py
+      # Kept even if the forecast failed, so the next try does not start over.
       - uses: actions/cache/save@v4
+        if: always()
         with:
           path: data/daily
           key: daily-${{ github.run_id }}-${{ github.run_attempt }}

@@ -14,7 +14,6 @@ from pathlib import Path
 import re
 import sys
 import time
-from urllib.error import HTTPError
 from urllib.parse import urlencode
 
 import pandas as pd
@@ -27,18 +26,23 @@ QUARTERS_FROM = "2025-10-01"  # prices are set for each quarter-hour from this d
 AGAIN = 6  # days fetched once more, because late corrections happen
 
 
-def energinet(dataset: str, **query) -> list[dict]:
-    for attempt in range(4):
+def fetch(url: str, tries: int = 5):
+    """Ask again after a dropped connection, a busy server or a limit, so that one hiccup does not cost the day."""
+    for attempt in range(1, tries + 1):
         try:
-            return ask(f"https://api.energidataservice.dk/dataset/{dataset}?" + urlencode({"limit": 0, **query}))["records"]
-        except HTTPError as error:
-            if error.code != 429 or attempt == 3:
+            return ask(url, timeout=60)
+        except OSError as error:  # covers timeouts, dropped connections and HTTP errors
+            code = getattr(error, "code", None)
+            if attempt == tries or (code is not None and code != 429 and code < 500):
                 raise
-            told = re.search(rb"again in (\d+) seconds", error.read())
-            wait = min(int(told.group(1)) if told else 60, 310) + 3
-            print(f"{dataset}: busy, waiting {wait} seconds", flush=True)
+            told = re.search(rb"again in (\d+) seconds", error.read()) if code == 429 else None
+            wait = min(int(told.group(1)), 310) + 3 if told else 65 if code == 429 else 10 * attempt
+            print(f"{url.split('?')[0]}: {error}, trying again in {wait} seconds", flush=True)
             time.sleep(wait)
-    raise RuntimeError("unreachable")
+
+
+def energinet(dataset: str, **query) -> list[dict]:
+    return fetch(f"https://api.energidataservice.dk/dataset/{dataset}?" + urlencode({"limit": 0, **query}))["records"]
 
 
 def read(name: str) -> pd.DataFrame | None:
@@ -104,7 +108,7 @@ def weather(tomorrow: date) -> pd.DataFrame:
         place, model = job
         time.sleep(8 if start == WEATHER_FROM else 0)
         latitude, longitude = PLACES[place]
-        hourly = ask("https://previous-runs-api.open-meteo.com/v1/forecast?" + urlencode({
+        hourly = fetch("https://previous-runs-api.open-meteo.com/v1/forecast?" + urlencode({
             "latitude": latitude, "longitude": longitude, "start_date": start, "end_date": tomorrow.isoformat(), "models": model,
             "wind_speed_unit": "ms", "hourly": ",".join(f"{name}_previous_day2" for name in WEATHER)}))["hourly"]
         times = pd.DatetimeIndex(pd.to_datetime(hourly["time"], utc=True))
