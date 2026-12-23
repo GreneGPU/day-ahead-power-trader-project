@@ -1,1 +1,1 @@
-{"unit":"EUR/MWh","first":"2026-07-01","last":"2026-12-23","miss":27.12,"with_market_wind":25.88,"with_both":25.91,"parts":{"night":17.51,"morning":30.01,"afternoon":32.93,"evening":28.03},"own_wind":1570,"market_wind":1356}
+{"unit":"EUR/MWh","first":"2026-07-01","last":"2026-12-23","miss":27.12,"with_market_wind":26.27,"with_both":26.31,"parts":{"night":17.51,"morning":30.01,"afternoon":32.93,"evening":28.03},"own_wind":1570,"market_wind":1516}
