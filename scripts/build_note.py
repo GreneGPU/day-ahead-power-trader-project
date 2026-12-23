@@ -22,7 +22,7 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 from build_daily_test import FINAL, HISTORY, START, tables  # noqa: E402
 from collect_daily import energinet  # noqa: E402
 from intraday_power_quant.daily import fit_hours  # noqa: E402
-from intraday_power_quant.note import PARTS, adjusted, tomorrow, why  # noqa: E402
+from intraday_power_quant.note import LEVEL_DAYS, PARTS, adjusted, tomorrow, why  # noqa: E402
 from intraday_power_quant.stages import DANISH  # noqa: E402
 from run_daily import AUCTION_CLOSES, FOLDER as FORECASTS, clock, saved, write  # noqa: E402
 
@@ -48,8 +48,8 @@ def explain_misses(hours: pd.DataFrame, price: pd.Series) -> dict:
         if name in seen or price.reindex(rows.index).isna().any():
             continue
         after = day + pd.DateOffset(days=1)
-        market = market_forecast(day, after)
-        if len(market.dropna()) < 23:
+        market = market_forecast(day - pd.Timedelta(days=LEVEL_DAYS), after)
+        if len(market[market.index >= day].dropna()) < 23:
             continue  # not published yet
         kept.append(why(day, rows["forecast"].astype(float), price, adjusted(hours, fit_hours(hours, day), day, after, market)))
     return {"unit": "EUR/MWh", "days": sorted(kept, key=lambda row: row["day"])[-30:]}
@@ -61,7 +61,7 @@ def test(hours: pd.DataFrame, price: pd.Series) -> dict:
     past.index = pd.to_datetime(past.index, utc=True)
     past = past[past.index >= FINAL]
     end = (past.index[-1] + pd.Timedelta(minutes=15)).tz_convert(DANISH)
-    market = market_forecast(FINAL, end)
+    market = market_forecast(FINAL - pd.Timedelta(days=LEVEL_DAYS + 14), end)
     starts = list(pd.date_range(START, end, freq="14D"))
     blocks = [(a, min(b, end)) for a, b in zip(starts, [*starts[1:], end]) if b > FINAL and a < end]
     moved = pd.concat([adjusted(hours, fit_hours(hours, a), a, b, market) for a, b in blocks])

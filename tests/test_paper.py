@@ -10,8 +10,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "src")]
 
-from intraday_power_quant.note import GROUPS, adjusted, day_rows, group_of, parts, why, with_wind_and_sun  # noqa: E402
-from intraday_power_quant.paper import BATTERY, BOOK, DKK, EMPTY, TOGETHER, day_times, gas_known, orders, profit, trade  # noqa: E402
+from intraday_power_quant.note import adjusted, day_rows, tomorrow, why, with_wind_and_sun  # noqa: E402
+from intraday_power_quant.paper import BATTERY, BOOK, DKK, EMPTY, TOGETHER, day_times, gas_known, orders, profit  # noqa: E402
 from intraday_power_quant.stages import DANISH  # noqa: E402
 
 PAPER, NOTES = ROOT / "public" / "data" / "paper", ROOT / "public" / "data" / "notes"
@@ -93,7 +93,7 @@ def test_the_published_accounts_add_up():
 
 
 def table():
-    index = pd.date_range(pd.Timestamp("2026-10-01", tz=DANISH), periods=24 * 40, freq="h").tz_convert("UTC")
+    index = pd.date_range(pd.Timestamp("2026-10-01", tz=DANISH), periods=24 * 41, freq="h").tz_convert("UTC")
     rng = np.random.default_rng(2)
     wind, sun = rng.uniform(0, 4000, len(index)), rng.uniform(0, 1500, len(index))
     hours = pd.DataFrame({"hour": index.hour, "wind": wind, "sun": sun, "wind_day": wind, "sun_day": sun, "wind_against_yesterday": 0.0, "sun_against_yesterday": 0.0,
@@ -110,14 +110,21 @@ def trained():
     return hours, day, fit_hours(hours, day)
 
 
-def test_the_reasons_sum_to_the_forecast(trained):
-    from intraday_power_quant.daily import predict_hours
-
+def test_the_reasons_add_up_and_steady_wind_is_not_a_reason(trained):
     hours, day, models = trained
-    rows = day_rows(hours, day)
-    np.testing.assert_allclose(parts(models, rows).sum(axis=1), predict_hours(models, rows), atol=0.05)
-    assert {group_of(c) for c in ("wind_abroad", "sun_day", "heat_day", "gas_change", "reservoirs")} == set(GROUPS)
-    assert group_of("DE_1") == group_of("week_mean") == "Recent prices" and group_of("free") == "Day and season"
+    hours = hours.assign(gas_change=0.0)
+    today, next_day = ((hours.index >= day + pd.DateOffset(days=n)) & (hours.index < day + pd.DateOffset(days=n + 1)) for n in (-1, 0))
+    steady, windy = hours.copy(), hours.copy()
+    for column in ("wind", "wind_day"):
+        steady.loc[next_day, column] = hours.loc[today, column].to_numpy()
+        windy.loc[today, column], windy.loc[next_day, column] = 500.0, 3500.0
+    found = {}
+    for name, table in (("steady", steady), ("windy", windy)):
+        guess = pd.Series(80.0, table.index[next_day])
+        found[name] = tomorrow(table, day, guess, 95.0)
+        assert sum(found[name]["effects"].values()) == pytest.approx(-15, abs=0.2)
+    assert abs(found["steady"]["effects"]["Wind"]) < 0.5 and found["windy"]["effects"]["Wind"] < -30
+    assert found["windy"]["weaker_wind"] > found["windy"]["average"]
 
 
 def test_a_wrong_wind_forecast_is_found_as_the_reason(trained):
@@ -128,6 +135,7 @@ def test_a_wrong_wind_forecast_is_found_as_the_reason(trained):
     wrong = hours.copy()
     rows = wrong.index >= day
     wrong.loc[rows] = with_wind_and_sun(hours[rows], wind=hours["wind"][rows] * 0.3)
+    market *= 0.85  # counted differently, which is not a reason for a miss
     after = day + pd.DateOffset(days=1)
     quarters = pd.date_range(day, after, freq="15min", inclusive="left").tz_convert("UTC")
     guess = predict_hours(models, day_rows(wrong, day)).reindex(quarters.floor("h")).set_axis(quarters)

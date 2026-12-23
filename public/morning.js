@@ -36,7 +36,7 @@
     $('effectsTitle').textContent=`What changes from ${before}`;
     $('effects').replaceChildren(...effects.map(([name,value])=>{const item=document.createElement('li'),label=document.createElement('span'),bar=document.createElement('i'),number=document.createElement('strong'),size=Math.abs(value)/top*50;
       label.textContent=name;number.textContent=signed(value);bar.style.setProperty('--l',`${value<0?50-size:50}%`);bar.style.setProperty('--r',`${value<0?50:50-size}%`);bar.style.setProperty('--c',name==='Other'?'#70757f':value<0?'#7aa7e8':'#dda04f');item.append(label,bar,number);return item}));
-    $('riskText').textContent=`Mostly the wind. With a quarter less wind than forecast I would expect ${round(note.weaker_wind)} EUR/MWh on average, and with a quarter more, ${round(note.stronger_wind)}. The likely range on the chart runs from ${round(Math.min(...day.low))} to ${round(Math.max(...day.high))} over the day.${note.free?' Holidays are rare in the data, so the model knows them less well.':''}`;
+    $('riskText').textContent=`With a quarter less wind than forecast I would expect ${round(note.weaker_wind)} EUR/MWh on average, and with a quarter more, ${round(note.stronger_wind)}. The likely range on the chart runs from ${round(Math.min(...day.low))} to ${round(Math.max(...day.high))} over the day.${note.free?' Holidays are rare in the data, so the model knows them less well.':''}`;
     $('dayActual').hidden=!result;$('dayBody').hidden=false;
     const draw=()=>drawDay(day,result?.actual);draw();addEventListener('resize',draw);
   }
