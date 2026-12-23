@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reservoirs: how much energy is in store? Jakob Grene</title>
+  <meta name="description" content="How full Norway’s reservoirs and Denmark’s gas stores are, compared with earlier years, and a forecast of the next eight weeks.">
+  <link rel="canonical" href="https://greneportfolio.vercel.app/reservoirs.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Jakob Grene">
+  <meta property="og:title" content="How much energy is in store?">
+  <meta property="og:description" content="How full Norway’s reservoirs and Denmark’s gas stores are, compared with earlier years, and a forecast of the next eight weeks.">
+  <meta property="og:url" content="https://greneportfolio.vercel.app/reservoirs.html">
+  <meta property="og:image" content="https://greneportfolio.vercel.app/share.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Wind turbines at sea, drawn in text characters">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%231d2327'/%3E%3Cpath d='M5 22l7-7 5 4 10-11' fill='none' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="preload" href="/fonts/Geist-Medium.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/site.css">
+  <script src="/analytics.js" defer></script>
+  <script src="/tables.js" defer></script>
+  <style>
+    .page-head{padding:40px 0 0}.page-head p{margin-top:14px;max-width:68ch;font-size:18px}
+    .figures{display:flex;flex-wrap:wrap;gap:14px 52px;margin:30px 0 0}.figures span{display:block;color:var(--muted);font-size:15px}.figures strong{display:block;color:var(--ink);font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}
+    .part{padding-block:44px 52px}.part h2{font-size:24px}.part>p{margin-top:12px;max-width:68ch}.first{padding-top:34px}
+    canvas{display:block;width:100%;height:340px;margin-top:22px}#gasChart{height:240px}
+    .keys{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:10px;color:var(--muted);font-size:15px}.keys span{display:inline-flex;align-items:center;gap:7px}.keys i{width:16px;border-top:2px solid var(--c)}.keys .box{height:11px;border:0;background:var(--c)}.keys .dash{border-top-style:dashed}
+    .tanks-grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:28px 52px;align-items:center;margin-top:24px}
+    #tanks{margin:0;container-type:inline-size}#tanks pre{margin:0;color:var(--muted);font:min(1.8cqw,15px)/1.12 var(--mono);white-space:pre}#tanks .w{color:#6f93c6}#tanks .t{color:#a9c8f5}#tanks .u{color:var(--signal)}#tanks .n{color:var(--ink)}
+    .areas td small{color:var(--muted)}.areas .less{color:var(--sell)}.areas .more-water{color:var(--buy)}
+    .body p+p,.body .table-wrap+p{margin-top:12px}.scores{max-width:640px;margin-top:14px}
+    @media (max-width:1000px){.tanks-grid{grid-template-columns:minmax(0,1fr)}}
+    @media (max-width:640px){.page-head{padding-top:20px}canvas{height:270px}.figures{gap:12px 32px}}
+  </style>
+</head>
+<body>
+<a class="skip-link" href="#water">Skip to the result</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="/">Jakob Grene</a>
+    <nav class="site-nav" aria-label="Site">
+      <a href="/#lab">Try a strategy</a>
+      <a href="/benchmarks.html">Benchmarks</a>
+      <a href="/oil.html">Oil from space</a>
+      <a href="/ships.html">Energy ships</a>
+      <a href="/reservoirs.html" aria-current="page">Reservoirs</a>
+      <a href="https://github.com/GreneGPU/day-ahead-power-trader-project">Code</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <div class="page-head">
+    <h1>How much energy is in store?</h1>
+    <p>Norway can store more energy behind its dams than any other country in Europe. They fill when the snow melts and empty through the winter, and Danish power prices feel it through the cables. I compare the level with earlier years and forecast the next eight weeks.</p>
+  </div>
+
+  <section class="part first" id="water" aria-labelledby="water-title">
+    <h2 id="water-title">Water behind Norway&#8217;s dams</h2>
+    <p id="waterText" role="status">Loading&#8230;</p>
+    <div class="figures" id="waterFigures" hidden>
+      <div><span>In store</span><strong id="stored"></strong></div>
+      <div><span>Usual for the time of year</span><strong id="usual"></strong></div>
+      <div><span>In eight weeks, forecast</span><strong id="later"></strong></div>
+    </div>
+    <canvas id="waterChart" role="img" aria-label="Energy stored in Norway&#8217;s reservoirs over two years and the forecast, against earlier years"></canvas>
+    <div class="keys" aria-hidden="true"><span><i style="--c:#f3f3ef"></i>Level, TWh</span><span><i class="dash" style="--c:#7aa7e8"></i>Forecast</span><span><i class="box" style="--c:rgba(122,167,232,.35)"></i>Likely range</span><span><i class="dash" style="--c:#9fa0a3"></i>Usual</span><span><i class="box" style="--c:#2a2d34"></i>Lowest to highest in 20 years</span></div>
+  </section>
+
+  <section class="part band" aria-labelledby="areas-title">
+    <h2 id="areas-title">Not all of it is where it is needed</h2>
+    <p id="areasText"></p>
+    <div class="tanks-grid">
+      <figure id="tanks" aria-hidden="true"></figure>
+      <div class="table-wrap"><table class="areas"><thead><tr><th>Area</th><th>Room, TWh</th><th>Full</th><th>Usual</th></tr></thead><tbody id="areaRows"></tbody></table></div>
+    </div>
+    <p class="note" style="margin-top:14px">A wider tank has room for more energy. The orange line is the usual level for the time of year.</p>
+  </section>
+
+  <section class="part band" aria-labelledby="gas-title">
+    <h2 id="gas-title">Gas in Denmark&#8217;s stores</h2>
+    <p id="gasText"></p>
+    <canvas id="gasChart" role="img" aria-label="Gas in Denmark&#8217;s two underground stores over two years, against earlier years"></canvas>
+    <div class="keys" aria-hidden="true"><span><i style="--c:#f3f3ef"></i>Level, TWh</span><span><i class="dash" style="--c:#9fa0a3"></i>Usual</span><span><i class="box" style="--c:#2a2d34"></i>Lowest to highest since 2015</span></div>
+  </section>
+
+  <details class="more"><summary><b>How good is the forecast?</b><span>Every week since 2010, as if made at the time</span></summary><div class="body">
+    <p id="scoreText"></p>
+    <div class="table-wrap scores"><table><thead><tr><th>Weeks ahead</th><th>Forecast</th><th>Usual change</th><th>No change</th><th>Inside the range</th></tr></thead><tbody id="scoreRows"></tbody></table></div>
+    <p class="note">Average miss in TWh. The range aims to hold 80% of the results.</p>
+  </div></details>
+  <details class="more"><summary><b>How it works</b><span>The method, and what it does for the price forecast</span></summary><div class="body">
+    <p>The forecast is the average change in the same weeks of earlier years, plus a share of last week&#8217;s surprise. A wet or cold spell tends to last, so a surprise one week says a little about the next. The range comes from the forecast&#8217;s own earlier errors at about the same time of year. It knows nothing about snow or weather forecasts, which would be the next thing to add.</p>
+    <p>The daily price forecast on the front page knows how full the reservoirs are, but I would not expect much from it. When I <a href="/benchmarks.html#stage-test">tested reservoirs and gas stores together</a> in another price model, they did not make it better. The latest prices probably reflect them already.</p>
+  </div></details>
+</main>
+<footer class="site-footer"><div class="wrap"><p>Reservoirs: <a href="https://www.nve.no/">NVE</a>, Norway&#8217;s water and energy directorate, new figures every Wednesday. Gas: Energinet. Research, not financial advice.</p><p><a href="https://github.com/GreneGPU/day-ahead-power-trader-project">Code on GitHub</a></p></div></footer>
+<script src="/reservoirs.js" defer></script>
+</body>
+</html>

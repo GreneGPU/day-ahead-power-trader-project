@@ -556,6 +556,18 @@ The page updates itself: `.github/workflows/oil.yml` runs `python scripts/build_
 
 The counts miss ships that switch their signal off. In the Strait of Hormuz since March 2026 that makes them far too low, and the page says so. PortWatch data is under the IMF's terms: name the source, and ask the IMF before any commercial use.
 
+### Reservoirs and gas stores
+
+`public/reservoirs.html` shows how much energy is stored in Norway's reservoirs (NVE) and Denmark's two gas stores (Energinet) against the 20 years before, and forecasts the reservoirs one to eight weeks ahead. The forecast (`src/intraday_power_quant/reservoirs.py`) is the usual change for the time of year plus a share of last week's surprise. Its range comes from its own earlier errors. Every week since 2010 was scored as if made at the time:
+
+| Weeks ahead | Forecast, TWh off | Usual change | No change | Inside the 80% range |
+| --- | --- | --- | --- | --- |
+| 1 | 0.87 | 1.00 | 1.91 | 73% |
+| 4 | 2.73 | 2.83 | 7.04 | 77% |
+| 8 | 4.12 | 4.16 | 13.14 | 80% |
+
+`python scripts/build_reservoirs.py` writes `public/data/reservoirs.json`. `.github/workflows/reservoirs.yml` runs it every Wednesday after NVE publishes, and again on Thursday.
+
 ### Why the front page and the benchmarks differ
 
 The same fixed rule gives the same result on both when the settings match (`tests/test_forecast_risk.py` checks this). By default only the period differs: the front page covers the last 30 days and the benchmarks the last 20. Neither uses a daily loss limit; both let you set one.

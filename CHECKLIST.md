@@ -75,3 +75,11 @@ Cushing, Oklahoma, stores much of the US crude oil in tanks with floating roofs.
 - [x] Say what the signals miss, above all in the Strait of Hormuz
 - [ ] Tankers through the Great Belt (needs the Danish Maritime Authority's archive, which could not be reached)
 - [ ] Test whether tanker traffic helps to forecast anything
+
+## 12. Side project: reservoirs and gas stores
+- [x] Norway's reservoirs against the 20 years before, for the country and each price area
+- [x] Forecast one to eight weeks ahead, scored on every week since 2010
+- [x] Denmark's gas stores
+- [x] New figures every week
+- [ ] Add snow and weather forecasts to the reservoir forecast
+- [ ] Sweden's reservoirs

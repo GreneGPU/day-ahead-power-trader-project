@@ -1,0 +1,38 @@
+# After NVE publishes on Wednesday at 13:00 Danish time, and once more on Thursday in case that run is late or skipped.
+name: Reservoirs
+
+on:
+  schedule:
+    - cron: "52 13 * * 3"
+    - cron: "22 10 * * 4"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: reservoirs
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install "numpy>=1.26" "pandas>=2.2" pytest
+      - run: python scripts/build_reservoirs.py
+      - run: python -m pytest -q tests/test_reservoirs.py
+        env:
+          PYTHONPATH: src
+      - name: Publish
+        run: |
+          if git diff --quiet -- public/data/reservoirs.json; then echo "Nothing new."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Reservoirs: new weekly figures" -- public/data/reservoirs.json
+          git pull --rebase origin main
+          git push origin HEAD:main
