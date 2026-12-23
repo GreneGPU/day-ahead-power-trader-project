@@ -30,7 +30,7 @@
     .tanks-grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:28px 52px;align-items:center;margin-top:24px}
     #tanks{margin:0;container-type:inline-size}#tanks pre{margin:0;color:var(--muted);font:min(1.8cqw,15px)/1.12 var(--mono);white-space:pre}#tanks .w{color:#6f93c6}#tanks .t{color:#a9c8f5}#tanks .u{color:var(--signal)}#tanks .n{color:var(--ink)}
     .areas td small{color:var(--muted)}.areas .less{color:var(--sell)}.areas .more-water{color:var(--buy)}
-    .body p+p,.body .table-wrap+p{margin-top:12px}.scores{max-width:640px;margin-top:14px}
+    .body p+p,.body .table-wrap+p{margin-top:12px}.scores{max-width:760px;margin-top:14px}
     @media (max-width:1000px){.tanks-grid{grid-template-columns:minmax(0,1fr)}}
     @media (max-width:640px){.page-head{padding-top:20px}canvas{height:270px}.figures{gap:12px 32px}}
   </style>
@@ -92,18 +92,19 @@
     <div class="keys" aria-hidden="true"><span><i style="--c:#f3f3ef"></i>Level, TWh</span><span><i class="dash" style="--c:#9fa0a3"></i>Usual</span><span><i class="box" style="--c:#2a2d34"></i>Lowest to highest since 2015</span></div>
   </section>
 
-  <details class="more"><summary><b>How good is the forecast?</b><span>Every week since 2018, as if made at the time</span></summary><div class="body">
+  <details class="more"><summary><b>How good is the forecast?</b><span id="scoreSince">As if made at the time</span></summary><div class="body">
     <p id="scoreText"></p>
-    <div class="table-wrap scores"><table><thead><tr><th>Weeks ahead</th><th>Forecast</th><th>Usual change</th><th>No change</th><th>Inside the range</th></tr></thead><tbody id="scoreRows"></tbody></table></div>
+    <div class="table-wrap scores"><table><thead><tr><th>Weeks ahead</th><th>Forecast</th><th>Without weather forecasts</th><th>Usual change</th><th>No change</th><th>Inside the range</th></tr></thead><tbody id="scoreRows"></tbody></table></div>
     <p class="note">Average miss in TWh. The range aims to hold 80% of the results.</p>
+    <p id="longerText"></p>
   </div></details>
   <details class="more"><summary><b>How it works</b><span>The method, and what it does for the price forecast</span></summary><div class="body">
-    <p>The forecast starts from the average change in the same weeks of earlier years. It then corrects for what is unusual right now: snow, rain and melting, temperature, the level itself and last week&#8217;s change. How much each counts is learned from earlier years at about the same time of year. The range comes from the forecast&#8217;s own earlier errors.</p>
-    <p>Snow and weather are read at 34 places by Norway&#8217;s hydropower lakes, from the snow model run by NVE. The level for a week that ends on Sunday comes out on Wednesday, so the first days of the next week are already known. I picked the settings on 2010 to 2017 and scored 2018 onwards once. One caution: the snow and weather figures are the ones stored today, and some may have been corrected since they first came out.</p>
+    <p>The forecast starts from the average change in the same weeks of earlier years. It then corrects for what is unusual right now: snow, rain and melting, temperature, the level itself, last week&#8217;s change and the weather forecast for the next five days. How much each counts is learned from earlier years at about the same time of year. The range comes from the forecast&#8217;s own earlier errors.</p>
+    <p>Snow and weather are read at 34 places by Norway&#8217;s hydropower lakes, from the snow model run by NVE. The level for a week that ends on Sunday comes out on Wednesday, so the first days of the next week are already known. The weather forecasts are the ones issued before each Wednesday, saved since 2024. I picked the settings on 2010 to 2017, and set the pass mark for the weather forecasts before I tested them. One caution: the snow and weather figures are the ones stored today, and some may have been corrected since they first came out.</p>
     <p>The daily price forecast on the front page knows how full the reservoirs are, but I would not expect much from it. When I <a href="/benchmarks.html#stage-test">tested reservoirs and gas stores together</a> in another price model, they did not make it better. The latest prices probably reflect them already.</p>
   </div></details>
 </main>
-<footer class="site-footer"><div class="wrap"><p>Reservoirs: <a href="https://www.nve.no/">NVE</a>, Norway&#8217;s water and energy directorate, new figures every Wednesday. Gas: Energinet. Research, not financial advice.</p><p><a href="https://github.com/GreneGPU/day-ahead-power-trader-project">Code on GitHub</a></p></div></footer>
+<footer class="site-footer"><div class="wrap"><p>Reservoirs: <a href="https://www.nve.no/">NVE</a>, Norway&#8217;s water and energy directorate, new figures every Wednesday. Weather forecasts: <a href="https://open-meteo.com/">Open-Meteo</a>. Gas: Energinet. Research, not financial advice.</p><p><a href="https://github.com/GreneGPU/day-ahead-power-trader-project">Code on GitHub</a></p></div></footer>
 <script src="/reservoirs.js" defer></script>
 </body>
 </html>

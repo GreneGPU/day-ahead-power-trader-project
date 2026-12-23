@@ -569,9 +569,20 @@ The forecast (`src/intraday_power_quant/reservoirs.py`) is the usual change for 
 | 4 | 2.46 | 2.89 | 3.01 | 75% |
 | 8 | 3.79 | 4.42 | 4.49 | 77% |
 
-One week ahead it was better than the version without snow and weather in every year. In 2022, when prices were extreme, it was worse from two weeks ahead and on. The snow and weather figures are the ones stored today, which may have been corrected since they first came out, so the live forecast could do slightly worse.
+One week ahead it was better than the version without snow and weather in every year. In 2022, when prices were extreme, it was worse from two weeks ahead and on.
 
-`python scripts/build_reservoirs.py` writes `public/data/reservoirs.json`. `.github/workflows/reservoirs.yml` runs it every Wednesday after NVE publishes, and again on Thursday.
+The live forecast also uses the weather forecast for the five days after the Wednesday (Open-Meteo's archive of ECMWF forecasts, CC BY 4.0). `data/norway_weather_forecasts.csv` holds the ones issued before each Wednesday since February 2024. The model learns from how the weather turned out and is used with the forecast, whose usual error is corrected from finished weeks. The rule set before the test was: a certain gain one week ahead, and no loss at two, four or eight. It passed, on every week since August 2024:
+
+| Weeks ahead | With weather forecasts, TWh off | Without | Usual change | Inside the 80% range |
+| --- | --- | --- | --- | --- |
+| 1 | 0.46 | 0.55 | 0.98 | 87% |
+| 2 | 1.02 | 1.20 | 1.68 | 82% |
+| 4 | 1.95 | 2.07 | 2.59 | 82% |
+| 8 | 2.95 | 2.99 | 3.84 | 91% |
+
+One week ahead the gain was 0.03 to 0.14 TWh (95% interval). At eight weeks it could be chance. If a week's weather forecast cannot be fetched, the forecast is made without it and the page says so. The snow and weather figures are the ones stored today, which may have been corrected since they first came out, so the live forecast could do slightly worse.
+
+`python scripts/collect_norway_weather.py` adds new weather forecasts and `python scripts/build_reservoirs.py` writes `public/data/reservoirs.json`. `.github/workflows/reservoirs.yml` runs it every Wednesday after NVE publishes, and again on Thursday.
 
 ### Why the front page and the benchmarks differ
 

@@ -69,18 +69,24 @@ def collect(first: pd.Timestamp, last: pd.Timestamp) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["week_end", "day", "place", "rain", "warmth"])
 
 
+def finished(table: pd.DataFrame, today: pd.Timestamp) -> pd.DataFrame:
+    """Without recent weeks that lack a day, so they are asked for again. Older gaps are in the archive itself."""
+    rows = table.groupby("week_end")["rain"].transform("size")
+    return table[(rows == 5 * len(PLACES)) | (pd.to_datetime(table["week_end"]) < today - pd.Timedelta(days=21))]
+
+
 if __name__ == "__main__":
     today = pd.Timestamp.now("UTC").tz_localize(None).normalize()
-    # The newest Sunday at least nine days back, because the last of the five days ends eight days after it.
-    last = pd.date_range(end=today - pd.Timedelta(days=9), periods=1, freq="W-SUN")[0]
+    # From the Wednesday after a week ended, every forecast this needs for its five days has been issued.
+    last = pd.date_range(end=today - pd.Timedelta(days=3), periods=1, freq="W-SUN")[0]
     old = pd.read_csv(FILE) if FILE.exists() else None
     first = pd.Timestamp(old["week_end"].max()) + pd.Timedelta(days=7) if old is not None else pd.Timestamp(FIRST_WEEK)
     while first <= last:  # half a year at a time, saved as it goes
         end = min(first + pd.Timedelta(weeks=25), last)
         new = collect(first, end)
-        old = pd.concat([old, new]) if old is not None else new
+        old = finished(pd.concat([old, new]) if old is not None else new, today)
         old.sort_values(["week_end", "day", "place"]).to_csv(FILE, index=False)
-        print(first.date(), end.date(), len(new), flush=True)
+        print(first.date(), end.date(), len(new), "rows, now until", old["week_end"].max(), flush=True)
         first = end + pd.Timedelta(days=7)
         if first <= last:
             time.sleep(65)  # stay under the limit for one minute

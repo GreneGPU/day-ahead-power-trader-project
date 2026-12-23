@@ -14,8 +14,10 @@ import numpy as np
 import pandas as pd
 
 FIRST_DAY = "1994-12-01"
-THEMES = {"snow": "swe", "water": "qtt", "warmth": "tm", "runoff": "gwb_q"}  # mm of water, mm, degrees, mm
+THEMES = {"snow": "swe", "water": "qtt", "warmth": "tm", "runoff": "gwb_q", "rain": "rr"}  # mm of water, mm, degrees, mm, mm
 ROOM = {1: 6.0, 2: 34.0, 3: 8.9, 4: 21.1, 5: 17.4}  # TWh each price area can store, used as its weight
+MELT = 3  # mm a day for each degree
+LEAST_WEEKS = 25  # before the weather forecasts' usual error is known well enough
 PLACES = [  # price area, latitude, longitude, the same in NVE's grid (UTM 33), metres above sea
     (1, 60.4, 8.9, 164198, 6711524, 945), (1, 61.3, 8.9, 173526, 6811469, 1032), (1, 61.32, 8.5, 152388, 6815757, 1414),
     (1, 61.25, 11.7, 322974, 6795105, 497), (1, 62.68, 11.5, 320843, 6954800, 690), (1, 60.65, 8.0, 117737, 6744195, 959),
@@ -53,14 +55,18 @@ def _fetch(job: tuple[int, int, str, str]) -> pd.Series:
     raise AssertionError
 
 
-def country(last: str) -> pd.DataFrame:
-    """One row a day until ``last``: the average over the lakes, each area weighted by how much energy it can store."""
+def measured(last: str) -> dict[str, pd.DataFrame]:
+    """For each theme, one row a day until ``last`` and one column a place."""
     jobs = [(place[3], place[4], theme, last) for theme in THEMES.values() for place in PLACES]
     with ThreadPoolExecutor(4) as pool:
         found = list(pool.map(_fetch, jobs))
     size = len(PLACES)
-    return pd.DataFrame({name: pd.concat(found[i * size:(i + 1) * size], axis=1).set_axis(range(size), axis=1).mul(WEIGHTS).sum(axis=1, skipna=False)
-                         for i, name in enumerate(THEMES)})
+    return {name: pd.concat(found[i * size:(i + 1) * size], axis=1).set_axis(range(size), axis=1) for i, name in enumerate(THEMES)}
+
+
+def country(places: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """One row a day: the average over the lakes, each area weighted by how much energy it can store."""
+    return pd.DataFrame({name: table.mul(WEIGHTS).sum(axis=1, skipna=False) for name, table in places.items()})
 
 
 def known_on_wednesday(stored: pd.Series, daily: pd.DataFrame) -> pd.DataFrame:
@@ -71,3 +77,42 @@ def known_on_wednesday(stored: pd.Series, daily: pd.DataFrame) -> pd.DataFrame:
         "last_change": stored.diff(), "level": stored, "snow": between("snow", 3, 3), "runoff": between("runoff", 3, 3),
         "water_last_week": between("water", -5, 1), "warmth_last_week": between("warmth", -5, 1),
         "water_since": between("water", 2, 3), "warmth_since": between("warmth", 2, 3)}, stored.index)
+
+
+def water_in(rain: np.ndarray, warmth: np.ndarray, snow: np.ndarray) -> np.ndarray:
+    """Rain where it is above half a degree, plus melting: 3 mm a day for each degree above zero, while there is snow."""
+    return np.where(warmth > 0.5, rain, 0) + np.minimum(snow, MELT * np.maximum(warmth, 0))
+
+
+def rest_of_week(weeks: pd.DatetimeIndex, rain: list[pd.DataFrame], warmth: list[pd.DataFrame], snow: pd.DataFrame) -> pd.DataFrame:
+    """Average water and temperature over the five days from that Wednesday morning. One table a day, one row a week."""
+    lying = snow.reindex(weeks + pd.Timedelta(days=3)).to_numpy()
+    wet = [water_in(wet.to_numpy(), warm.to_numpy(), lying) @ WEIGHTS for wet, warm in zip(rain, warmth)]
+    return pd.DataFrame({"water_ahead": np.mean(wet, axis=0), "warmth_ahead": np.mean([warm.to_numpy() @ WEIGHTS for warm in warmth], axis=0)}, weeks)
+
+
+def rest_measured(weeks: pd.DatetimeIndex, places: dict[str, pd.DataFrame], now: pd.Timestamp) -> pd.DataFrame:
+    """How it turned out. Empty until all five days are over, because NVE also gives forecasts for the days ahead."""
+    days = [weeks + pd.Timedelta(days=day) for day in range(4, 9)]
+    found = rest_of_week(weeks, [places["rain"].reindex(day) for day in days], [places["warmth"].reindex(day) for day in days], places["snow"])
+    found.loc[days[-1] > now] = np.nan
+    return found
+
+
+def rest_forecast(weeks: pd.DatetimeIndex, issued: pd.DataFrame, snow: pd.DataFrame, turned_out: pd.DataFrame) -> pd.DataFrame:
+    """How it was forecast, with the forecasts' usual error corrected from the weeks that were over by then."""
+    size = len(PLACES)
+
+    def table(name: str, day: int) -> pd.DataFrame:
+        return issued[issued["day"] == day].pivot(index="week_end", columns="place", values=name).reindex(index=weeks, columns=range(size))
+    raw = rest_of_week(weeks, [table("rain", day) for day in range(1, 6)], [table("warmth", day) for day in range(1, 6)], snow)
+    both = raw.notna().all(axis=1) & turned_out.notna().all(axis=1)
+    found = raw * np.nan
+    for week in weeks[raw.notna().all(axis=1)]:
+        # The five days of an earlier week end eight days after its Sunday, and this forecast is used on a Wednesday.
+        used = both & (weeks <= week - pd.Timedelta(days=5))
+        if used.sum() >= LEAST_WEEKS:
+            for name in raw:
+                slope, start = np.polyfit(raw.loc[used, name], turned_out.loc[used, name], 1)
+                found.loc[week, name] = start + slope * raw.loc[week, name]
+    return found

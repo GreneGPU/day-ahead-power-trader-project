@@ -78,8 +78,8 @@ Cushing, Oklahoma, stores much of the US crude oil in tanks with floating roofs.
 
 ## 12. Side project: reservoirs and gas stores
 - [x] Norway's reservoirs against the 20 years before, for the country and each price area
-- [x] Forecast one to eight weeks ahead, scored on every week since 2018
+- [x] Forecast one to eight weeks ahead, scored on every week since 2018 (since 2024 with weather forecasts)
 - [x] Denmark's gas stores
 - [x] New figures every week
-- [ ] Add snow and weather forecasts to the reservoir forecast
+- [x] Add snow and weather forecasts to the reservoir forecast
 - [ ] Sweden's reservoirs

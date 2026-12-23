@@ -3,6 +3,7 @@
     python scripts/build_reservoirs.py
 
 Sources, all open and without a key: NVE (Norway's water and energy directorate), also for snow and weather, and Energinet.
+The weather forecasts come from scripts/collect_norway_weather.py, which has to run first.
 """
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "src")]
 
-from intraday_power_quant.norway_weather import country as mountains, known_on_wednesday  # noqa: E402
+from intraday_power_quant.norway_weather import country, known_on_wednesday, measured, rest_forecast, rest_measured  # noqa: E402
 from intraday_power_quant.reservoirs import FIRST_SCORED_YEAR, WEEKS_AHEAD, against_earlier_years, forecasts, score  # noqa: E402
 
 SHOWN_WEEKS = 104
@@ -40,22 +41,25 @@ def shown(levels: pd.Series, least: int) -> dict:
             "level": numbers(levels[-SHOWN_WEEKS:]), **{name: numbers(earlier[name][-SHOWN_WEEKS:]) for name in earlier}}
 
 
-def build(water: pd.DataFrame, gas: pd.Series, daily: pd.DataFrame) -> dict:
+def build(water: pd.DataFrame, gas: pd.Series, places: dict[str, pd.DataFrame], issued: pd.DataFrame, today: pd.Timestamp) -> dict:
     water = water.assign(week_end=pd.to_datetime(water["dato_Id"])).sort_values("week_end")
-    country = water[water["omrType"] == "NO"].set_index("week_end")
-    stored = country["fylling_TWh"]
-    now = country.iloc[-1]
+    whole = water[water["omrType"] == "NO"].set_index("week_end")
+    stored = whole["fylling_TWh"]
+    now = whole.iloc[-1]
     # What is usual for the coming weeks: the same weeks of earlier years, found by adding empty weeks at the end.
     coming = pd.date_range(stored.index[-1], periods=WEEKS_AHEAD + 1, freq="7D")[1:]
     later = against_earlier_years(pd.concat([stored, pd.Series(float("nan"), coming)]))[-WEEKS_AHEAD:]
-    known = known_on_wednesday(stored, daily)
+    known = known_on_wednesday(stored, country(places))
+    turned_out = rest_measured(stored.index, places, today)
+    weather = rest_forecast(stored.index, issued, places["snow"], turned_out)
     if known.iloc[-1].isna().any():
         raise ValueError("Snow or weather is missing for the last week.")
-    ahead, scores = [], []
+    ahead, scores, longer = [], [], []
     for weeks in range(1, WEEKS_AHEAD + 1):
-        found = forecasts(stored, weeks, known)
+        found = forecasts(stored, weeks, known, turned_out, weather)
         ahead.append({"week_end": coming[weeks - 1].date().isoformat(), **{k: round(float(found[k].iloc[-1]), 2) for k in ("low", "middle", "high")}})
-        scores.append({"weeks_ahead": weeks, **{k: round(v, 3) for k, v in score(found).items()}})
+        scores.append({"weeks_ahead": weeks, **{k: round(v, 3) for k, v in score(found, only_weather=True).items()}})
+        longer.append({"weeks_ahead": weeks, **{k: round(v, 3) for k, v in score(found).items()}})
     areas = []
     for number, name in AREAS.items():
         own = water[(water["omrType"] == "EL") & (water["omrnr"] == number)].set_index("week_end")
@@ -66,7 +70,8 @@ def build(water: pd.DataFrame, gas: pd.Series, daily: pd.DataFrame) -> dict:
     sundays = gas.asfreq("D").ffill(limit=7).pipe(lambda daily: daily[daily.index.day_of_week == 6])
     return {"water": {**shown(stored, 10), "capacity": round(float(now["kapasitet_TWh"]), 1), "full": round(float(now["fyllingsgrad"]), 3),
                       "coming": {name: numbers(later[name]) for name in later}},
-            "ahead": ahead, "scores": scores, "scored_from": FIRST_SCORED_YEAR, "areas": areas,
+            "ahead": ahead, "scores": scores, "scored_since": weather.dropna().index[0].date().isoformat(),
+            "uses_weather_forecast": bool(found["has_weather"].iloc[-1]), "longer": longer, "longer_since": FIRST_SCORED_YEAR, "areas": areas,
             "snow": shown(known["snow"], 10), "gas": shown(sundays, 5)}
 
 
@@ -74,6 +79,8 @@ if __name__ == "__main__":
     water = pd.DataFrame(ask("https://biapi.nve.no/magasinstatistikk/api/Magasinstatistikk/HentOffentligData"))
     records = ask("https://api.energidataservice.dk/dataset/StorageUtilization?" + urlencode({"columns": "GasDay,StoredTotal", "sort": "GasDay asc", "limit": 0}))["records"]
     gas = pd.Series([row["StoredTotal"] / 1e6 for row in records], pd.to_datetime([row["GasDay"] for row in records]))  # MWh to TWh
-    result = build(water, gas, mountains(pd.Timestamp.now("UTC").date().isoformat()))
+    today = pd.Timestamp.now("UTC").tz_localize(None).normalize()
+    issued = pd.read_csv(ROOT / "data" / "norway_weather_forecasts.csv", parse_dates=["week_end"])
+    result = build(water, gas, measured(today.date().isoformat()), issued, today)
     (ROOT / "public" / "data" / "reservoirs.json").write_text(json.dumps(result, separators=(",", ":"), allow_nan=False), encoding="utf-8")
-    print(result["water"]["last"], result["water"]["level"][-1], "TWh;", result["ahead"][0], result["scores"][0], result["areas"], result["gas"]["last"], result["gas"]["level"][-1])
+    print(result["water"]["last"], result["water"]["level"][-1], "TWh;", result["ahead"][0], "with weather forecast:", result["uses_weather_forecast"], result["scores"][0], result["areas"], result["gas"]["last"], result["gas"]["level"][-1])

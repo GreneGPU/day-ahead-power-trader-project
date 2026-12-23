@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from intraday_power_quant.norway_weather import known_on_wednesday, series
+from intraday_power_quant.norway_weather import LEAST_WEEKS, PLACES, known_on_wednesday, rest_forecast, rest_measured, series, water_in
 from intraday_power_quant.reservoirs import against_earlier_years, forecasts, score
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,7 +49,59 @@ def test_a_forecast_does_not_change_when_later_weeks_arrive(stored, daily, known
 
 def test_it_learns_from_the_weather_and_the_range_holds(stored, known):
     found = score(forecasts(stored, 1, known))
-    assert found["middle"] < 0.9 * found["usual"] < found["same"] and 0.72 < found["inside"] < 0.88
+    assert found["without"] < 0.9 * found["usual"] < found["same"]
+    whole = forecasts(stored, 1, known)
+    scored = whole[whole.index.year >= 2018].dropna()
+    assert 0.72 < ((scored["actual"] >= scored["low"]) & (scored["actual"] <= scored["high"])).mean() < 0.88
+    assert not whole["has_weather"].any()
+
+
+@pytest.fixture(scope="module")
+def coming(stored, daily):
+    """The weather of the days ahead, and forecasts of it for the last three years only."""
+    turned_out = pd.DataFrame({"water_ahead": np.mean([daily["water"].reindex(stored.index + pd.Timedelta(days=day)).to_numpy() for day in range(4, 9)], axis=0)}, stored.index)
+    turned_out["warmth_ahead"] = 0.0 + np.random.default_rng(3).normal(0, 1, len(stored))
+    weather = turned_out + np.random.default_rng(4).normal(0, 0.05, turned_out.shape)
+    weather[:-150] = np.nan
+    return turned_out, weather
+
+
+def test_weather_forecasts_help_and_weeks_without_one_are_unchanged(stored, known, coming):
+    turned_out, weather = coming
+    plain, better = forecasts(stored, 1, known), forecasts(stored, 1, known, turned_out, weather)
+    assert better["has_weather"].sum() == 150
+    pd.testing.assert_frame_equal(plain[:-150], better[:-150], check_freq=False)
+    found = score(better, only_weather=True)
+    assert found["middle"] < 0.9 * found["without"]
+
+
+def test_a_weather_forecast_does_not_use_how_it_turned_out(stored, known, coming):
+    turned_out, weather = coming
+    changed = turned_out.copy()
+    changed.iloc[-1] = np.nan
+    last = forecasts(stored, 1, known, changed, weather).iloc[-1]
+    assert last["middle"] == forecasts(stored, 1, known, turned_out, weather)["middle"].iloc[-1] and last["has_weather"]
+
+
+def test_rain_counts_when_it_is_not_snow_and_melting_stops_with_the_snow():
+    assert water_in(np.array([5.0, 5.0, 0.0]), np.array([-2.0, 2.0, 10.0]), np.array([100.0, 100.0, 8.0])).tolist() == [0.0, 11.0, 8.0]
+
+
+def test_the_usual_error_of_weather_forecasts_is_corrected_from_finished_weeks_only():
+    weeks, days = pd.date_range("2024-02-25", periods=40, freq="7D"), pd.date_range("2024-02-01", "2025-01-01")
+    random = np.random.default_rng(5)
+    size = range(len(PLACES))
+    warmth = pd.DataFrame(np.repeat(random.uniform(2, 9, (len(days), 1)), len(PLACES), axis=1), days, size)
+    places = {"rain": warmth * 0 + random.uniform(0, 9, (len(days), 1)), "warmth": warmth, "snow": warmth * 0}
+    rows = [(week, day, place, places["rain"].loc[at, place] / 2, warmth.loc[at, place] - 3) for week in weeks for day in range(1, 6)
+            for at in [week + pd.Timedelta(days=3 + day)] for place in size]
+    issued = pd.DataFrame(rows, columns=["week_end", "day", "place", "rain", "warmth"])
+    now = weeks[-1] + pd.Timedelta(days=3)
+    turned_out = rest_measured(weeks, places, now)
+    assert turned_out.iloc[-1].isna().all() and turned_out.iloc[:-1].notna().all(axis=None)
+    found = rest_forecast(weeks, issued, places["snow"], turned_out)
+    assert found["warmth_ahead"].first_valid_index() == weeks[LEAST_WEEKS]
+    assert found["warmth_ahead"].iloc[-1] == pytest.approx(warmth.loc[weeks[-1] + pd.Timedelta(days=4):weeks[-1] + pd.Timedelta(days=8), 0].mean())
 
 
 def test_earlier_years_leave_out_the_week_itself(stored):
@@ -75,6 +127,7 @@ def test_published_data_is_complete():
     assert [row["weeks_ahead"] for row in data["scores"]] == list(range(1, 9)) and len(water["coming"]["usual"]) == len(data["ahead"]) == 8
     assert len(data["snow"]["level"]) == 104 and None not in data["snow"]["level"]
     assert all(row["middle"] < row["usual"] < row["same"] for row in data["scores"])
+    assert all(row["without"] < row["usual"] for row in data["longer"])
     assert all(row["low"] <= row["middle"] <= row["high"] for row in data["ahead"])
     assert sum(area["capacity"] for area in data["areas"]) == pytest.approx(water["capacity"], abs=0.5)
     assert sum(area["capacity"] * area["full"] for area in data["areas"]) == pytest.approx(water["level"][-1], abs=0.5)

@@ -58,8 +58,11 @@
     const stock=gas.level.at(-1);
     $('gasText').textContent=`The two underground stores held ${one(stock)} TWh on ${date(time(gas.last))}, ${compare(stock,gas.usual.at(-1))} for the time of year. Gas often sets the power price when there is little wind.`;
     const first=scores[0],last=scores.at(-1);
-    $('scoreText').textContent=`One week ahead it is off by ${first.middle.toFixed(2)} TWh on average, against ${first.usual.toFixed(2)} for simply using the usual change. Eight weeks ahead it is ${last.middle.toFixed(2)} against ${last.usual.toFixed(2)}, because nobody knows the weather that far ahead. The range is a little too narrow: it held ${percent(Math.min(...scores.map(row=>row.inside)))} to ${percent(Math.max(...scores.map(row=>row.inside)))} of the results.`;
-    table('scoreRows',scores.filter(row=>[1,2,4,8].includes(row.weeks_ahead)).map(row=>[String(row.weeks_ahead),row.middle.toFixed(2),row.usual.toFixed(2),row.same.toFixed(2),percent(row.inside)]));
+    $('scoreSince').textContent=`${first.weeks} weeks since ${date(time(data.scored_since),{month:'long',year:'numeric'})}, as if made at the time`;
+    $('scoreText').textContent=`One week ahead it is off by ${first.middle.toFixed(2)} TWh on average, against ${first.usual.toFixed(2)} for simply using the usual change. The weather forecast helps most in the first weeks. Eight weeks ahead it is ${last.middle.toFixed(2)} against ${last.usual.toFixed(2)}.${data.uses_weather_forecast?'':' No weather forecast could be fetched this week, so the forecast above was made without one.'}`;
+    table('scoreRows',scores.filter(row=>[1,2,4,8].includes(row.weeks_ahead)).map(row=>[String(row.weeks_ahead),row.middle.toFixed(2),row.without.toFixed(2),row.usual.toFixed(2),row.same.toFixed(2),percent(row.inside)]));
+    const long=data.longer[0],far=data.longer.at(-1);
+    $('longerText').textContent=`Weather forecasts are only saved since 2024. Without them the test goes back to ${data.longer_since}: over ${long.weeks} weeks it was off by ${long.without.toFixed(2)} TWh one week ahead against ${long.usual.toFixed(2)} for the usual change, and by ${far.without.toFixed(2)} against ${far.usual.toFixed(2)} eight weeks ahead.`;
     const draw=()=>{chart('waterChart',water,ahead,20);chart('snowChart',snow,[],200);chart('gasChart',gas,[],2)};draw();addEventListener('resize',draw);
   }).catch(()=>{$('waterText').textContent='The figures could not be loaded. Reload the page to try again.'});
 })();
