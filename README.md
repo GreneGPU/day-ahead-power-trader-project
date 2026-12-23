@@ -582,6 +582,8 @@ The live forecast also uses the weather forecast for the five days after the Wed
 
 One week ahead the gain was 0.03 to 0.14 TWh (95% interval). At eight weeks it could be chance. If a week's weather forecast cannot be fetched, the forecast is made without it and the page says so. The snow and weather figures are the ones stored today, which may have been corrected since they first came out, so the live forecast could do slightly worse.
 
+Satellite images were tested too and left out. NOAA's daily snow maps (IMS, from satellites, 24 km since 1997 and 4 km since 2004) were read around the same 34 places each Wednesday, and used to correct the forecast in five ways: snow cover, its change, its gap to the snow model, both together, and snow the model has where the satellite sees none. The best way on 2010 to 2017, chosen before looking further, changed the average miss on 2018 to 2026 by -0.04% (95% interval -0.8% to 0.8%), so there was nothing to gain. The maps agree well with NVE's snow model (correlation 0.96), and they show where snow lies but not how much water it holds.
+
 `python scripts/collect_norway_weather.py` adds new weather forecasts and `python scripts/build_reservoirs.py` writes `public/data/reservoirs.json`. `.github/workflows/reservoirs.yml` runs it every Wednesday after NVE publishes, and again on Thursday.
 
 ### Why the front page and the benchmarks differ
