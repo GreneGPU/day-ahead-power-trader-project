@@ -29,11 +29,24 @@ jobs:
           out.to_csv(HISTORY, compression={"method": "gzip", "mtime": 0}, date_format="%Y-%m-%dT%H:%M:%SZ")
           print(len(old), len(out))
           P
-      - uses: actions/upload-artifact@v4
-        with: {name: inputs, path: data/daily, retention-days: 3}
       - run: time python scripts/build_paper.py replay
-      - run: time python scripts/build_note.py test
+      - run: time timeout 400 python scripts/build_note.py test
       - run: time python scripts/build_note.py
+      - run: |
+          cat > scripts/prev.py <<'P'
+          import sys,time,json;sys.path[:0]=['src']
+          from build_note import *
+          from collect_daily import read
+          hours,_,price=tables();t=time.time()
+          pub=saved(FORECASTS)
+          for name in ("2026-12-24","2026-12-10","2026-11-29"):
+              day=pd.Timestamp(name,tz=DANISH);T=price[(price.index>=day-pd.DateOffset(days=1))&(price.index<day)]
+              if name=="2026-12-24": f=pub.forecast.astype(float)
+              else:
+                  h=pd.read_csv(HISTORY,index_col=0);h.index=pd.to_datetime(h.index,utc=True);f=h.forecast[(h.index>=day)&(h.index<day+pd.DateOffset(days=1))]
+              n=tomorrow(hours,day,f,float(T.mean()));print(name,json.dumps(n),round(time.time()-t))
+          P
+          python scripts/prev.py; rm scripts/prev.py
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

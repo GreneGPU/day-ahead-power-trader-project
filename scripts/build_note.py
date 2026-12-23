@@ -9,7 +9,6 @@ wind and sun are out. The auction prices what was expected, so that forecast is 
 """
 from __future__ import annotations
 
-from concurrent.futures import ProcessPoolExecutor
 from datetime import timedelta
 import json
 from pathlib import Path
@@ -56,11 +55,6 @@ def explain_misses(hours: pd.DataFrame, price: pd.Series) -> dict:
     return {"unit": "EUR/MWh", "days": sorted(kept, key=lambda row: row["day"])[-30:]}
 
 
-def _block(job: tuple) -> pd.DataFrame:
-    hours, first, last, market = job
-    return adjusted(hours, fit_hours(hours, first), first, last, market)
-
-
 def test(hours: pd.DataFrame, price: pd.Series) -> dict:
     """Every day since July, with models trained again every 14 days as in build_daily_test.py."""
     past = pd.read_csv(HISTORY, index_col=0)
@@ -69,9 +63,8 @@ def test(hours: pd.DataFrame, price: pd.Series) -> dict:
     end = (past.index[-1] + pd.Timedelta(minutes=15)).tz_convert(DANISH)
     market = market_forecast(FINAL, end)
     starts = list(pd.date_range(START, end, freq="14D"))
-    jobs = [(hours, a, min(b, end), market) for a, b in zip(starts, [*starts[1:], end]) if b > FINAL and a < end]
-    with ProcessPoolExecutor(3) as pool:
-        moved = pd.concat(pool.map(_block, jobs))
+    blocks = [(a, min(b, end)) for a, b in zip(starts, [*starts[1:], end]) if b > FINAL and a < end]
+    moved = pd.concat([adjusted(hours, fit_hours(hours, a), a, b, market) for a, b in blocks])
     away = moved[["wind", "sun"]].reindex(past.index.floor("h")).set_axis(past.index)
     error = past["forecast"] - past["actual"]
     hour = past.index.tz_convert(DANISH).hour

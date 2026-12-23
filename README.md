@@ -525,7 +525,7 @@ The first change is against no forecast, the others against the own forecasts. O
 
 ### A forecast every day
 
-`.github/workflows/daily.yml` runs on GitHub at 07:23 and 08:53 UTC, which is before the auction closes at 12:00 Danish time all year, and once more at 12:43 UTC when the real prices are out. Nobody's own computer has to be on. It runs three steps:
+`.github/workflows/daily.yml` runs on GitHub at 07:23 and 08:53 UTC, which is before the auction closes at 12:00 Danish time all year, and once more at 12:43 UTC when the real prices are out. Nobody's own computer has to be on. It starts with these steps:
 
 ```
 python scripts/collect_daily.py    # prices, gas, reservoirs, measured wind and sun, weather forecasts (free, no key)
@@ -538,6 +538,21 @@ The thesis model needs inputs that are not free every morning, so this is a ligh
 Choices were made on January to June 2026. The days from 1 July to 22 December 2026 were scored once, afterwards: it was off by 27.2 EUR/MWh on average over 175 days, against 43.3 for repeating the day before, when the price averaged 161.5. The range that should hold 80% of prices held 75%. In the test the model was trained every 14 days; the job trains every morning.
 
 Each forecast is one file in `public/data/daily`, with the time it was ready. The job refuses to publish if an earlier file has changed, and a forecast that is not ready by 12:00 is not published. If inputs are missing or too old, there is no forecast that day, and the front page says why. `score.json` holds the running score.
+
+### Morning note and paper trading
+
+`public/morning.html` is written by the daily job, after the forecast and also before 12:00.
+
+```
+python scripts/build_paper.py         # tomorrow's orders, and what earlier ones earned
+python scripts/build_note.py          # reasons for tomorrow's price, and for the last miss
+python scripts/build_paper.py replay  # done once: 1 July to 24 December 2026
+python scripts/build_note.py test     # done once: how much of the misses come from wind and sun
+```
+
+**Paper trading** (`paper.py`). The five rules in the lab's book trade a battery of 100 MWh and 25 MW in the day-ahead auction, with the lab's fees and 90% round-trip efficiency. The battery setup is used because all its trades could have been made: orders depend only on the forecast and on what is in the battery, and they take the auction's price. The other setups close trades at prices nobody could have traded at, or in the imbalance market. The book nets the five rules and shares one battery. The rules' limits come from prices up to March 2026 and the model's choices from prices up to June, so the replay from 1 July uses days neither had seen, but it is still made afterwards. From 25 December 2026 each day's orders are saved in `public/data/paper` before the auction, and the job refuses to publish if an earlier file has changed. A day without orders earns nothing. Wear on the battery, its effect on the price and outages are not counted.
+
+**Reasons** (`note.py`). Tree models can split a forecast into what each input added (SHAP values). The note shows how those parts changed from today to tomorrow. "Other" is the rest, mostly the model's own miss for today. For a miss, the model is asked again with Energinet's day-ahead forecast of wind and sun in place of the project's own. The auction prices what was expected, so that is a fairer comparison than the weather that came.
 
 ### Side project: oil stocks from space
 
