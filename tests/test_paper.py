@@ -1,0 +1,144 @@
+"""Paper trading and the morning note: orders made in time from the forecast alone, honest accounts, reasons that add up."""
+import json
+from pathlib import Path
+import sys
+
+import numpy as np
+import pandas as pd
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "src")]
+
+from intraday_power_quant.note import GROUPS, adjusted, day_rows, group_of, parts, why, with_wind_and_sun  # noqa: E402
+from intraday_power_quant.paper import BATTERY, BOOK, DKK, EMPTY, TOGETHER, day_times, gas_known, orders, profit, trade  # noqa: E402
+from intraday_power_quant.stages import DANISH  # noqa: E402
+
+PAPER, NOTES = ROOT / "public" / "data" / "paper", ROOT / "public" / "data" / "notes"
+ORDERS = sorted(PAPER.glob("20??-??-??.json"))
+
+
+def prices(days=4, seed=1):
+    times = pd.date_range(pd.Timestamp("2026-11-01", tz=DANISH), periods=96 * days, freq="15min").tz_convert("UTC")
+    return pd.Series(90 + 40 * np.sin(np.arange(len(times)) / 96 * 2 * np.pi) + np.random.default_rng(seed).normal(0, 8, len(times)), times)
+
+
+def test_the_battery_keeps_within_its_limits_and_the_orders_do_not_see_later_forecasts():
+    price, stored = prices(), dict(EMPTY)
+    changed = price.copy()
+    changed[changed.index >= day_times("2026-11-03")[0]] += 300
+    for day in ("2026-11-01", "2026-11-02"):
+        done, left = orders(day, price, 28.0, stored)
+        again, _ = orders(day, changed, 28.0, stored)
+        for name, power in done.items():
+            assert (power == again[name]).all() and np.abs(power).max() <= BATTERY.power_mw + 1e-9
+            level = stored[name] + np.cumsum(np.where(power < 0, -power * BATTERY.charge_efficiency, -power / BATTERY.discharge_efficiency) / 4)
+            assert level.min() > -1e-6 and level.max() < BATTERY.capacity_mwh + 1e-6 and level[-1] == pytest.approx(left[name], abs=1e-6)
+        stored = left
+
+
+def test_day_by_day_gives_the_same_orders_as_one_long_run():
+    from intraday_power_quant.custom_strategy import prepare_custom_signals
+    from intraday_power_quant.lab_presets import load_presets, preset_request
+    from intraday_power_quant.trading import _simulate_battery_dispatch
+
+    price, stored = prices(), dict(EMPTY)
+    frame = pd.DataFrame({"HourUTC": price.index, "Prediction_DKK": price.to_numpy() * DKK, "Hourly_Baseline_DKK": 0.0, "Actual_Price_DKK": 0.0, "gas_price_lag_96": 28.0})
+    daily = {name: [] for name in BOOK}
+    for day in ("2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04"):
+        done, stored = orders(day, price, 28.0, stored)
+        for name in BOOK:
+            daily[name].append(done[name])
+    for preset in load_presets():
+        if preset["name"] in BOOK:
+            signals = prepare_custom_signals(frame, preset_request(preset, "battery"))
+            whole = _simulate_battery_dispatch(signals, BATTERY, "HourUTC", "Actual_Price", "Requested_Action")[0]["Dispatch_MW"]
+            np.testing.assert_allclose(np.concatenate(daily[preset["name"]]), whole, atol=1e-9)
+
+
+def test_profit_pays_for_the_energy_and_the_fees():
+    power = np.array([-20.0, 0.0, 20.0, 0.0])  # 5 MWh bought at 50, 5 MWh sold at 100
+    assert profit(power, np.array([50.0, 1.0, 100.0, 1.0])) == pytest.approx(5 * 50 * DKK - 5 * 115.41 - 5 * 10.71)
+
+
+def test_gas_is_three_days_old_and_clock_changes_are_handled():
+    gas = pd.Series([30.0, 31.0], pd.to_datetime(["2026-11-01", "2026-11-02"], utc=True))
+    assert gas_known(gas)["2026-11-05"] == 31.0
+    assert len(day_times("2026-10-25")) == 100 and len(day_times("2026-03-29")) == 92
+
+
+@pytest.mark.parametrize("path", ORDERS, ids=lambda p: p.stem)
+def test_saved_orders_were_made_in_time_from_the_published_forecast(path):
+    from build_paper import forecasts
+
+    file = json.loads(path.read_text(encoding="utf-8"))
+    made = pd.Timestamp(file["made"]).tz_convert(DANISH)
+    assert file["day"] == path.stem and made.date() == (pd.Timestamp(path.stem) - pd.Timedelta(days=1)).date() and made.hour < 12
+    before = [p for p in ORDERS if p.stem < path.stem]
+    stored = json.loads((before[-1] if before else PAPER / "replay.json").read_text(encoding="utf-8"))["stored"]
+    done, left = orders(path.stem, forecasts(), file["gas"], stored)
+    for name, power in done.items():
+        if name not in ("Power vs gas", TOGETHER):  # the gas price is rounded in the file
+            np.testing.assert_allclose(file["orders"][name], power, atol=2e-3)
+
+
+def test_the_published_accounts_add_up():
+    replay, board = (json.loads((PAPER / f"{name}.json").read_text(encoding="utf-8")) for name in ("replay", "summary"))
+    days = pd.date_range(board["first"], board["last"])
+    assert board["first"] == replay["first"] and len(board["book"]) == len(board["naive"]) == len(days)
+    assert board["book"][:len(replay["days"][TOGETHER])] == replay["days"][TOGETHER]
+    assert abs(sum(board["book"]) - board["together"]["total"]) <= len(days) and set(board["rules"]) == set(BOOK)
+    assert board["live"]["days"] == (days >= board["live_from"]).sum()
+    assert board["perfect_forecast"]["total"] > board["together"]["total"]
+
+
+def table():
+    index = pd.date_range(pd.Timestamp("2026-10-01", tz=DANISH), periods=24 * 40, freq="h").tz_convert("UTC")
+    rng = np.random.default_rng(2)
+    wind, sun = rng.uniform(0, 4000, len(index)), rng.uniform(0, 1500, len(index))
+    hours = pd.DataFrame({"hour": index.hour, "wind": wind, "sun": sun, "wind_day": wind, "sun_day": sun, "wind_against_yesterday": 0.0, "sun_against_yesterday": 0.0,
+                          "heat": rng.normal(5, 3, len(index)), "gas": 30.0, "DK1_1": rng.normal(90, 20, len(index))}, index)
+    return hours.assign(price=150 - wind / 40 - sun / 60 + rng.normal(0, 2, len(index)))
+
+
+@pytest.fixture(scope="module")
+def trained():
+    pytest.importorskip("lightgbm"), pytest.importorskip("xgboost"), pytest.importorskip("catboost")
+    from intraday_power_quant.daily import fit_hours
+
+    hours, day = table(), pd.Timestamp("2026-11-09", tz=DANISH)
+    return hours, day, fit_hours(hours, day)
+
+
+def test_the_reasons_sum_to_the_forecast(trained):
+    from intraday_power_quant.daily import predict_hours
+
+    hours, day, models = trained
+    rows = day_rows(hours, day)
+    np.testing.assert_allclose(parts(models, rows).sum(axis=1), predict_hours(models, rows), atol=0.05)
+    assert {group_of(c) for c in ("wind_abroad", "sun_day", "heat_day", "gas_change", "reservoirs")} == set(GROUPS)
+    assert group_of("DE_1") == group_of("week_mean") == "Recent prices" and group_of("free") == "Day and season"
+
+
+def test_a_wrong_wind_forecast_is_found_as_the_reason(trained):
+    from intraday_power_quant.daily import predict_hours
+
+    hours, day, models = trained
+    market = hours[["wind", "sun"]].copy()
+    wrong = hours.copy()
+    rows = wrong.index >= day
+    wrong.loc[rows] = with_wind_and_sun(hours[rows], wind=hours["wind"][rows] * 0.3)
+    after = day + pd.DateOffset(days=1)
+    quarters = pd.date_range(day, after, freq="15min", inclusive="left").tz_convert("UTC")
+    guess = predict_hours(models, day_rows(wrong, day)).reindex(quarters.floor("h")).set_axis(quarters)
+    real = hours["price"].reindex(quarters.floor("h")).set_axis(quarters)
+    found = why(day, guess, real, adjusted(wrong, models, day, after, market))
+    assert found["miss_with_market_wind"] < found["miss"] / 2 and found["wind_moves"] < 0 and found["market_wind"] > found["own_wind"]
+
+
+def test_published_notes_add_up_and_were_made_in_time():
+    for path in NOTES.glob("20??-??-??.json"):
+        note = json.loads(path.read_text(encoding="utf-8"))
+        made = pd.Timestamp(note["made"]).tz_convert(DANISH)
+        assert made.date() == (pd.Timestamp(note["day"]) - pd.Timedelta(days=1)).date() and made.hour < 12
+        assert sum(note["effects"].values()) == pytest.approx(note["average"] - note["today"], abs=0.2)

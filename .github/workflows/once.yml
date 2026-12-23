@@ -29,11 +29,11 @@ jobs:
           out.to_csv(HISTORY, compression={"method": "gzip", "mtime": 0}, date_format="%Y-%m-%dT%H:%M:%SZ")
           print(len(old), len(out))
           P
+      - uses: actions/upload-artifact@v4
+        with: {name: inputs, path: data/daily, retention-days: 3}
       - run: time python scripts/build_paper.py replay
       - run: time python scripts/build_note.py test
       - run: time python scripts/build_note.py
-      - uses: actions/upload-artifact@v4
-        with: {name: inputs, path: data/daily, retention-days: 3}
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

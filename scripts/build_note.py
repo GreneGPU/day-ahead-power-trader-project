@@ -20,7 +20,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 
-from build_daily_test import FINAL, HISTORY, tables  # noqa: E402
+from build_daily_test import FINAL, HISTORY, START, tables  # noqa: E402
 from collect_daily import energinet  # noqa: E402
 from intraday_power_quant.daily import fit_hours  # noqa: E402
 from intraday_power_quant.note import PARTS, adjusted, tomorrow, why  # noqa: E402
@@ -68,7 +68,7 @@ def test(hours: pd.DataFrame, price: pd.Series) -> dict:
     past = past[past.index >= FINAL]
     end = (past.index[-1] + pd.Timedelta(minutes=15)).tz_convert(DANISH)
     market = market_forecast(FINAL, end)
-    starts = list(pd.date_range("2026-01-01", end, freq="14D", tz=DANISH))
+    starts = list(pd.date_range(START, end, freq="14D"))
     jobs = [(hours, a, min(b, end), market) for a, b in zip(starts, [*starts[1:], end]) if b > FINAL and a < end]
     with ProcessPoolExecutor(3) as pool:
         moved = pd.concat(pool.map(_block, jobs))
