@@ -101,6 +101,18 @@ def table():
     return hours.assign(price=150 - wind / 40 - sun / 60 + rng.normal(0, 2, len(index)))
 
 
+@pytest.fixture(scope="module", autouse=True)
+def one_thread_each():
+    """Smaller models on one thread: tests run side by side, and models that all want every core wait for each other."""
+    from intraday_power_quant import daily
+
+    original = daily.hour_models
+    threads = {"lgb": {"n_jobs": 1, "n_estimators": 200}, "xgb": {"n_jobs": 1, "n_estimators": 200}, "cat": {"thread_count": 1, "iterations": 300}}
+    daily.hour_models = lambda: {name: model.set_params(**threads[name]) for name, model in original().items()}
+    yield
+    daily.hour_models = original
+
+
 @pytest.fixture(scope="module")
 def trained():
     pytest.importorskip("lightgbm"), pytest.importorskip("xgboost"), pytest.importorskip("catboost")
