@@ -525,7 +525,7 @@ The first change is against no forecast, the others against the own forecasts. O
 
 ### A forecast every day
 
-`.github/workflows/daily.yml` runs on GitHub at 07:23 and 08:53 UTC, which is before the auction closes at 12:00 Danish time all year, and once more at 12:43 UTC when the real prices are out. Nobody's own computer has to be on. It starts with these steps:
+`.github/workflows/daily.yml` is planned on GitHub for 23:17, 01:17, 03:17, 05:17 and 08:17 UTC, and once more at 12:43 UTC when the real prices are out. GitHub has started it up to 7.5 hours late, so the first try is just after midnight in Denmark, more than 10 hours before the auction closes at 12:00. Once a forecast is saved, later tries leave it as it is. Nobody's own computer has to be on. It starts with these steps:
 
 ```
 python scripts/collect_daily.py    # prices, gas, reservoirs, measured wind and sun, weather forecasts (free, no key)
