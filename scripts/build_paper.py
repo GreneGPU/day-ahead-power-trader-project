@@ -1,11 +1,11 @@
 """Paper trading with the daily forecast: write tomorrow's orders before the auction, and count what earlier ones earned.
 
     python scripts/collect_daily.py
-    python scripts/build_paper.py replay    # once: every day since July 2026, from forecasts made without later prices
+    python scripts/build_paper.py replay    # once: the two months before live orders began, from forecasts made without later prices
     python scripts/build_paper.py           # every morning, after run_daily.py
 
-Orders are saved in public/data/paper as one file per day, before 12:00 Danish time, and never changed. The replay is
-fixed too. A day without orders earns nothing.
+Orders are saved in public/data/paper as one file per day, before 12:00 Danish time, and never changed. The two months
+before them are fixed too. A day without orders earns nothing.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ from run_daily import AUCTION_CLOSES, FOLDER as FORECASTS, clock, saved, write  
 
 FOLDER = ROOT / "public" / "data" / "paper"
 REPLAY, BOARD = FOLDER / "replay.json", FOLDER / "summary.json"
-FIRST_DAY, FIRST_LIVE = "2026-07-01", "2026-12-25"  # orders have been saved before the auction since FIRST_LIVE
+FIRST_DAY, FIRST_LIVE = "2026-10-24", "2026-12-25"  # orders have been saved before the auction since FIRST_LIVE
 
 
 def day_range(first: str, last: str) -> list[str]:

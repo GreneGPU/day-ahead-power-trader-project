@@ -83,14 +83,15 @@
     <h2 id="paper-title">Paper trading</h2>
     <p id="paperText"></p>
     <canvas id="paperChart" role="img" aria-label="Profit over time of the five rules together, in millions of kroner"></canvas>
-    <div class="keys" aria-hidden="true"><span><i style="--c:#9fa0a3"></i>Backtest, million DKK</span><span><i style="--c:#5fbf88"></i>Live</span><span><i class="dash" style="--c:#dda04f"></i>Same rules, using yesterday&#8217;s prices</span></div>
+    <div class="keys" aria-hidden="true"><span><i style="--c:#9fa0a3"></i>Worked out afterwards, million DKK</span><span><i style="--c:#5fbf88"></i>Live, saved before the auction</span><span><i class="dash" style="--c:#dda04f"></i>Same rules, using yesterday&#8217;s prices</span></div>
     <div class="table-wrap rules"><table><thead><tr><th>Rule</th><th>Profit, DKK</th><th>A day</th><th>Losing days</th><th>Largest drop</th></tr></thead><tbody id="ruleRows"></tbody></table></div>
     <p class="note" style="margin-top:12px;max-width:80ch">Each rule alone has the full battery. All five together share one. Fees are paid, wear on the battery is not counted.</p>
   </section>
 
   <details class="more"><summary><b>How the paper trading works</b><span>What is real in it and what is not</span></summary><div class="body">
     <p>The trader is a battery with room for 100 MWh and a power of 25 MW. It loses 10% of the energy on the way in and out. It buys and sells in the day-ahead auction only, so every trade could have been made. The five rules are the ones in <a href="/#lab">the book on the front page</a>, with the same limits.</p>
-    <p>The backtest runs from 1 July 2026. The rules were set on prices up to March, and the model was chosen on prices up to June, so neither had seen these days, and nobody knew beforehand whether it would make money. The model was trained again every two weeks on earlier prices only. Still, a backtest is calculated afterwards. Only the live part, in its own colour, can show whether it is profitable from here on. Those orders are saved before the auction and never changed.</p>
+    <p>The first two months, from 24 October to 24 December 2026, were worked out afterwards. The rules were set on prices up to March and the model was chosen on prices up to June, so neither had seen these days. The model was trained again every two weeks on earlier prices only. Started on 1 July instead, the five rules together end at 4.7 million DKK.</p>
+    <p>From 25 December the orders are saved before each auction and never changed. That part has its own colour, because only it can show whether the rules are profitable from here on.</p>
     <p>A real battery would earn less. It would wear out, large orders move the price, and some days it would be out of service.</p>
   </div></details>
   <details class="more"><summary><b>How the reasons are found</b><span>For tomorrow&#8217;s price and for the misses</span></summary><div class="body">
