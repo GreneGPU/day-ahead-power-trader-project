@@ -29,6 +29,11 @@ def test_a_quote_never_sees_the_day_itself():
     assert quotes(DAY, ours, real) == quotes(DAY, ours, later)
 
 
+def test_the_days_when_the_clocks_change_can_be_valued():
+    real, ours = series()
+    assert len(day_hours("2026-10-25")) == 25 and set(quotes("2026-10-25", ours, real)["contracts"]) == set(CONTRACTS)
+
+
 def test_values_fit_together():
     real, ours = series()
     found = quotes(DAY, ours, real)["contracts"]

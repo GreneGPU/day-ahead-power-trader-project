@@ -51,7 +51,8 @@ def quotes(day: str, forecasts: dict[str, pd.Series], real: dict[str, pd.Series]
     recent = known["price"][known["price"].index >= hours[0] - pd.Timedelta(days=STRIKE_DAYS)]
     strike = float(round(recent.mean() / 10) * 10)
     mine = {name: outcomes(forecasts[name], known[name], hours) for name in known}
-    simple = {name: outcomes(series.shift(24, freq="h"), series, hours) for name, series in known.items()}
+    # The last hour of a day with 25 hours has no known price 24 hours earlier, so it takes the one from 48 hours before.
+    simple = {name: outcomes(series.shift(24, freq="h").combine_first(series.shift(48, freq="h")), series, hours) for name, series in known.items()}
     found = {}
     for name, (follows, pays) in CONTRACTS.items():
         value, price = (float(np.mean([pays(x, strike).mean() for x in side[follows]])) for side in (mine, simple))
