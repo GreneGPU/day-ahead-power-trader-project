@@ -18,10 +18,11 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "src")]
 
-from intraday_power_quant.norway_weather import country, known_on_wednesday, measured, rest_forecast, rest_measured  # noqa: E402
+from intraday_power_quant.norway_weather import country, known_on_wednesday, measured, rest_forecast, rest_measured, weights_in  # noqa: E402
 from intraday_power_quant.reservoirs import FIRST_SCORED_YEAR, WEEKS_AHEAD, against_earlier_years, forecasts, same_week, score  # noqa: E402
 
 SHOWN_WEEKS = 104
+RAIN_WEEKS = 2  # the rain of the five days needs some time to run into the lakes
 AREAS = {1: "South-east", 2: "South-west", 3: "Middle", 4: "North", 5: "West"}  # price areas NO1 to NO5
 
 
@@ -40,6 +41,33 @@ def shown(levels: pd.Series, least: int) -> dict:
     return {"first": levels.index[-SHOWN_WEEKS].date().isoformat(), "last": levels.index[-1].date().isoformat(),
             "level": numbers(levels[-SHOWN_WEEKS:]),
             "years": {"year": years["year"].tolist(), "level": numbers(years["level"])}, **{name: numbers(earlier[name][-SHOWN_WEEKS:]) for name in earlier}}
+
+
+def with_rain(stored: pd.Series, area: int, places: dict[str, pd.DataFrame], issued: pd.DataFrame, today: pd.Timestamp) -> dict | None:
+    """One area two weeks on: with the rain that is forecast, and with none of it.
+
+    The forecast is a straight line in the amount of rain, so these two give the level for any other amount.
+    """
+    weights = weights_in(area)
+    newest = stored.index[-1]
+    coming = issued[issued["week_end"] == newest]
+    if len(coming) != 5 * len(weights):
+        return None
+    known, turned_out = known_on_wednesday(stored, country(places, weights)), rest_measured(stored.index, places, today, weights)
+
+    def level(rain: pd.DataFrame) -> pd.DataFrame:
+        return forecasts(stored, RAIN_WEEKS, known, turned_out, rest_forecast(stored.index, rain, places["snow"], turned_out, weights))
+    found, dry = level(issued), level(issued.assign(rain=issued["rain"].where(issued["week_end"] != newest, 0.0)))
+    if not found["has_weather"].iloc[-1]:
+        return None
+    falling = float((coming.groupby("place")["rain"].sum() * weights).sum())
+    warm = coming.assign(rain=coming["rain"].where(coming["warmth"] > 0.5, 0.0))
+    past = country(places, weights)["rain"]
+    earlier = [past.reindex(pd.date_range(newest + pd.Timedelta(days=4) - pd.DateOffset(years=back), periods=5)).sum(min_count=5) for back in range(1, 21)]
+    tested = score(found, only_weather=True)
+    return {"rain": round(falling, 1), "as_rain": round(float((warm.groupby("place")["rain"].sum() * weights).sum()), 1), "usual_rain": round(float(pd.Series(earlier).mean()), 1),
+            **{name: round(float(found[name].iloc[-1]), 3) for name in ("low", "middle", "high")}, "dry": round(float(dry["middle"].iloc[-1]), 3),
+            "miss": round(tested["middle"], 3), "miss_without": round(tested["without"], 3), "miss_usual": round(tested["usual"], 3), "weeks": tested["weeks"]}
 
 
 def build(water: pd.DataFrame, gas: pd.Series, places: dict[str, pd.DataFrame], issued: pd.DataFrame, today: pd.Timestamp) -> dict:
@@ -66,13 +94,16 @@ def build(water: pd.DataFrame, gas: pd.Series, places: dict[str, pd.DataFrame], 
         own = water[(water["omrType"] == "EL") & (water["omrnr"] == number)].set_index("week_end")
         if own.index[-1] != stored.index[-1]:
             raise ValueError(f"{name} is not as recent as the whole country.")
+        rain = with_rain(own["fylling_TWh"], number, places, issued, today)
         areas.append({"area": f"NO{number}", "name": name, "capacity": round(float(own["kapasitet_TWh"].iloc[-1]), 1),
-                      "full": round(float(own["fyllingsgrad"].iloc[-1]), 3), "usual": round(float(against_earlier_years(own["fyllingsgrad"])["usual"].iloc[-1]), 3)})
+                      "full": round(float(own["fyllingsgrad"].iloc[-1]), 3), "usual": round(float(against_earlier_years(own["fyllingsgrad"])["usual"].iloc[-1]), 3),
+                      "now": round(float(own["fylling_TWh"].iloc[-1]), 3), "rain": rain})
     sundays = gas.asfreq("D").ffill(limit=7).pipe(lambda daily: daily[daily.index.day_of_week == 6])
     return {"water": {**shown(stored, 10), "capacity": round(float(now["kapasitet_TWh"]), 1), "full": round(float(now["fyllingsgrad"]), 3),
                       "coming": {name: numbers(later[name]) for name in later}},
             "ahead": ahead, "scores": scores, "scored_since": weather.dropna().index[0].date().isoformat(),
             "uses_weather_forecast": bool(found["has_weather"].iloc[-1]), "longer": longer, "longer_since": FIRST_SCORED_YEAR, "areas": areas,
+            "rain_days": [(stored.index[-1] + pd.Timedelta(days=day)).date().isoformat() for day in (3, 7)], "rain_until": coming[RAIN_WEEKS - 1].date().isoformat(),
             "snow": shown(known["snow"], 10), "gas": shown(sundays, 5)}
 
 

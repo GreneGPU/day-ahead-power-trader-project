@@ -35,6 +35,12 @@ PLACES = [  # price area, latitude, longitude, the same in NVE's grid (UTM 33), 
 WEIGHTS = np.array([ROOM[place[0]] / sum(other[0] == place[0] for other in PLACES) for place in PLACES]) / sum(ROOM.values())
 
 
+def weights_in(area: int) -> np.ndarray:
+    """The weights of the places in one price area, zero elsewhere."""
+    own = np.where([place[0] == area for place in PLACES], WEIGHTS, 0)
+    return own / own.sum()
+
+
 def series(answer: dict) -> pd.Series:
     first = pd.to_datetime(answer["StartDate"], format="%d.%m.%Y %H:%M:%S").normalize()
     values = pd.Series(answer["Data"], pd.date_range(first, periods=len(answer["Data"])), dtype=float)
@@ -64,9 +70,9 @@ def measured(last: str) -> dict[str, pd.DataFrame]:
     return {name: pd.concat(found[i * size:(i + 1) * size], axis=1).set_axis(range(size), axis=1) for i, name in enumerate(THEMES)}
 
 
-def country(places: dict[str, pd.DataFrame]) -> pd.DataFrame:
+def country(places: dict[str, pd.DataFrame], weights: np.ndarray = WEIGHTS) -> pd.DataFrame:
     """One row a day: the average over the lakes, each area weighted by how much energy it can store."""
-    return pd.DataFrame({name: table.mul(WEIGHTS).sum(axis=1, skipna=False) for name, table in places.items()})
+    return pd.DataFrame({name: table.mul(weights).sum(axis=1, skipna=False) for name, table in places.items()})
 
 
 def known_on_wednesday(stored: pd.Series, daily: pd.DataFrame) -> pd.DataFrame:
@@ -84,28 +90,28 @@ def water_in(rain: np.ndarray, warmth: np.ndarray, snow: np.ndarray) -> np.ndarr
     return np.where(warmth > 0.5, rain, 0) + np.minimum(snow, MELT * np.maximum(warmth, 0))
 
 
-def rest_of_week(weeks: pd.DatetimeIndex, rain: list[pd.DataFrame], warmth: list[pd.DataFrame], snow: pd.DataFrame) -> pd.DataFrame:
+def rest_of_week(weeks: pd.DatetimeIndex, rain: list[pd.DataFrame], warmth: list[pd.DataFrame], snow: pd.DataFrame, weights: np.ndarray = WEIGHTS) -> pd.DataFrame:
     """Average water and temperature over the five days from that Wednesday morning. One table a day, one row a week."""
     lying = snow.reindex(weeks + pd.Timedelta(days=3)).to_numpy()
-    wet = [water_in(wet.to_numpy(), warm.to_numpy(), lying) @ WEIGHTS for wet, warm in zip(rain, warmth)]
-    return pd.DataFrame({"water_ahead": np.mean(wet, axis=0), "warmth_ahead": np.mean([warm.to_numpy() @ WEIGHTS for warm in warmth], axis=0)}, weeks)
+    wet = [water_in(wet.to_numpy(), warm.to_numpy(), lying) @ weights for wet, warm in zip(rain, warmth)]
+    return pd.DataFrame({"water_ahead": np.mean(wet, axis=0), "warmth_ahead": np.mean([warm.to_numpy() @ weights for warm in warmth], axis=0)}, weeks)
 
 
-def rest_measured(weeks: pd.DatetimeIndex, places: dict[str, pd.DataFrame], now: pd.Timestamp) -> pd.DataFrame:
+def rest_measured(weeks: pd.DatetimeIndex, places: dict[str, pd.DataFrame], now: pd.Timestamp, weights: np.ndarray = WEIGHTS) -> pd.DataFrame:
     """How it turned out. Empty until all five days are over, because NVE also gives forecasts for the days ahead."""
     days = [weeks + pd.Timedelta(days=day) for day in range(4, 9)]
-    found = rest_of_week(weeks, [places["rain"].reindex(day) for day in days], [places["warmth"].reindex(day) for day in days], places["snow"])
+    found = rest_of_week(weeks, [places["rain"].reindex(day) for day in days], [places["warmth"].reindex(day) for day in days], places["snow"], weights)
     found.loc[days[-1] > now] = np.nan
     return found
 
 
-def rest_forecast(weeks: pd.DatetimeIndex, issued: pd.DataFrame, snow: pd.DataFrame, turned_out: pd.DataFrame) -> pd.DataFrame:
+def rest_forecast(weeks: pd.DatetimeIndex, issued: pd.DataFrame, snow: pd.DataFrame, turned_out: pd.DataFrame, weights: np.ndarray = WEIGHTS) -> pd.DataFrame:
     """How it was forecast, with the forecasts' usual error corrected from the weeks that were over by then."""
     size = len(PLACES)
 
     def table(name: str, day: int) -> pd.DataFrame:
         return issued[issued["day"] == day].pivot(index="week_end", columns="place", values=name).reindex(index=weeks, columns=range(size))
-    raw = rest_of_week(weeks, [table("rain", day) for day in range(1, 6)], [table("warmth", day) for day in range(1, 6)], snow)
+    raw = rest_of_week(weeks, [table("rain", day) for day in range(1, 6)], [table("warmth", day) for day in range(1, 6)], snow, weights)
     both = raw.notna().all(axis=1) & turned_out.notna().all(axis=1)
     found = raw * np.nan
     for week in weeks[raw.notna().all(axis=1)]:

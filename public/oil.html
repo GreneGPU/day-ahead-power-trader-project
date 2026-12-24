@@ -36,8 +36,10 @@
 .pick b{font-weight:600}.table-wrap+.note{margin-top:14px}
     .pick{margin-top:20px}.pick label{display:block;color:var(--ink);font-size:16px}.pick input{width:100%;margin-top:8px;accent-color:var(--blue)}
     .pair{display:grid;grid-template-columns:repeat(2,minmax(0,190px));gap:24px;margin-top:14px}.pair figure{margin:0}.pair img{display:block;width:100%;aspect-ratio:1}.pair figcaption{margin-top:8px;color:var(--muted);font-size:15px;line-height:1.45}
+    .kal{padding-block:44px 52px}.kal h2{font-size:24px}.kal>p{margin-top:12px;max-width:68ch}#kalChart{display:block;width:100%;height:300px;margin-top:8px}.legend .tick{width:0;height:12px;border:0;border-left:2px solid var(--blue)}
+    .kal-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px 52px;margin-top:14px}.kal-grid .table-wrap{margin-top:8px}.kal-grid .table-wrap+p{margin-top:14px}
     .body p+p{margin-top:12px}.num{text-align:right}.results{max-width:760px;margin-bottom:16px}
-    @media (max-width:1000px){.board{grid-template-columns:minmax(0,1fr);gap:40px}.board>:first-child{order:2}#map{max-width:420px}}
+    @media (max-width:1000px){.kal-grid{grid-template-columns:minmax(0,1fr)}.board{grid-template-columns:minmax(0,1fr);gap:40px}.board>:first-child{order:2}#map{max-width:420px}}
     @media (max-width:640px){.page-head{padding-top:20px}#chart{height:260px}}
   </style>
 </head>
@@ -89,6 +91,19 @@
       </div>
     </section>
   </div>
+  <section class="kal band" id="kalundborg" aria-labelledby="kal-title">
+    <h2 id="kal-title">Closer to home: Kalundborg</h2>
+    <p id="kalText">Loading&#8230;</p>
+    <div id="kalBox" hidden>
+      <p class="chart-title">Crude oil in the refinery&#8217;s seven large tanks, thousand cubic metres</p>
+      <canvas id="kalChart" role="img" aria-label="Estimated crude oil in the tanks at Kalundborg since 2025, with the days loaded tankers were there"></canvas>
+      <div class="legend"><span><i class="dot" style="--c:#dda04f"></i>Estimate from photos of one day</span><span><i class="tick"></i>A loaded tanker was there</span></div>
+      <div class="kal-grid">
+        <div><p class="chart-title">Do the tanks fill when a tanker has been in?</p><div class="table-wrap"><table><thead><tr><th>Between two photos</th><th class="num">Times</th><th class="num">Change</th></tr></thead><tbody id="kalRows"></tbody></table></div><p id="kalTest"></p></div>
+        <div><p class="chart-title">The last tankers</p><div class="table-wrap"><table><thead><tr><th>Ship</th><th>There on</th><th class="num">Depth, m</th></tr></thead><tbody id="kalShips"></tbody></table></div></div>
+      </div>
+    </div>
+  </section>
   <details class="more"><summary><b>How good is it?</b><span>Compared with simpler guesses</span></summary><div class="body">
     <div class="table-wrap results"><table><thead><tr><th>Guess</th><th class="num">Images</th><th class="num">Average miss</th><th class="num">Correlation</th></tr></thead><tbody id="rows"></tbody></table></div>
     <p id="compare"></p>
@@ -96,10 +111,11 @@
   <details class="more"><summary><b>How it works</b><span>From image to barrels</span></summary><div class="body">
     <p>I use Sentinel-2 images with almost no cloud or snow over the tanks. One pixel is 10 metres, so a large tank is only 6 to 8 pixels wide. Each image is lined up with the others, and each tank is cut out and turned so the sun is always on the same side.</p>
     <p>The shadow is how much darker the sunny side of the roof is than the far side, divided by how low the sun stands. A regression then turns all the shadows into one total. It is refitted for every image, using only official figures published before that image was taken. Images arrive about two days after the satellite passes, and cloudy ones are skipped. A published estimate is never changed afterwards.</p>
+    <p><strong>Kalundborg.</strong> There are no official figures to learn from here, so the depth of each roof is worked out from the sun&#8217;s height and the length of the shadow. The tanks are assumed to be 20 metres high, so the level is uncertain and the changes matter more. <span id="kalNoise"></span> In winter the sun is too low. The tankers come from the ship positions Denmark publishes: I read who lies at the crude oil jetty just after midnight each day, so short visits are missed.</p>
     <p>I chose the method on 2018 to 2022, but I had already seen first results for later years when I did. Small changes to it made little difference.</p>
   </div></details>
 </main>
-<footer class="site-footer"><div class="wrap"><p>Contains modified Copernicus Sentinel data. Tank outlines &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Stocks from the US Energy Information Administration. Research, not financial advice.</p><p><a href="https://github.com/GreneGPU/day-ahead-power-trader-project">Code on GitHub</a></p></div></footer>
+<footer class="site-footer"><div class="wrap"><p>Contains modified Copernicus Sentinel data. Tank outlines &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Stocks from the US Energy Information Administration. Ship positions from the <a href="https://www.dma.dk/safety-at-sea/navigational-information/ais-data">Danish Maritime Authority</a>. Research, not financial advice.</p><p><a href="https://github.com/GreneGPU/day-ahead-power-trader-project">Code on GitHub</a></p></div></footer>
 <script>
 const $=id=>document.getElementById(id), time=day=>Date.parse(day+'T00:00Z');
 const date=(day,options={day:'numeric',month:'long',year:'numeric'})=>new Date(time(day)).toLocaleDateString('en-GB',{timeZone:'UTC',...options});
@@ -145,8 +161,29 @@ fetch('/data/oil-storage.json').then(response=>{if(!response.ok)throw new Error(
   $('day').max=data.days.length-1;$('day').value=shown=data.days.length-1;pick();
   picture.onload=drawMap;picture.src='/data/cushing.webp';
 }).catch(()=>{$('verdict').textContent='The results could not be loaded. Reload the page to try again.'});
+let kal;
+function drawKal(){
+  const [c,width,height]=canvas('kalChart'),left=38,bottom=height-44,top=8,start=time(kal.stock[0][0])-10*864e5,end=Math.max(time(kal.until),time(kal.stock.at(-1)[0]))+5*864e5;
+  const high=Math.ceil(Math.max(...kal.stock.map(row=>row[1]))/100)*100,x=day=>left+(time(day)-start)/(end-start)*(width-left-6),y=value=>bottom-value/high*(bottom-top);
+  c.font='13px "Segoe UI",sans-serif';c.fillStyle='#9fa0a3';c.strokeStyle='#2a2d33';c.lineWidth=1;c.textAlign='right';
+  for(let value=0;value<=high;value+=100){c.beginPath();c.moveTo(left,y(value));c.lineTo(width,y(value));c.stroke();c.fillText(value,left-8,y(value)+4)}
+  c.textAlign='center';for(let at=Date.UTC(2025,3,1),month=3;at<end;month+=width<560?6:3,at=Date.UTC(2025,month,1)){const day=new Date(at).toISOString().slice(0,10);if(x(day)<width-36)c.fillText(date(day,{month:'short',year:width<560?'2-digit':'numeric'}),Math.max(x(day),left+34),height-5)}
+  c.strokeStyle='#7aa7e8';c.lineWidth=1.5;for(const ship of kal.tankers){c.beginPath();c.moveTo(x(ship.last),bottom+5);c.lineTo(x(ship.last),bottom+19);c.stroke()}
+  c.strokeStyle='rgba(221,160,79,.45)';c.lineWidth=1.2;kal.stock.forEach((row,i)=>{const last=kal.stock[i-1];if(last&&time(row[0])-time(last[0])<=21*864e5){c.beginPath();c.moveTo(x(last[0]),y(last[1]));c.lineTo(x(row[0]),y(row[1]));c.stroke()}});
+  c.fillStyle='#dda04f';for(const [day,value] of kal.stock){c.beginPath();c.arc(x(day),y(value),3,0,7);c.fill()}
+}
+const rowsInto=(id,rows,numbers)=>$(id).replaceChildren(...rows.map(cells=>{const row=document.createElement('tr');cells.forEach((text,i)=>{const cell=document.createElement('td');cell.textContent=text;if(numbers.includes(i))cell.className='num';row.append(cell)});return row}));
+fetch('/data/kalundborg.json').then(response=>{if(!response.ok)throw new Error();return response.json()}).then(loaded=>{
+  kal=loaded;const last=kal.stock.at(-1),{test}=kal,short={day:'numeric',month:'short',year:'numeric'},many=['No loaded tanker','One tanker','Two or more'];
+  $('kalText').textContent=`Denmark\u2019s largest refinery gets its crude oil by ship. I measure the shadows in its tanks the same way, and check them against the tankers that came in. ${kal.tankers.length} loaded ones have been there since March 2025. The last photo clear enough, from ${date(last[0])}, gives about ${Math.round(last[1]/10)*10} thousand cubic metres.`;
+  $('kalBox').hidden=false;
+  rowsInto('kalRows',test.by_tankers.map(row=>[many[row.tankers],String(row.pairs),`${row.change<0?'\u2212':'+'}${Math.abs(Math.round(row.change))}`]),[1,2]);
+  $('kalTest').textContent=`They do, though one estimate is rough. The link between what came in and what the shadows show is ${test.link.toFixed(2)}. ${test.luck<.001?'Chance alone would give that less than once in 1,000 tries.':`Chance alone would give that ${(test.luck*100).toFixed(1)}% of the time.`}`;
+  rowsInto('kalShips',kal.tankers.slice(-6).reverse().map(ship=>[ship.name,date(ship.last,short),one(ship.draught)]),[2]);
+  $('kalNoise').textContent=`On ${kal.twice_days} days there were two photos, and those estimates differed by ${Math.round(kal.twice)} thousand cubic metres on average.`;drawKal();
+}).catch(()=>{$('kalText').textContent='This part could not be loaded. Reload the page to try again.'});
 $('day').addEventListener('input',()=>{shown=Number($('day').value);if(data)pick()});
-addEventListener('resize',()=>{if(data){drawMap();drawChart()}});
+addEventListener('resize',()=>{if(data){drawMap();drawChart()}if(kal)drawKal()});
 </script>
 </body>
 </html>

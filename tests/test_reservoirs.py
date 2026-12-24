@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from intraday_power_quant.norway_weather import LEAST_WEEKS, PLACES, known_on_wednesday, rest_forecast, rest_measured, series, water_in
+from intraday_power_quant.norway_weather import LEAST_WEEKS, PLACES, known_on_wednesday, rest_forecast, rest_measured, series, water_in, weights_in
 from intraday_power_quant.reservoirs import against_earlier_years, forecasts, same_week, score
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -140,3 +140,15 @@ def test_published_data_is_complete():
     assert all(row["low"] <= row["middle"] <= row["high"] for row in data["ahead"])
     assert sum(area["capacity"] for area in data["areas"]) == pytest.approx(water["capacity"], abs=0.5)
     assert sum(area["capacity"] * area["full"] for area in data["areas"]) == pytest.approx(water["level"][-1], abs=0.5)
+
+
+def test_the_rain_of_each_area_is_published_and_weights_stay_in_the_area():
+    for area in range(1, 6):
+        weights = weights_in(area)
+        assert weights.sum() == pytest.approx(1) and {place[0] for place, weight in zip(PLACES, weights) if weight} == {area}
+    data = json.loads((ROOT / "public" / "data" / "reservoirs.json").read_text(encoding="utf-8"))
+    assert data["rain_until"] == data["ahead"][1]["week_end"]
+    for area in data["areas"]:
+        if rain := area["rain"]:
+            assert 0 <= rain["as_rain"] <= rain["rain"] and rain["low"] <= rain["middle"] <= rain["high"] <= area["capacity"]
+            assert rain["miss"] < rain["miss_usual"] and rain["dry"] <= rain["middle"] + 0.02

@@ -27,6 +27,7 @@ mlartifacts/
 !.env.example
 
 data/satellite/
+data/ships/
 data/map/
 data/outages/
 data/stages/

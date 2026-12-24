@@ -37,6 +37,7 @@
     .tanks-grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:28px 52px;align-items:center;margin-top:24px}
     #tanks{margin:0;container-type:inline-size}#tanks pre{margin:0;color:var(--muted);font:min(1.8cqw,15px)/1.12 var(--mono);white-space:pre}#tanks .w{color:#6f93c6}#tanks .t{color:#a9c8f5}#tanks .u{color:var(--signal)}#tanks .n{color:var(--ink)}
     .areas td small{color:var(--muted)}.areas .less{color:var(--sell)}.areas .more-water{color:var(--buy)}
+    .set-rain{max-width:520px;margin-top:22px}.set-rain label{display:block;color:var(--ink)}.set-rain b{font-weight:600}.set-rain input{width:100%;margin-top:10px;accent-color:var(--blue)}.rain{max-width:900px;margin-top:18px}#rainTotal{margin-top:16px;color:var(--ink)}
     .body p+p,.body .table-wrap+p{margin-top:12px}.scores{max-width:760px;margin-top:14px}
     @media (max-width:1000px){.tanks-grid{grid-template-columns:minmax(0,1fr)}}
     @media (max-width:640px){.bars div:first-child small{left:0;transform:none}.bars .now small{left:auto;right:0;transform:none}.page-head{padding-top:20px}canvas{height:270px}.figures{gap:12px 32px}}
@@ -85,6 +86,17 @@
       <div class="table-wrap"><table class="areas"><thead><tr><th>Area</th><th>Room, TWh</th><th>Full</th><th>Usual</th></tr></thead><tbody id="areaRows"></tbody></table></div>
     </div>
     <p class="note" style="margin-top:14px">A wider tank has room for more energy. The orange line is the usual level for the time of year.</p>
+  </section>
+
+  <section class="part band" id="rain" aria-labelledby="rain-title">
+    <h2 id="rain-title">What the coming rain will add</h2>
+    <p id="rainText">Loading&#8230;</p>
+    <div id="rainBox" hidden>
+      <div class="set-rain"><label for="rainShare">Rain compared with the forecast: <b id="rainShareText">as forecast</b></label><input id="rainShare" type="range" min="0" max="200" step="10" value="100"></div>
+      <div class="table-wrap"><table class="rain"><thead><tr><th>Area</th><th>Now, TWh</th><th id="rainWhen">Expected</th><th>Change</th><th>Forecast, mm</th><th>Falls as rain</th><th>Usual, mm</th></tr></thead><tbody id="rainRows"></tbody></table></div>
+      <p id="rainTotal" aria-live="polite"></p>
+      <p class="note" style="margin-top:12px" id="rainNote"></p>
+    </div>
   </section>
 
   <section class="part band" aria-labelledby="snow-title">

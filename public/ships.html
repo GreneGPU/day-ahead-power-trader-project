@@ -33,6 +33,10 @@
     .deep{margin:12px 0 0;padding:0;list-style:none}.deep li{border-top:1px solid var(--line)}.deep li:last-child{border-bottom:1px solid var(--line)}
     .deep button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 16px;width:100%;padding:9px 8px;border:0;background:none;color:var(--ink);font:16px/1.4 var(--font);text-align:left;cursor:pointer}
     .deep button:hover,.deep button[aria-pressed=true]{background:var(--soft)}.deep small{grid-column:1/-1;color:var(--muted);font-size:15px}.deep b{font-weight:600;font-variant-numeric:tabular-nums}
+    .lost{padding-block:44px 56px}.lost>p{margin-top:12px;max-width:68ch}
+    .lost-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 44px;margin-top:26px}.lost figure{margin:0}.lost img{display:block;width:100%;height:auto}.lost figcaption{margin-top:10px;color:var(--muted);font-size:15px;line-height:1.45}
+    #lostMap text{font-size:19px}#lostMap .heard{fill:none;stroke:var(--signal);stroke-width:3}#lostMap .gone{fill:none;stroke:var(--sell);stroke-width:9}
+    .log ol{margin:12px 0 0;padding:0;list-style:none}.log li{padding:10px 0;border-top:1px solid var(--line)}.log li:last-child{border-bottom:1px solid var(--line)}.log b{display:block;color:var(--ink);font-weight:600}.log ol+p{margin-top:16px}
     .straits{padding-block:44px 56px}.straits>p{margin-top:12px;max-width:68ch}
     .straits-grid{display:grid;grid-template-columns:330px minmax(0,1fr);gap:28px 52px;margin-top:26px}
     #world text{font-size:11px}#world circle{cursor:pointer}#world .strait{fill:rgba(221,160,79,.35);stroke:var(--signal);stroke-width:1.4}#world .strait.on{fill:var(--signal);stroke:var(--ink)}
@@ -43,8 +47,8 @@
     #chart{display:block;width:100%;height:290px;margin-top:8px}.chart-title{color:var(--ink);font-size:16px;font-weight:600}
     #straitText{margin-top:12px;color:var(--ink)}#warning{margin-top:14px;padding:14px 18px;background:var(--soft);font-size:16px}
     .body p+p{margin-top:12px}
-    @media (max-width:1000px){.live,.straits-grid{grid-template-columns:minmax(0,1fr)}}
-    @media (max-width:640px){.page-head{padding-top:20px}#chart{height:230px}#seaMap text{font-size:24px}#seaMap .far{display:none}#world text{display:none}}
+    @media (max-width:1000px){.lost-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.log{grid-column:1/-1}.live,.straits-grid{grid-template-columns:minmax(0,1fr)}}
+    @media (max-width:640px){.lost-grid{grid-template-columns:minmax(0,1fr)}.page-head{padding-top:20px}#chart{height:230px}#seaMap text{font-size:24px}#seaMap .far{display:none}#world text{display:none}}
   </style>
 </head>
 <body>
@@ -84,6 +88,23 @@
     </div>
   </section>
 
+  <section class="lost band" id="lost" aria-labelledby="lost-title">
+    <h2 id="lost-title">A tanker found without its signal</h2>
+    <p id="lostText">Loading&#8230;</p>
+    <div class="lost-grid" id="lostBox" hidden>
+      <figure><img src="/data/tanker.webp" alt="Satellite picture of a long green tanker from above, with a thin wake behind it" width="640" height="640" loading="lazy"><figcaption id="lostPhoto"></figcaption></figure>
+      <div>
+        <svg id="lostMap" viewBox="0 0 600 640" role="img" aria-label="Map of the tanker&#8217;s route through Danish waters, marked where its signal was gone"></svg>
+        <div class="keys" aria-hidden="true"><span><i style="--c:#dda04f"></i>Signal heard</span><span><i style="--c:#ee7d86;border-top-width:5px"></i>No signal</span><span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" fill="#f3f3ef"/></svg>The photo</span></div>
+      </div>
+      <div class="log">
+        <h3>What its signal said</h3>
+        <ol id="lostLog"></ol>
+        <p id="lostCargo"></p>
+      </div>
+    </div>
+  </section>
+
   <section class="straits band" id="straits" aria-labelledby="straits-title">
     <h2 id="straits-title">Tankers through the world&#8217;s straits</h2>
     <p>Average number a day over the last four weeks, and the change from the same weeks a year earlier. Ships that switch their signal off are not counted, so a drop is not always less traffic. Pick a strait to see its history.</p>
@@ -105,10 +126,11 @@
   <details class="more"><summary><b>How it works</b><span>Where the numbers come from, and what they miss</span></summary><div class="body">
     <p>The live map uses signals picked up on the Finnish coast. It shows ships that report themselves as tankers and were heard in the last hour. The signal does not say whether a tanker carries oil, chemicals or gas. A tanker with its transmitter off, or out of range, is missing.</p>
     <p>The strait counts are the IMF&#8217;s own estimates, built from the same kind of signal seen by satellites. They cover all tankers, full or empty, in both directions, and are updated once a week. &#216;resund is only one of the ways into the Baltic: the largest tankers use the Great Belt, which is not counted here.</p>
+    <p id="lostHow"></p>
     <p>This page follows ships. It does not forecast prices, and I have not tested whether it could help to.</p>
   </div></details>
 </main>
-<footer class="site-footer"><div class="wrap"><p>Ship positions: Fintraffic / <a href="https://www.digitraffic.fi/en/marine-traffic/">digitraffic.fi</a>, licence CC BY 4.0. Strait counts: <a href="https://portwatch.imf.org/">IMF PortWatch</a>. Coastlines: Natural Earth. Not for navigation.</p><p><a href="https://github.com/GreneGPU/day-ahead-power-trader-project">Code on GitHub</a></p></div></footer>
+<footer class="site-footer"><div class="wrap"><p>Ship positions: Fintraffic / <a href="https://www.digitraffic.fi/en/marine-traffic/">digitraffic.fi</a>, licence CC BY 4.0. Danish ship positions: <a href="https://www.dma.dk/safety-at-sea/navigational-information/ais-data">Danish Maritime Authority</a>. Photo: contains modified Copernicus Sentinel data 2026. Strait counts: <a href="https://portwatch.imf.org/">IMF PortWatch</a>. Coastlines: Natural Earth. Not for navigation.</p><p><a href="https://github.com/GreneGPU/day-ahead-power-trader-project">Code on GitHub</a></p></div></footer>
 <script src="/ships.js" defer></script>
 </body>
 </html>

@@ -568,9 +568,13 @@ The page updates itself: `.github/workflows/oil.yml` runs `python scripts/build_
 * **Score:** each of the 185 images since 2021 is estimated using only stock figures published before it. Average miss 2.3 million barrels, correlation 0.90. The last published figure misses by 1.2, so the images do not beat it, and adding them to it did not help. A figure from a year earlier misses by 8.4. If learning stops after 2022, the miss on later images is 3.5.
 * **Choices:** the shadow measure and penalty were chosen on 2018 to 2022, but first results for later years had already been seen by then.
 
+The same page follows the crude oil tanks at Kalundborg refinery in Denmark. `scripts/build_kalundborg.py` (needs `rasterio` and `scipy`) measures the shadows in seven tanks and reads which large tankers lie at the jetty from the Danish Maritime Authority's position files. There are no official figures to learn from, so the roof's depth comes from the sun and the shadow alone (`src/intraday_power_quant/refinery_tanks.py`), and the test is whether the tanks fill after a tanker has been in. The oil job runs it every day.
+
 ### Energy ships
 
 `public/ships.html` follows tankers. The live map comes from `GET /api/ships` (`src/intraday_power_quant/ships_now.py`): ships that report type 80 to 89 and were heard in the last hour by stations on the Finnish coast (Fintraffic / digitraffic.fi, CC BY 4.0). `scripts/build_ships.py` writes `public/data/straits.json`, weekly averages of the IMF PortWatch estimates of tankers a day through ten straits since 2019. `.github/workflows/ships.yml` runs it every Wednesday. It fetches the last 14 months and keeps the older weeks. `--map` rebuilds the dotted maps from Natural Earth.
+
+The page also shows one tanker that was photographed while its signal was gone. `scripts/build_ship_trace.py` finds ships in Sentinel-2 images, matches them with the positions heard at that minute, and names the missing one from where ships were before and after (`src/intraday_power_quant/ships_from_space.py`). It is run by hand, needs `duckdb`, `rasterio`, `scipy` and `pillow`, and downloads about 700 MB for each day it is tested on.
 
 The counts miss ships that switch their signal off. In the Strait of Hormuz since March 2026 that makes them far too low, and the page says so. PortWatch data is under the IMF's terms: name the source, and ask the IMF before any commercial use.
 

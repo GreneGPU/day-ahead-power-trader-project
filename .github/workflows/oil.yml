@@ -1,4 +1,4 @@
-# Checks once a day for a new satellite image or official oil figure and updates the oil page's data.
+# Checks once a day for new satellite images, official oil figures and tankers, and updates the oil page's data.
 name: Oil from space
 
 on:
@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: python -m pip install "numpy>=1.26" "pandas>=2.2" pytest
+      - run: python -m pip install "numpy>=1.26" "pandas>=2.2" scipy rasterio pytest
       # The images collected so far; without them the job downloads all of them again.
       - id: images
         uses: actions/cache/restore@v4
@@ -42,14 +42,16 @@ jobs:
         with:
           path: data/satellite/images
           key: cushing-images-${{ steps.update.outputs.count }}-${{ github.run_id }}
-      - run: python -m pytest -q tests/test_oil_storage.py
+      - run: python scripts/build_kalundborg.py
+        continue-on-error: true  # the Danish refinery; the old file stays when a source is down
+      - run: python -m pytest -q tests/test_oil_storage.py tests/test_refinery_tanks.py
         env:
           PYTHONPATH: src
       - name: Publish
         run: |
-          if git diff --quiet -- public/data/oil-storage.json; then echo "Nothing new."; exit 0; fi
+          if git diff --quiet -- public/data/oil-storage.json public/data/kalundborg.json; then echo "Nothing new."; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Oil page: new satellite image or official figure" -- public/data/oil-storage.json
+          git commit -m "Oil page: new satellite image or official figure" -- public/data/oil-storage.json public/data/kalundborg.json
           git pull --rebase origin main
           git push origin HEAD:main

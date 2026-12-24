@@ -62,6 +62,24 @@
   }
   const compare=(now,usual)=>Math.abs(now/usual-1)<.03?'about as much as usual':`${percent(Math.abs(now/usual-1))} ${now<usual?'less':'more'} than usual`;
   function table(id,rows){$(id).replaceChildren(...rows.map(cells=>{const row=document.createElement('tr');for(const cell of cells){const td=document.createElement('td'),[text,kind]=Array.isArray(cell)?cell:[cell,''];td.textContent=text;if(kind)td.className=kind;row.append(td)}return row}))}
+  // The rain of five days, by area. The forecast is a straight line in the amount of rain, so two points give any other.
+  function showRain({areas,rain_days:days,rain_until:until}){
+    if(!areas.every(area=>area.rain)){$('rainText').textContent='No weather forecast could be fetched this week.';return}
+    const short={day:'numeric',month:'long'},two=value=>value.toFixed(2),level=(area,share)=>Math.max(0,Math.min(area.capacity,area.rain.dry+(area.rain.middle-area.rain.dry)*share));
+    const most=[...areas].sort((a,b)=>b.rain.rain-a.rain.rain)[0],helped=[...areas].sort((a,b)=>(b.rain.middle-b.rain.dry)-(a.rain.middle-a.rain.dry))[0],frozen=1-most.rain.as_rain/most.rain.rain;
+    $('rainText').textContent=`Most is forecast in the ${most.name.toLowerCase()}: ${Math.round(most.rain.rain)} mm from ${date(time(days[0]),short)} to ${date(time(days[1]),short)}, where ${Math.round(most.rain.usual_rain)} is usual. ${frozen>.5?`But ${percent(frozen)} of it falls as snow, which only reaches the dams when it melts.`:'Most of it falls as rain, so it reaches the dams soon.'} ${helped.rain.middle-helped.rain.dry>.05?`The rain adds most in the ${helped.name.toLowerCase()}, about ${two(helped.rain.middle-helped.rain.dry)} TWh.`:'It adds little anywhere.'}`;
+    $('rainWhen').textContent=date(time(until),{day:'numeric',month:'short'})+', TWh';
+    const show=()=>{
+      const share=$('rainShare').value/100,said=share===1?'as forecast':share===0?'no rain at all':share===2?'twice as much':`${Math.round(share*100)}%`;
+      $('rainShareText').textContent=said;$('rainShare').setAttribute('aria-valuetext',said);
+      table('rainRows',areas.map(area=>{const then=level(area,share),change=then-area.now;return [`${area.name} (${area.area})`,two(area.now),two(then),[`${change<0?'\u2212':'+'}${two(Math.abs(change))}`,change<0?'less':'more-water'],String(Math.round(area.rain.rain*share)),String(Math.round(area.rain.as_rain*share)),String(Math.round(area.rain.usual_rain))]}));
+      const sum=pick=>areas.reduce((total,area)=>total+pick(area),0),change=sum(area=>level(area,share)-area.now),dry=sum(area=>level(area,share)-level(area,0));
+      $('rainTotal').textContent=`In all, Norway ${change<0?'loses':'gains'} ${one(Math.abs(change))} TWh in two weeks.${share>0?` Without the rain it would ${sum(area=>level(area,0)-area.now)<0?'lose':'gain'} ${one(Math.abs(sum(area=>level(area,0)-area.now)))}.`:''}`;
+    };
+    $('rainShare').addEventListener('input',show);show();$('rainBox').hidden=false;
+    const better=areas.filter(area=>area.rain.miss<area.rain.miss_without).length,south=areas.find(area=>area.area==='NO2').rain;
+    $('rainNote').textContent=`Rain and snow at the hydropower lakes of each area. Over ${south.weeks} weeks since 2024, knowing the weather forecast made the expected level better in ${better===areas.length?'all five areas':`${better} of the five areas`}. For the south-west it was off by ${two(south.miss)} TWh on average, against ${two(south.miss_without)} without it. Far more or less rain than the model has seen is a guess.`;
+  }
   fetch('/data/reservoirs.json').then(response=>{if(!response.ok)throw new Error();return response.json()}).then(data=>{
     const {water,ahead,areas,gas,snow,scores}=data,now=water.level.at(-1),usual=water.usual.at(-1),end=ahead.at(-1),lowest=water.low.at(-1);
     $('waterText').textContent=`On ${date(time(water.last))} the dams held ${one(now)} TWh, ${percent(water.full)} of what they have room for and ${compare(now,usual)} for the time of year. ${now<lowest?'That is lower than in any of the 20 years before.':`The lowest level at this time in the 20 years before was ${one(lowest)}.`}`;
@@ -70,6 +88,7 @@
     $('areasText').textContent=`Norway is five price areas, and the lines between them can only carry so much. The cable to Denmark starts in the south-west (NO2), which is ${percent(south.full)} full against a usual ${percent(south.usual)}. ${dry===south?'No other area is as far below normal.':`Furthest below normal is ${dry.area}, at ${percent(dry.full)} against ${percent(dry.usual)}.`}${gap(wet)>.03?` ${wet.area} has more than usual: ${percent(wet.full)} against ${percent(wet.usual)}.`:''}`;
     drawTanks(areas);
     table('areaRows',areas.map(area=>[`${area.name} (${area.area})`,one(area.capacity),[percent(area.full),gap(area)<-.03?'less':gap(area)>.03?'more-water':''],percent(area.usual)]));
+    showRain(data);
     const lying=snow.level.at(-1);
     $('snowText').textContent=`This is next spring’s water. Where the lakes are, the snow held ${Math.round(lying)} mm of water on ${date(time(snow.last)+3*864e5)}, ${compare(lying,snow.usual.at(-1))} for the time of year.${lying<snow.low.at(-1)?' That is less than in any of the 20 years before.':''}`;
     const stock=gas.level.at(-1);
