@@ -1,5 +1,5 @@
 # Every day: forecast tomorrow's prices before the auction closes at 12:00 Danish time, and score earlier forecasts.
-# GitHub starts scheduled jobs late, by 5 to 7.5 hours on 23 and 24 December 2026, so the first try is planned for just
+# GitHub starts scheduled jobs late, by about 6.5 to 7.5 hours on 23 and 24 December 2026, so the first try is planned for just
 # after midnight in Denmark. By then everything the forecast needs is out. The tries after it do nothing if one has worked.
 # The last run comes after the auction, when the real prices are out, and only updates the score.
 name: Daily forecast
