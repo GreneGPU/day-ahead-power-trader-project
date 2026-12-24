@@ -94,13 +94,14 @@ def board(real: dict[str, pd.Series]) -> dict:
         asked = [days[day]["contracts"][name] for day in profit.index]
         paid = pd.Series([rows[day][name]["paid"] for day in profit.index])
         value, price = (pd.Series([a[key] for a in asked]) for key in ("value", "price"))
-        contracts[name] = {**summary(profit[name]), "bought": sum(a["trade"] > 0 for a in asked), "sold": sum(a["trade"] < 0 for a in asked),
+        # Selling every day whatever the model says: a result has to beat this before the model deserves credit.
+        always = sum(settle(day, {**days[day], "contracts": {n: {**c, "trade": -1} for n, c in days[day]["contracts"].items()}}, real)[name]["profit"] for day in profit.index)
+        contracts[name] = {**summary(profit[name]), "always_sell": always, "bought": sum(a["trade"] > 0 for a in asked), "sold": sum(a["trade"] < 0 for a in asked),
                            "average_value": round(float(value.mean()), 1), "average_price": round(float(price.mean()), 1), "average_paid": round(float(paid.mean()), 1),
                            "value_miss": round(float((value - paid).abs().mean()), 1), "price_miss": round(float((price - paid).abs().mean()), 1)}
-    total = profit.sum(axis=1)
     done = [day for day in profit.index if day in live]
-    return {"unit": "DKK", "power_mw": POWER_MW, "first": profit.index[0], "last": profit.index[-1], "live_from": min(live, default=None), "daily": [int(v) for v in total], "together": summary(total),
-            "contracts": contracts, "live": {"days": len(done), "total": int(total[done].sum())}, "latest": max(live, default=None)}
+    return {"unit": "DKK", "power_mw": POWER_MW, "first": profit.index[0], "last": profit.index[-1], "live_from": min(live, default=None),
+            "contracts": contracts, "live_days": len(done), "latest": max(live, default=None)}
 
 
 def main() -> None:
@@ -111,7 +112,7 @@ def main() -> None:
     place(now, hours, real)
     result = board(real)
     write(BOARD, result)
-    print(json.dumps({k: v for k, v in result.items() if k != "daily"}))
+    print(json.dumps(result))
 
 
 if __name__ == "__main__":

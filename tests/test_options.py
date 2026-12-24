@@ -61,8 +61,11 @@ def test_settlement_pays_the_contract_less_its_price_and_the_margin():
 
 def test_published_options_were_saved_in_time_and_add_up():
     board = json.loads((FOLDER / "summary.json").read_text(encoding="utf-8"))
-    assert abs(sum(board["daily"]) - board["together"]["total"]) <= 1
-    assert sum(c["total"] for c in board["contracts"].values()) == pytest.approx(board["together"]["total"], abs=5)
+    days = len(pd.date_range(board["first"], board["last"]))
+    for contract in board["contracts"].values():
+        assert contract["total"] == pytest.approx(contract["per_day"] * days, abs=days) and contract["bought"] + contract["sold"] <= days
+        sold = (contract["average_price"] * (1 - MARGIN) - contract["average_paid"]) * POWER_MW * 24 * DKK * days
+        assert contract["always_sell"] == pytest.approx(sold, abs=25_000)  # the averages are rounded
     for path in FOLDER.glob("20??-??-??.json"):
         file = json.loads(path.read_text(encoding="utf-8"))
         made = pd.Timestamp(file["made"]).tz_convert(DANISH)

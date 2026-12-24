@@ -28,7 +28,7 @@
     canvas{display:block;width:100%;height:280px;margin-top:22px}
     .keys{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:10px;color:var(--muted);font-size:15px}.keys span{display:inline-flex;align-items:center;gap:7px}.keys i{width:16px;border-top:2px solid var(--c)}.keys .box{height:11px;border:0;background:var(--c)}.keys .dash{border-top-style:dashed}
     .effects{max-width:680px;margin:16px 0 0;padding:0;list-style:none}.effects li{display:grid;grid-template-columns:150px 1fr 52px;gap:14px;align-items:center;padding:6px 0}.effects i{position:relative;height:16px}.effects i::before{content:"";position:absolute;inset:-6px auto -6px 50%;border-left:1px solid var(--edge)}.effects i::after{content:"";position:absolute;inset:0 var(--r) 0 var(--l);border-radius:2px;background:var(--c)}.effects strong{color:var(--ink);text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
-    .rules{max-width:760px;margin-top:18px}.rules .less{color:var(--sell)}.body p+p{margin-top:12px}
+    .rules{max-width:760px;margin-top:18px}.options{max-width:900px;margin-top:14px}.options .words{padding-left:28px;text-align:left}.rules .less,.options .less{color:var(--sell)}.body p+p{margin-top:12px}
     @media (max-width:640px){.page-head{padding-top:20px}canvas{height:250px}.figures{gap:12px 32px}.effects li{grid-template-columns:104px 1fr 40px;gap:10px}}
   </style>
 </head>
@@ -88,6 +88,22 @@
     <p class="note" style="margin-top:12px;max-width:80ch">Each rule alone has the full battery. All five together share one. Fees are paid, wear on the battery is not counted.</p>
   </section>
 
+  <section class="part band" id="options" aria-labelledby="options-title">
+    <h2 id="options-title">Options</h2>
+    <p>An option costs a fixed amount and pays only if the price ends up in a certain place. Trading houses use them to limit risk, or to trade how much prices move and not only where they go. Every morning the model works out what five of them are worth for the next day.</p>
+    <section><h3 id="optionsDay">Tomorrow</h3>
+    <div class="table-wrap options"><table><thead><tr><th>Option</th><th>Model&#8217;s value</th><th>Seller&#8217;s price</th><th>Trade</th><th class="words">It pays when</th></tr></thead><tbody id="quoteRows"></tbody></table></div></section>
+    <section><h3>How it has gone</h3>
+    <p id="optionsText" style="margin-top:8px;max-width:68ch"></p>
+    <div class="table-wrap options"><table><thead><tr><th>Option</th><th>Paid</th><th>Model&#8217;s value</th><th>Seller&#8217;s price</th><th>Profit, DKK</th><th>Always selling</th></tr></thead><tbody id="optionRows"></tbody></table></div></section>
+    <p class="note" style="margin-top:12px;max-width:80ch">Values and prices in EUR/MWh, averaged over the days. Trades of 10 MW in every hour. Market prices for these options are not free, so the seller is made up: it values them the same way but only knows yesterday&#8217;s prices. Real traders know far more, so real profits would be much smaller.</p>
+  </section>
+
+  <details class="more"><summary><b>How the options are valued</b><span>And what the other side of the trade knows</span></summary><div class="body">
+    <p>The value is what the option would pay on average. For each hour I take the forecast and add its own misses from the last 60 days at about the same time of day. That gives a spread of likely prices, and the option&#8217;s payment is averaged over them.</p>
+    <p>The agreed level is the average price of the last 30 days, rounded to the nearest 10. The model buys when its value is more than 5% above the seller&#8217;s price and sells when it is more than 5% below. Every trade also costs 5% of the price. I set these rules before I saw any result.</p>
+    <p>A straddle is a cap and a floor together, so its profit is not extra on top of theirs. The cable options pay the price gap between western Denmark and Germany. On that border they are really sold, as transmission rights. Whoever sells a cap can lose a lot in an hour with a very high price, and there is no limit on that here.</p>
+  </div></details>
   <details class="more"><summary><b>How the paper trading works</b><span>What is real in it and what is not</span></summary><div class="body">
     <p>The trader is a battery with room for 100 MWh and a power of 25 MW. It loses 10% of the energy on the way in and out. It buys and sells in the day-ahead auction only, so every trade could have been made. The five rules are the ones in <a href="/#lab">the book on the front page</a>, with the same limits.</p>
     <p>The first two months, from 24 October to 24 December 2026, were worked out afterwards. The rules were set on prices up to March and the model was chosen on prices up to June, so neither had seen these days. The model was trained again every two weeks on earlier prices only. Started on 1 July instead, the five rules together end at 4.7 million DKK.</p>

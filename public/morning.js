@@ -65,6 +65,17 @@
       if(book.length>split+1){path(c,book.slice(split).map((v,i)=>[x(split+i),y(v)]),'#5fbf88',2.5);c.fillStyle='#5fbf88';c.beginPath();c.arc(x(book.length-1),y(book.at(-1)),3.5,0,7);c.fill()}};
     draw();addEventListener('resize',draw);
   }
+  function showOptions(data,quote){
+    const cell=(text,kind)=>{const td=document.createElement('td');td.textContent=text;if(kind)td.className=kind;return td},fill=(id,rows)=>$(id).replaceChildren(...rows.map(cells=>{const row=document.createElement('tr');row.append(...cells);return row}));
+    const one=value=>value.toFixed(1),when={Cap:`the price is above ${quote.strike}`,Floor:`the price is below ${quote.strike}`,Straddle:`the price is far from ${quote.strike}, either way`,'Cable to Germany':'power costs more in Germany','Cable from Germany':'power costs less in Germany'};
+    $('optionsDay').textContent=`For ${dayName(quote.day)}`;
+    fill('quoteRows',Object.entries(quote.contracts).map(([name,c])=>[cell(name),cell(one(c.value)),cell(one(c.price)),cell(c.trade>0?'Buy':c.trade<0?'Sell':'None'),cell(when[name],'words')]));
+    const rows=Object.entries(data.contracts),short=day=>dayName(day,{day:'numeric',month:'long'}),better=rows.filter(([,c])=>c.total>c.always_sell).map(([name])=>name.toLowerCase().replace('germany','Germany')),closer=rows.filter(([,c])=>c.value_miss<c.price_miss).length;
+    const list=names=>names.length<2?names.join(''):`${names.slice(0,-1).join(', ')} and ${names.at(-1)}`,cap=data.contracts.Cap;
+    $('optionsText').textContent=`From ${short(data.first)} to ${short(data.last)} the model’s value was closer to what the option paid than the seller’s price for ${closer===rows.length?'all five':`${closer} of the five`}. For a cap it was off by ${one(cap.value_miss)} EUR/MWh a day on average, against ${one(cap.price_miss)}. The seller charges too much on average, so selling every day makes money without any model. ${better.length?`The model beats that for the ${list(better)}${better.length<rows.length?', but not for the rest':''}.`:'The model does not beat that.'} From ${short(data.live_from)} the trades are saved before the auction. The days before that were worked out afterwards.`;
+    fill('optionRows',rows.map(([name,c])=>[cell(name),cell(one(c.average_paid)),cell(one(c.average_value)),cell(one(c.average_price)),cell(round(c.total),c.total<0?'less':''),cell(round(c.always_sell),c.always_sell<0?'less':'')]));
+  }
+  get('/data/options/summary.json').then(async data=>showOptions(data,await get(`/data/options/${data.latest}.json`))).catch(()=>{$('optionsText').textContent='The figures could not be loaded.'});
   const misses=get('/data/notes/misses.json');
   misses.then(async({latest_note:latest})=>{
     if(!latest){$('dayText').textContent='The first note is written tomorrow morning.';return}
