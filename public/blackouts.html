@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What if a cable or power plant fails? Jakob Grene</title>
+  <meta name="description" content="Pick a cable or power plant in Denmark and see what losing it would do to the price, to the flow-based market, and what a blackout would cost. Built on 44 real failures.">
+  <link rel="canonical" href="https://greneportfolio.vercel.app/blackouts.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Jakob Grene">
+  <meta property="og:title" content="What if a cable or power plant fails?">
+  <meta property="og:description" content="Pick a cable or power plant in Denmark and see what losing it would do to the price, to the flow-based market, and what a blackout would cost. Built on 44 real failures.">
+  <meta property="og:url" content="https://greneportfolio.vercel.app/blackouts.html">
+  <meta property="og:image" content="https://greneportfolio.vercel.app/share.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Wind turbines at sea, drawn in text characters">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%231d2327'/%3E%3Cpath d='M5 22l7-7 5 4 10-11' fill='none' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="preload" href="/fonts/Geist-Medium.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/site.css">
+  <script src="/analytics.js" defer></script>
+  <script src="/tables.js" defer></script>
+  <style>
+    .page-head{padding:40px 0 0}.page-head p{margin-top:14px;max-width:68ch;font-size:18px}
+    .part{padding-block:44px 52px}.part h2{font-size:24px}.part>p{margin-top:12px;max-width:68ch}.first{padding-top:34px}
+    .switch{flex-wrap:wrap}.moment{margin-top:22px}
+    .calculator{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:34px 60px;margin-top:26px;align-items:start}
+    fieldset{min-width:0;margin:0 0 24px;padding:0;border:0}legend{padding:0 0 6px;color:var(--muted);font-size:15px}
+    .pick{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:12px;align-items:center;margin:0;padding:9px 0;border-top:1px solid var(--line);color:var(--ink);font-size:16px;font-weight:400;cursor:pointer}
+    .pick:hover{color:var(--blue)}.pick input{accent-color:var(--sell)}.pick small{color:var(--muted);font-size:15px;font-variant-numeric:tabular-nums}.pick:has(:checked) span{color:var(--sell)}
+    .result{position:sticky;top:20px}.area+.area{margin-top:28px;padding-top:26px;border-top:1px solid var(--line)}
+    .area h3 small{color:var(--muted);font:15px var(--font)}.effect{display:grid;grid-template-columns:minmax(0,170px) minmax(0,1fr);gap:4px 24px;margin-top:16px}
+    .effect>span{color:var(--muted);font-size:15px;line-height:1.45}.effect strong{display:block;color:var(--ink);font-size:26px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums}.effect strong small{font-size:16px;font-weight:400;color:var(--muted)}
+    .effect p{margin-top:4px;font-size:16px;line-height:1.5}.warn{margin-top:18px;padding-left:14px;border-left:2px solid var(--signal);font-size:16px;color:var(--ink)}
+    .plot{position:relative;max-width:900px;margin-top:24px}.plot svg{display:block;width:100%;height:auto;overflow:visible}.plot text{fill:var(--muted);font:13px var(--font)}.plot .dot{stroke:var(--bg);stroke-width:2;cursor:pointer}.plot .dot:hover,.plot .dot:focus{stroke:var(--ink);outline:0}
+    .tip{position:absolute;z-index:2;max-width:260px;padding:8px 11px;border:1px solid var(--edge);border-radius:4px;background:var(--soft);color:var(--ink);font-size:14px;line-height:1.45;pointer-events:none}
+    .keys{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:10px;color:var(--muted);font-size:15px}.keys span{display:inline-flex;align-items:center;gap:7px}.keys i{width:10px;height:10px;border-radius:50%;background:var(--c)}.keys .dash{width:16px;height:0;border-radius:0;border-top:2px dashed var(--c);background:none}
+    .reach{max-width:760px;margin:24px 0 0;padding:0;list-style:none}.reach li{display:grid;grid-template-columns:200px minmax(0,1fr) 170px;gap:16px;align-items:center;padding:7px 0}.reach i{position:relative;height:14px;border-radius:0 4px 4px 0;background:repeating-linear-gradient(135deg,#5b3338 0 3px,#2a2023 3px 7px);width:var(--w)}.reach i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--l);background:var(--blue);border-radius:0 4px 4px 0;transition:width .25s}.reach strong{color:var(--ink);font-weight:600;text-align:right;font-variant-numeric:tabular-nums}.reach strong small{display:block;color:var(--sell);font-weight:400;font-size:14px;min-height:1.5em}
+    .part h3{margin-top:36px;font-size:17px}.one{max-width:820px;margin-top:10px}
+    .dark{display:flex;flex-wrap:wrap;gap:22px 48px;align-items:end;margin-top:22px}.dark label{margin:0 0 8px}.dark>div:last-child{flex:1 1 260px;max-width:420px}.dark input{accent-color:var(--blue);padding:0}
+    .cost{margin-top:26px;color:var(--ink);font-size:20px}.cost strong{font-size:34px;font-weight:600;font-variant-numeric:tabular-nums}.part .cost+p{margin-top:8px}
+    .body p+p,.body .table-wrap+p{margin-top:12px}.events{max-width:820px;max-height:460px}
+    @media (max-width:1000px){.calculator{grid-template-columns:minmax(0,1fr)}.result{position:static;order:-1}}
+    @media (max-width:640px){.page-head{padding-top:20px}.effect{grid-template-columns:minmax(0,1fr)}.reach li{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}.reach li>span{grid-column:1}.reach li>div{grid-column:1/-1;grid-row:2}.reach strong{text-align:right}.switch button{padding:6px 11px}}
+  </style>
+</head>
+<body>
+<a class="skip-link" href="#pick">Skip to the calculator</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="/">Jakob Grene</a>
+    <nav class="site-nav" aria-label="Site">
+      <a href="/#lab">Try a strategy</a>
+      <a href="/morning.html">Morning note</a>
+      <a href="/benchmarks.html">Benchmarks</a>
+      <a href="/oil.html">Oil from space</a>
+      <a href="/ships.html">Energy ships</a>
+      <a href="/reservoirs.html">Reservoirs</a>
+      <a href="/blackouts.html" aria-current="page">Blackouts</a>
+      <a href="https://github.com/GreneGPU/day-ahead-power-trader-project">Code</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <div class="page-head">
+    <h1>What if a cable or power plant fails?</h1>
+    <p>Denmark leans on its neighbours. In a calm hour, cables bring in a large part of the power we use. Pick what fails without warning, and see what happens to the price the same day, the days after and in the flow-based market.</p>
+  </div>
+
+  <section class="part first" id="pick" aria-labelledby="pick-title">
+    <h2 id="pick-title">Pick what goes down</h2>
+    <div class="switch moment" id="moment" role="group" aria-label="When it happens"><button type="button" data-when="now" aria-pressed="false" hidden>Right now</button><button type="button" data-when="usual" aria-pressed="true">An average hour</button><button type="button" data-when="calm" aria-pressed="false">Little wind and sun</button><button type="button" data-when="windy" aria-pressed="false">A lot of wind and sun</button></div>
+    <p class="note" id="momentNote" style="margin-top:12px" role="status">Loading&#8230;</p>
+    <div class="calculator">
+      <form id="picks" autocomplete="off"></form>
+      <div class="result" id="result" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section class="part band" aria-labelledby="real-title">
+    <h2 id="real-title">What real failures did</h2>
+    <p id="realText"></p>
+    <div class="plot"><svg id="realChart" role="img" aria-label="Every failure by megawatts lost and what the balancing price did"></svg><div class="tip" id="tip" hidden></div></div>
+    <div class="keys" aria-hidden="true"><span><i style="--c:#7aa7e8"></i>Cable</span><span><i style="--c:#dda04f"></i>Power plant</span><span><i class="dash" style="--c:#9fa0a3"></i>What the calculator uses</span></div>
+    <p id="realAfter" style="margin-top:22px"></p>
+  </section>
+
+  <section class="part band" id="flow-based" aria-labelledby="flow-title">
+    <h2 id="flow-title">What it does to the flow-based market</h2>
+    <p>Since October 2024, the Nordic auction no longer gives each cable a fixed limit. It works out what every important line in the grid can carry, and lets trades share that room. So when a cable goes down, the loss is rarely the size of the cable. I took the published limits, removed the cable and worked out how much Denmark could still import and export.</p>
+    <ul class="reach" id="reach" aria-live="polite"></ul>
+    <p class="note" id="reachNote" style="margin-top:10px"></p>
+    <h3>One at a time</h3>
+    <div class="table-wrap one"><table><thead><tr><th>Out of service</th><th>Its size, MW</th><th>Lost import, MW</th><th>Lost export, MW</th></tr></thead><tbody id="oneRows"></tbody></table></div>
+    <p id="flowText" style="margin-top:20px"></p>
+    <p id="fullText"></p>
+  </section>
+
+  <section class="part band" id="blackout" aria-labelledby="dark-title">
+    <h2 id="dark-title">If the lights go out</h2>
+    <p>In a blackout there is no price to look at. The cost is everything people and companies cannot do without power. The Danish Energy Agency puts it at 174 kroner for each kilowatt-hour that is missing, about 200 times what the power itself costs.</p>
+    <div class="dark">
+      <div class="switch" id="darkArea" role="group" aria-label="Where"><button type="button" data-area="DK1" aria-pressed="false">Western Denmark</button><button type="button" data-area="DK2" aria-pressed="true">Eastern Denmark</button><button type="button" data-area="both" aria-pressed="false">All of it</button></div>
+      <div><label for="darkHours">Without power for <b id="darkHoursText"></b></label><input id="darkHours" type="range" min="1" max="24" step="1" value="4"></div>
+    </div>
+    <p class="cost" aria-live="polite"><strong id="darkCost"></strong></p>
+    <p id="darkText"></p>
+    <p id="darkPast" style="margin-top:18px"></p>
+  </section>
+
+  <details class="more"><summary><b>How it works</b><span>Where each number comes from</span></summary><div class="body">
+    <p><strong>The first two hours.</strong> Tomorrow&#8217;s power is sold the day before. If something fails after that, Energinet has to find other power at once, and whoever is short pays the balancing price. I took the failures companies reported to Nord Pool, kept those that nobody was told about in advance, and found the moment in Energinet&#8217;s five-minute readings. Then I compared the balancing price with the auction price. <span id="howFirst"></span></p>
+    <p><strong>Each day until it is repaired.</strong> From the next auction, everyone knows. For plants I use what the price does when there is 1,000 MW less wind and sun in Denmark than the day before, since missing power is missing power. For cables I use the days when their limits changed. Both are worked out twice: with the prices in the neighbouring countries held still, which is too low, and without, which is too high. The number shown is in the middle, and the range covers both with their uncertainty. <span id="howAfter"></span></p>
+    <p><strong>The flow-based market.</strong> JAO publishes how much room every line has and how much each trade uses. I look for the largest import and export that fits, first with the cable and then without. <span id="howFlow"></span></p>
+    <p><strong>A blackout.</strong> The 174 kroner come from a survey by the <a href="https://ens.dk/media/452/download">Danish Energy Agency</a>, for one hour without warning on a winter weekday. A longer blackout can cost more or less per hour, so many hours are a rough guess.</p>
+  </div></details>
+  <details class="more"><summary><b>What to be careful with</b><span>Where the numbers are weakest</span></summary><div class="body">
+    <p id="weakCables"></p>
+    <p id="weakFlow"></p>
+    <p>An earlier test on this site found that <a href="/benchmarks.html#outage-test">outages did not move the price measurably</a>. It did not look at which way the power was flowing. Losing a cable that brings power in raises the price, and losing one that takes power out lowers it, so together they look like nothing.</p>
+    <p>A whole connection rarely fails at once. The one to Norway is four cables, and the largest failure here was 631 MW. Picking several things at once, or more than has failed before, stretches the numbers beyond what they are built on. Repairs, damage and what companies earn by selling at the higher price are not counted.</p>
+    <p>Power plants and wind farms are counted as if they ran at full power, because what each one produces right now is not public.</p>
+  </div></details>
+  <details class="more"><summary><b id="eventsTitle">The failures</b><span>Every one that went into the numbers</span></summary><div class="body">
+    <div class="table-wrap events"><table><thead><tr><th>When</th><th>What</th><th>Power lost, MW</th><th>Balancing price, EUR/MWh</th></tr></thead><tbody id="eventRows"></tbody></table></div>
+    <p class="note" style="margin-top:12px">Power lost is negative when the cable was taking power out of Denmark. The price is the average over two hours, compared with the auction price.</p>
+  </div></details>
+</main>
+<footer class="site-footer"><div class="wrap"><p>Failures: <a href="https://ummapi.nordpoolgroup.com/">Nord Pool</a>. Prices and flows: <a href="https://www.energidataservice.dk/">Energi Data Service</a>. Flow-based limits: <a href="https://publicationtool.jao.eu/nordic/">JAO</a>. Research, not financial advice.</p><p><a href="https://github.com/GreneGPU/day-ahead-power-trader-project">Code on GitHub</a></p></div></footer>
+<script src="/blackouts.js" defer></script>
+</body>
+</html>
