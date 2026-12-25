@@ -190,6 +190,7 @@
         <p class="profit-title">Profit over time, DKK</p>
         <canvas id="labChart" role="img" aria-label="Cumulative profit of the selected rule"></canvas>
         <p class="caveat" id="labCaveat">These are paper profits, useful for comparing rules and not as expected returns. All prices for a day are set in one auction the day before, so nobody could buy at 10:00 and sell at 10:15 at these prices.</p>
+        <p class="note" id="labModels" style="margin-top:16px">These forecasts cover November 2025 to March 2026, just after the market moved from hourly to 15-minute prices, and come from other models than <a href="#tomorrow">the one for tomorrow</a>. The transfer-learning model learned from years of hourly prices, then adapted to 15 minutes. It uses 75 inputs, including expected demand. The main forecast picked it in 1 of 8 test periods and a plain hourly model in the rest. The daily model also works in two steps, but with fewer inputs: 29 for the hour and 8 for the quarters.</p>
       </div>
     </div>
   </section>
