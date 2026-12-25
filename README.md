@@ -502,6 +502,24 @@ Companies must publish outages of cables and power plants as market messages, fr
 
 `scripts/build_outage_test.py` checks whether this helps an hourly LightGBM model, retrained each year on earlier years (1,649 days, 2021 to 29 September 2025; `public/data/outage-test.json`). Average error changed by -0.20 EUR/MWh (95% interval -0.43 to 0.02), and by -0.12 with the outages of random other days. New cable outages of 500 MW or more did not move prices measurably against the forecast. Outages are therefore not a model input. The 15-minute model itself was not retrained with them.
 
+### If a cable or power plant fails
+
+`public/blackouts.html` shows what an unexpected failure in Denmark does to prices, to the flow-based market, and what a blackout costs.
+
+```
+python scripts/collect_blackouts.py   # Nord Pool, Energinet and JAO, no key, about 15 minutes
+python scripts/build_blackouts.py     # writes public/data/blackouts.json, about a minute
+```
+
+The numbers are not updated by a daily job; run the two scripts to refresh them. The method is in `src/intraday_power_quant/blackouts.py`:
+
+* **The same day.** Unplanned outage messages are matched to sudden, lasting falls in Energinet's five-minute readings, and only kept when the message came out after the fall. That gives 44 failures from March 2025 to December 2026. In the 32 where Denmark lost power, the balancing price was 264 EUR/MWh above the auction price for two hours (95% interval 155 to 390, middle case 149), about 1 EUR/MWh for each megawatt lost. By the third hour it was back to normal. The largest loss was 631 MW, so anything beyond that is a guess. In the 12 where a way out was lost it was 46 below (-87 to 12).
+* **The days after.** The auction price is regressed on changes from the day before in wind and sun, demand and cable limits, 2023 to 2026, once with the neighbours' prices held still (too low) and once without (too high). The page uses the middle: 1,000 MW less production adds 11 EUR/MWh in the west and 27 in the east, and 1,000 MW less import by cable 7 and 12. Since the flow-based market started, the effect of cables in the west cannot be told from zero (2.0, interval -5.4 to 14.1).
+* **The flow-based market.** The largest import and export that fit within JAO's published limits, with and without each cable, for all 64 combinations of six connections. With every cable in place it is within 1 MW of what JAO publishes in all 184 hours checked. Viking Link has its own auction and the lines across Øresund are part of a shared grid, so neither can be taken out here.
+* **A blackout.** Average demand times hours times 174 DKK/kWh, the Danish Energy Agency's estimate from March 2023.
+
+The test under *Outages* above found no effect because it did not look at which way the power flowed.
+
 ### A model for every stage
 
 `python scripts/collect_stages.py` collects hourly production, demand and cable flows (Energinet), Norway's reservoirs (NVE), Denmark's gas stores, and weather forecasts as issued two days ahead (Open-Meteo's archive, from February 2024). `python scripts/build_stage_test.py` then trains a model for each stage on earlier data only, adds its forecasts to an hourly price model, and writes `public/data/stage-test.json`. `src/intraday_power_quant/stages.py` holds the rules for what was public at 11:30 the day before.

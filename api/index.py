@@ -780,10 +780,10 @@ def get_latest_dk1_prices(response: Response):
 
 
 @app.get("/api/power-now")
-def get_power_now(response: Response) -> dict[str, Any]:
-    """Production, cable flows and demand in western Denmark, at most a few minutes old."""
+def get_power_now(response: Response, area: Literal["DK1", "DK2", "both"] = "DK1") -> dict[str, Any]:
+    """Production, cable flows and demand in western (DK1) or eastern Denmark (DK2), or both, at most a few minutes old."""
     try:
-        data = power_now()
+        data = power_now(area)
     except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
         raise HTTPException(status_code=502, detail="Energinet readings are temporarily unavailable. Try again later.") from exc
     response.headers["Cache-Control"] = "public, max-age=60, s-maxage=60, stale-while-revalidate=300"

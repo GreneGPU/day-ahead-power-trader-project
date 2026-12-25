@@ -30,6 +30,7 @@ data/satellite/
 data/ships/
 data/map/
 data/outages/
+data/blackouts/
 data/stages/
 data/in_time/
 data/daily/

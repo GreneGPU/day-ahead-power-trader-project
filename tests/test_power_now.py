@@ -31,6 +31,19 @@ def test_demand_balances_production_and_cables(monkeypatch):
     assert client.get("/api/power-now").json() == data and len(calls) == 1  # the second answer is kept
 
 
+def test_eastern_denmark_has_its_own_reading(monkeypatch):
+    calls = []
+    east = {**READING, "PriceArea": "DK2", "ExchangeGreatBelt": 200, "ExchangeGermany": -300, "ExchangeSweden": 700,
+            "ExchangeNorway": None, "ExchangeNetherlands": None, "ExchangeGreatBritain": None}
+    monkeypatch.setattr(module, "urlopen", lambda url, timeout: calls.append(url) or io.BytesIO(json.dumps({"records": [READING, east]}).encode()))
+    client = TestClient(app)
+    assert client.get("/api/power-now").json()["demand"] == 2520
+    assert client.get("/api/power-now?area=DK2").json()["cables"] == {"SE": 700, "DE": -300, "DK1": 200}
+    both = client.get("/api/power-now?area=both").json()
+    assert both["DK1"]["demand"] == 2520 and both["DK2"]["cables"]["SE"] == 700 and len(calls) == 1  # one request covers it all
+    assert client.get("/api/power-now?area=DE").status_code == 422
+
+
 @pytest.mark.parametrize("answer", [{"records": []}, {"records": [{**READING, "SolarPower": None}]}, {"records": [{**READING, "PriceArea": "DK2"}]}])
 def test_unusable_readings_are_an_error_not_a_number(monkeypatch, answer):
     monkeypatch.setattr(module, "urlopen", lambda url, timeout: io.BytesIO(json.dumps(answer).encode()))
