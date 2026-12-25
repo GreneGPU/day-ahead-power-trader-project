@@ -366,8 +366,7 @@
     if(!el('numbersDetails').open)return;
     el('labPnl').textContent=format(s.total_cashflow); el('labPnl').className=s.total_cashflow>=0?'positive':'negative';
     el('labDrawdown').textContent=format(s.max_drawdown);
-    const label=windowName;
-    renderRisk(windowed, label);
+    renderNumbers(windowed);
     el('labWindow').textContent=windowed.length?`For ${windowName}, up to ${clock.format(new Date(windowed.at(-1).HourUTC))}. Change “Show” under the chart to see another period.`:'Press Play first, or skip to the end.';
     const body=el('labRows'); body.replaceChildren();
     const fragment=document.createDocumentFragment();
@@ -403,7 +402,7 @@
     for(const row of run.intervals){const date=row.HourUTC.slice(0,10),entry=dates.get(date)||[0,0];entry[0]+=row.Cashflow||0;entry[1]++;dates.set(date,entry);}
     return [...dates.values()].filter(([,count])=>count===96).map(([total])=>total);
   }
-  function renderRisk(rows,label) {
+  function renderNumbers(rows) {
     let wins=0,active=0,gains=0,losses=0,turnover=0,gross=0,costs=0,previous=0;
     const hours=new Map();
     for(const row of rows){

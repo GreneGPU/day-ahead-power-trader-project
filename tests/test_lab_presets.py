@@ -72,3 +72,10 @@ def test_battery_benchmark_trades_in_the_currency_of_its_fees():
     row = next(row for row in data["strategies"] if row["Strategy"] == "Night long, evening short")
     assert row["Cashflow"] == pytest.approx(lab)
     assert all(row["Cashflow"] <= data["perfect_foresight_benchmark"]["Cashflow"] + 1e-6 for row in data["strategies"])
+
+
+def test_page_scripts_do_not_define_a_function_twice():
+    """A later function silently replaces an earlier one with the same name, which once emptied "All the numbers"."""
+    for path in (ROOT / "public").glob("*.js"):
+        names = re.findall(r"^  (?:async )?function (\w+)", path.read_text(encoding="utf-8"), re.M)
+        assert len(names) == len(set(names)), f"{path.name}: {sorted({n for n in names if names.count(n) > 1})}"
