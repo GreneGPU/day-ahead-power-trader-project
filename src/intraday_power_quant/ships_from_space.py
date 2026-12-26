@@ -1,8 +1,4 @@
-"""Ships in satellite photos, matched with the position signals (AIS) of the same minute.
-
-A ship in the photo without a signal is traced by looking at every ship that was heard both before and after: which of
-them, sailing straight on at the speed it reported, would have been at that spot when the photo was taken?
-"""
+"""Ships in satellite photos: where they are and how long."""
 from __future__ import annotations
 
 import numpy as np
@@ -11,9 +7,6 @@ from scipy import ndimage
 
 BLOCK = 10  # pixels: the water around a ship is judged in blocks of 100 metres
 BRIGHTER = 400  # than the water around it, in the image's own units (10,000 is a perfect white)
-KNOT = 1.852  # km/h
-SPEED_OFF = 2.0  # knots between the speed needed and the speed reported
-LENGTH_OFF = 45.0  # metres between the photo and the signal; a wake makes a ship look longer
 
 
 def _large(blocks: np.ndarray) -> np.ndarray:
@@ -51,30 +44,3 @@ def find_ships(image: np.ndarray, smallest: int = 8) -> pd.DataFrame:
         if cloudy[min(int(at[0] / BLOCK), size - 1), min(int(at[1] / BLOCK), size - 1)] <= 0.12:
             found.append((at[0], at[1], 10 * length, 10 * len(row) / length))
     return pd.DataFrame(found, columns=["row", "column", "length", "width"])
-
-
-def distance(lat: float, lon: float, lats: pd.Series, lons: pd.Series) -> pd.Series:
-    """Kilometres along the surface."""
-    a, b = np.radians(lat), np.radians(lats)
-    half = np.sin((b - a) / 2) ** 2 + np.cos(a) * np.cos(b) * np.sin(np.radians(lons - lon) / 2) ** 2
-    return 6371 * 2 * np.arcsin(np.sqrt(half))
-
-
-def before_and_after(signals: pd.DataFrame, when: pd.Timestamp, silent: tuple[int, int] = (0, 0)) -> pd.DataFrame:
-    """Each ship's last signal before a moment and its first one after, ignoring ``silent`` seconds on either side."""
-    seconds = (signals["t"] - when).dt.total_seconds()
-    signals = signals.assign(seconds=seconds).sort_values("seconds")
-    last = signals[signals["seconds"] <= -silent[0]].groupby("mmsi").last()
-    first = signals[signals["seconds"] > silent[1]].groupby("mmsi").first()
-    return last.add_suffix("_before").join(first.add_suffix("_after"), how="inner")
-
-
-def trace(ends: pd.DataFrame, lengths: pd.Series, lat: float, lon: float, length: float) -> pd.DataFrame:
-    """The ships that could be the one in the photo, best first, with the speed each would have needed."""
-    needed = {side: distance(lat, lon, ends[f"lat_{side}"], ends[f"lon_{side}"]) / (ends[f"seconds_{side}"].abs() / 3600) / KNOT
-              for side in ("before", "after")}
-    off = {side: (needed[side] - ends[f"sog_{side}"]).abs() for side in needed}
-    possible = (ends["sog_before"] > 5) & (off["before"] < SPEED_OFF) & (off["after"] < SPEED_OFF)
-    possible &= (lengths.reindex(ends.index) - length).abs() < LENGTH_OFF
-    found = pd.DataFrame({"before": needed["before"], "after": needed["after"], "off": off["before"] + off["after"]})
-    return found[possible].sort_values("off")

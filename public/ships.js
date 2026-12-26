@@ -48,24 +48,16 @@
     refresh();setInterval(()=>{if(!document.hidden)refresh()},12e4);
   }).catch(()=>{$('liveText').textContent='The map could not be loaded. Reload the page to try again.'});
 
-  // One tanker, photographed while its signal was gone
-  get('/data/ship-trace.json').then(ship=>{
-    const [west,south,east,north]=ship.box,x=lon=>(lon-west)/(east-west)*600,y=lat=>(north-lat)/(north-south)*640,map=$('lostMap'),day=date(ship.day,{day:'numeric',month:'long'});
-    const minutes=text=>{const [hour,minute]=text.split(':').map(Number);return hour*60+minute},gone=minutes(ship.next)-minutes(ship.last),{inbound,test}=ship;
-    shape('path',{class:'land',d:ship.land.map(([lon,lat])=>`M${(x(lon)-3).toFixed(0)} ${y(lat).toFixed(0)}a3 3 0 1 0 6 0a3 3 0 1 0-6 0`).join('')},map);
-    const line=points=>'M'+points.map(([,lon,lat])=>`${x(lon).toFixed(1)} ${y(lat).toFixed(1)}`).join('L'),before=ship.route.filter(([at])=>at<=ship.last),after=ship.route.filter(([at])=>at>=ship.next);
-    for(const part of [before,after])shape('path',{class:'heard',d:line(part)},map);
-    shape('path',{class:'gone',d:line([before.at(-1),['',ship.lon,ship.lat],after[0]])},map);
-    shape('circle',{cx:x(ship.lon),cy:y(ship.lat),r:5,fill:'#f3f3ef',stroke:'#15161a','stroke-width':2},map);
-    for(const [name,lon,lat] of [['Copenhagen',12.57,55.68],['Aarhus',10.2,56.16],['Langeland',10.95,54.93]]){const text=shape('text',{x:x(lon)+12,y:y(lat)+6,style:'paint-order:stroke;stroke:#15161a;stroke-width:6px'},map);text.textContent=name}
-    $('lostText').textContent=`On ${date(ship.day)} a satellite photographed a ${ship.seen_length} metre ship west of Langeland. No signal was heard from that spot. I looked for ships that were heard both before and after and could have been there at that minute. ${ship.candidates===1?'Only one fits':'One fits best'}: the tanker ${ship.name}, ${ship.length} metres long.`;
-    $('lostPhoto').textContent=`${ship.name} at ${ship.photo} UTC. One pixel is 10 metres.`;
-    const rows=[[`${date(inbound.day,{day:'numeric',month:'long'})}, on the way in`,`${one.format(inbound.draught)} metres deep, so nearly empty. Destination: Tallinn, for orders.`],[`${day}, ${ship.last}`,`The signal stops. Speed ${one.format(ship.reported[0])} knots.`],[`${day}, ${ship.photo}`,`The photo. To be here it must have sailed at ${one.format(ship.needed[0])} knots.`],[`${day}, ${ship.next}`,`The signal is back, ${gone} minutes later. Speed ${one.format(ship.reported[1])} knots.`],[`${day}, on the way out`,`${one.format(ship.draught)} metres deep, so loaded. Destination: Singapore.`]];
-    $('lostLog').replaceChildren(...rows.map(([title,text])=>{const item=document.createElement('li'),bold=document.createElement('b');bold.textContent=title;item.append(bold,text);return item}));
-    $('lostCargo').textContent=`From its size and depth I estimate about ${ship.cargo_tonnes.toLocaleString('en-GB')} tonnes on board. The signal does not say what kind of oil, or where it was loaded. The gap is no sign of anything wrong: the signal kept dropping out for the next hour too, so bad reception is the likely reason.`;
-    $('lostHow').textContent=`The tanker was found by comparing bright objects on dark water with every position heard at that minute. To test the search, I hid the signals of ${test.ships} other large ships in photos from ${test.days} days for just as long. It named the right one ${test.right} times, the wrong one ${test.wrong===1?'once':`${test.wrong} times`} and none ${test.none} times. It only works in clear daylight, for large ships that keep a steady course and that Danish stations can hear.`;
-    $('lostBox').hidden=false;
-  }).catch(()=>{$('lostText').textContent='This part could not be loaded. Reload the page to try again.'});
+  // One tanker that crossed Hormuz without its signal. Places are approximate, from news reports.
+  get('/data/hormuz-tanker.json').then(({box,land})=>{
+    const [west,south,east,north]=box,x=lon=>(lon-west)/(east-west)*600,y=lat=>(north-lat)/(north-south)*560,map=$('lostMap'),at=(lon,lat)=>`${x(lon).toFixed(0)} ${y(lat).toFixed(0)}`;
+    shape('path',{class:'land',d:land.map(([lon,lat])=>`M${(x(lon)-3).toFixed(0)} ${y(lat).toFixed(0)}a3 3 0 1 0 6 0a3 3 0 1 0-6 0`).join('')},map);
+    shape('path',{class:'gone',d:`M${at(54.9,25.55)}C${at(55.6,26.2)} ${at(56.1,26.75)} ${at(56.5,26.6)}S${at(56.8,25.2)} ${at(58.4,24.2)}`},map);
+    for(const [lon,lat] of [[54.9,25.55],[58.4,24.2]])shape('circle',{class:'heard',cx:x(lon),cy:y(lat),r:8},map);
+    for(const [name,lon,lat,anchor] of [['Signal stops',54.75,25.62,'end'],['Signal back',58.4,24.42,'middle'],['Dubai',55.3,25.0],['Muscat',58.35,23.4,'end'],['Hormuz',56.75,26.75],['Iran',55.6,27.6],['Oman',56.8,23.0]]){
+      const text=shape('text',{x:x(lon),y:y(lat),'text-anchor':anchor||'start',style:'paint-order:stroke;stroke:#15161a;stroke-width:6px'},map);text.textContent=name;
+    }
+  }).catch(()=>{});
 
   // The straits
   let data,shown=0;
