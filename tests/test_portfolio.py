@@ -22,17 +22,17 @@ def run_intervals(**overrides):
 
 def test_one_run_book_reproduces_the_run():
     run = run_intervals()
-    book = simulate_book([run], [1.0], cost_rate=0.41)
+    book = simulate_book([run], [1.0], cost_rate=0.41, imbalance_rate=1.0)
     np.testing.assert_allclose(book['Cashflow'], run['Cashflow'], atol=1e-9)
     np.testing.assert_allclose(book['Transaction_Cost'], run['Transaction_Cost'], atol=1e-9)
 
 
 def test_duplicate_halves_equal_one_run_and_mirror_images_net_to_zero():
     run = run_intervals()
-    halves = simulate_book([run, run], [0.5, 0.5], cost_rate=0.41)
+    halves = simulate_book([run, run], [0.5, 0.5], cost_rate=0.41, imbalance_rate=1.0)
     np.testing.assert_allclose(halves['Cashflow'], run['Cashflow'], atol=1e-9)
     mirror = run_intervals(direction='buy_high')  # long where the first is short and vice versa
-    flat = simulate_book([run, mirror], [1.0, 1.0], cost_rate=0.41)
+    flat = simulate_book([run, mirror], [1.0, 1.0], cost_rate=0.41, imbalance_rate=1.0)
     assert (flat['Position_MWh'] == 0).all() and flat['Cashflow'].abs().max() == 0
     assert flat['Standalone_Cashflow'].sum() == pytest.approx(run['Cashflow'].sum() + mirror['Cashflow'].sum())
 
@@ -117,10 +117,10 @@ def test_rolling_weights_use_only_earlier_days_and_respect_the_cap():
 def test_rolling_book_with_no_tilt_equals_the_equal_weight_book():
     from intraday_power_quant.portfolio import rolling_weights
     runs = _five_day_runs()
-    equal = simulate_book(runs, [1.0, 1.0, 1.0], cost_rate=0.41)
-    untilted = simulate_book(runs, rolling_weights(runs, 3, 0.0, 2.0), cost_rate=0.41)
+    equal = simulate_book(runs, [1.0, 1.0, 1.0], cost_rate=0.41, imbalance_rate=1.0)
+    untilted = simulate_book(runs, rolling_weights(runs, 3, 0.0, 2.0), cost_rate=0.41, imbalance_rate=1.0)
     np.testing.assert_allclose(untilted['Cashflow'], equal['Cashflow'], atol=1e-9)
-    tilted = simulate_book(runs, rolling_weights(runs, 3, 0.5, 2.0), cost_rate=0.41)
+    tilted = simulate_book(runs, rolling_weights(runs, 3, 0.5, 2.0), cost_rate=0.41, imbalance_rate=1.0)
     assert not np.allclose(tilted['Cashflow'], equal['Cashflow'])
 
 

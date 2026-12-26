@@ -65,8 +65,8 @@ def test_prop_last_interval_closes_with_costs():
     result, summary = run_custom_strategy(prepare_custom_signals(history(), request), request)
     assert result.Position_After_Settlement.iloc[-1] == 0
     assert result.EOD_Imbalance_Settlement.iloc[-1]
-    assert summary["total_fee_cost"] == 4
-    assert summary["total_cashflow"] == 36
+    assert summary["total_fee_cost"] == 3  # 2 to open and the imbalance fee of 1 to settle
+    assert summary["total_cashflow"] == 37
 
 
 @pytest.mark.parametrize("payload", [

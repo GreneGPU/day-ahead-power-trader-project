@@ -13,6 +13,7 @@ class PropConfig:
     initial_capital_dkk: float = 100_000.0
     position_size_mwh: float = 10.0
     transaction_cost_dkk_per_mwh: float = 0.41
+    imbalance_fee_dkk_per_mwh: float = 1.0  # eSett's 0.133 EUR/MWh in Denmark, for what is settled at the imbalance price
     max_daily_loss_dkk: float | None = None
     market_timezone: str = "Europe/Copenhagen"
 
@@ -24,6 +25,8 @@ def _validate_config(config: PropConfig) -> None:
         raise ValueError("Prop position size must be positive.")
     if config.transaction_cost_dkk_per_mwh < 0:
         raise ValueError("Prop transaction cost must be non-negative.")
+    if config.imbalance_fee_dkk_per_mwh < 0:
+        raise ValueError("Prop imbalance fee must be non-negative.")
     if config.max_daily_loss_dkk is not None and config.max_daily_loss_dkk <= 0:
         raise ValueError("Prop daily loss limit must be positive when enabled.")
 
@@ -151,7 +154,8 @@ def simulate_prop_positions_with_eod_imbalance(
     realized imbalance spread and is then forced flat before the next day.
 
     An optional ``Size_Multiplier`` column scales each interval's exposure
-    (``Position`` stays the -1/0/1 direction); turnover costs follow the change in MWh.
+    (``Position`` stays the -1/0/1 direction); turnover costs follow the change in MWh,
+    and what is settled at the imbalance price pays the imbalance fee instead.
     """
 
     cfg = config or PropConfig()
@@ -214,8 +218,9 @@ def simulate_prop_positions_with_eod_imbalance(
         closing_turnover_mwh = abs(exposure_mwh) if settles_at_imbalance else 0.0
         position_change_events += int(exposure_mwh != previous_exposure_mwh) + int(settles_at_imbalance)
         transaction_cost = (
-            opening_turnover_mwh + closing_turnover_mwh
-        ) * cfg.transaction_cost_dkk_per_mwh
+            opening_turnover_mwh * cfg.transaction_cost_dkk_per_mwh
+            + closing_turnover_mwh * cfg.imbalance_fee_dkk_per_mwh
+        )
         gross_cashflow = exposure_mwh * price_move
         cashflow = gross_cashflow - transaction_cost
         daily_cashflow[date_key] += cashflow
@@ -387,6 +392,7 @@ def simulate_prop_eod_perfect_foresight(
     states = (-1, 0, 1)
     positions = np.zeros(len(frame), dtype=int)
     switching_cost = cfg.position_size_mwh * cfg.transaction_cost_dkk_per_mwh
+    settlement_cost = cfg.position_size_mwh * cfg.imbalance_fee_dkk_per_mwh
 
     for _, day_indices in frame.groupby(local_dates, sort=False).groups.items():
         indices = list(day_indices)
@@ -401,7 +407,7 @@ def simulate_prop_eod_perfect_foresight(
                     previous: score
                     + state * float(rewards.iloc[index]) * cfg.position_size_mwh
                     - abs(state - previous) * switching_cost
-                    - (abs(state) * switching_cost if final_interval else 0.0)
+                    - (abs(state) * settlement_cost if final_interval else 0.0)
                     for previous, score in scores.items()
                 }
                 best_previous = max(candidates, key=candidates.get)

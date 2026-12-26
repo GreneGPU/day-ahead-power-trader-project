@@ -104,7 +104,7 @@ def run_presets(
     Presets without a forecast of their own use ``forecast_col``, the benchmark's forecast selector.
     """
     no_fee_battery = replace(battery, fee_per_mwh=0.0, charge_fee_per_mwh=0.0, discharge_fee_per_mwh=0.0)
-    no_fee_prop = replace(prop, transaction_cost_dkk_per_mwh=0.0)
+    no_fee_prop = replace(prop, transaction_cost_dkk_per_mwh=0.0, imbalance_fee_dkk_per_mwh=0.0)
     return {
         preset["name"]: (
             preset,

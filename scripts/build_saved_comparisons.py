@@ -20,8 +20,8 @@ DEFAULT_BATTERY = {
     "capacity_mwh": 100,
     "power_mw": 25,
     "initial_soc_mwh": 0,
-    "charge_efficiency": 0.90**0.5,
-    "discharge_efficiency": 0.90**0.5,
+    "charge_efficiency": 0.85**0.5,
+    "discharge_efficiency": 0.85**0.5,
     "charge_fee_per_mwh": 115.41,
     "discharge_fee_per_mwh": 10.71,
 }
@@ -30,6 +30,7 @@ DEFAULT_PROP = {
     "initial_capital_dkk": 100_000,
     "position_size_mwh": 10,
     "transaction_cost_dkk_per_mwh": 0.41,
+    "imbalance_fee_dkk_per_mwh": 1.0,
     "max_daily_loss_dkk": None,  # as on the front page
 }
 

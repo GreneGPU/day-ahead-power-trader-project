@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from dataclasses import replace
+from dataclasses import asdict, replace
 import json
 
 import pandas as pd
@@ -468,21 +468,15 @@ def run_strategy_parameter_sweep(
                 ),
             )
 
-    for degradation_cost_per_mwh in [20.0, 40.0, 80.0, 120.0]:
-        settings = {
-            "degradation_cost_per_mwh": degradation_cost_per_mwh,
-            "soc_steps": 40,
-            "terminal_soc_mwh": 0.0,
-            "market_timezone": "Europe/Copenhagen",
-        }
-        cfg = DegradationOptimizerConfig(**settings)
-        add_result(
-            "Degradation-aware optimizer",
-            settings,
-            lambda cfg=cfg: simulate_degradation_aware_optimizer(
-                df, battery, cfg, time_col, actual_col, forecast_col
-            ),
-        )
+    # Wear is a cost, not a choice: tuning it for profit would always pick the lowest one.
+    wear_cfg = DegradationOptimizerConfig()
+    add_result(
+        "Degradation-aware optimizer",
+        asdict(wear_cfg),
+        lambda: simulate_degradation_aware_optimizer(
+            df, battery, wear_cfg, time_col, actual_col, forecast_col
+        ),
+    )
 
     if "Wind_Total_DayAhead_MW" in df.columns:
         for low_wind_quantile, high_wind_quantile in [

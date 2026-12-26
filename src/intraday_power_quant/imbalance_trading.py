@@ -32,6 +32,7 @@ def simulate_imbalance_spread_positions(
     requested_positions = signal.map({"charge": 1, "discharge": -1}).fillna(0).astype(int)
     spread = out[imbalance_col].astype(float) - out[day_ahead_col].astype(float)
     local_dates = out[time_col].dt.tz_convert(cfg.market_timezone).dt.date
+    cost_per_mwh = cfg.transaction_cost_dkk_per_mwh + cfg.imbalance_fee_dkk_per_mwh  # bought in the auction, then settled
     daily_cashflow: dict[object, float] = {}
     rows: list[dict[str, float | int | str]] = []
 
@@ -44,7 +45,7 @@ def simulate_imbalance_spread_positions(
         )
         position = 0 if risk_off else int(requested_position)
         traded_mwh = abs(position) * cfg.position_size_mwh
-        transaction_cost = traded_mwh * cfg.transaction_cost_dkk_per_mwh
+        transaction_cost = traded_mwh * cost_per_mwh
         gross_cashflow = position * float(spread.iloc[index]) * cfg.position_size_mwh
         cashflow = gross_cashflow - transaction_cost
         daily_cashflow[date_key] += cashflow
@@ -125,7 +126,7 @@ def simulate_imbalance_perfect_foresight(
 
     frame = df.copy()
     spread = frame[imbalance_col].astype(float) - frame[day_ahead_col].astype(float)
-    profitable = spread.abs() > cfg.transaction_cost_dkk_per_mwh
+    profitable = spread.abs() > cfg.transaction_cost_dkk_per_mwh + cfg.imbalance_fee_dkk_per_mwh
     frame["Forecast_Price"] = frame[forecast_col]
     frame["Signal_Action"] = np.where(
         profitable & (spread > 0),

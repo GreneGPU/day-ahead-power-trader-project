@@ -2,7 +2,7 @@
 
 Each interval's net exposure is the weighted sum of the runs' MWh. The book is re-simulated with the Prop
 proxy rules: the next day-ahead move, the imbalance spread when a position is open at the day's last
-interval, and a trading cost on every change in MWh (plus the close at day end). An optional cap limits net
+interval, and a trading cost on every change in MWh (and the imbalance fee on what is open at day end). An optional cap limits net
 exposure and an optional daily loss limit flattens the book for the rest of the day.
 """
 from __future__ import annotations
@@ -67,7 +67,7 @@ def rolling_weights(runs: list[pd.DataFrame], window: int, tilt: float, cap: flo
     return per_day[days]
 
 
-def simulate_book(runs: list[pd.DataFrame], weights: list[float] | np.ndarray, cost_rate: float,
+def simulate_book(runs: list[pd.DataFrame], weights: list[float] | np.ndarray, cost_rate: float, imbalance_rate: float,
                   cap_mwh: float = 0.0, daily_loss_limit: float = 0.0) -> pd.DataFrame:
     """``weights`` is one weight per run, or an intervals x runs array (see ``rolling_weights``)."""
     for run in runs:
@@ -94,7 +94,7 @@ def simulate_book(runs: list[pd.DataFrame], weights: list[float] | np.ndarray, c
         if daily_loss_limit > 0 and day_pnl <= -daily_loss_limit and net != 0:
             net, risk_off = 0.0, risk_off + 1
         move = (spread[t] if net != 0 else 0.0) if day_end[t] else price[t + 1] - price[t]
-        cost = (abs(net - previous) + (abs(net) if day_end[t] else 0.0)) * cost_rate
+        cost = abs(net - previous) * cost_rate + (abs(net) * imbalance_rate if day_end[t] else 0.0)
         cash = net * move - cost
         net_path[t], cash_path[t], cost_path[t] = net, cash, cost
         day_pnl += cash
