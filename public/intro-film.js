@@ -323,6 +323,7 @@
     button.textContent = scene.title; button.addEventListener('click', () => playFrom(scene.start));
     return button;
   }));
+  el('filmReplay').addEventListener('click', () => playFrom(0));
   new ResizeObserver(resize).observe(stage);
   new IntersectionObserver(entries => {
     visible = entries.at(-1).isIntersecting;
