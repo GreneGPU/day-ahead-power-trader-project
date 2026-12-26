@@ -5,7 +5,6 @@
   // Decimals only where they carry information: none from 1,000 up.
   const format = value => value == null ? '—' : Number(value).toLocaleString('en-GB', {maximumFractionDigits: Math.abs(value) >= 1000 ? 0 : 2});
   const fields = ['labFormula','labName','labSignal','labForecast','labLookback','labDirection','labLower','labUpper','labSizing','labOuterLower','labOuterUpper','labMaxSize','labEvaluation','labSetup','labCapacity','labPower','labEfficiency','labChargeFee','labSellFee','labCapital','labPosition','labCost','labLoss'];
-  let initialReplay = true;
   let replayCursor = 0, replayTimer = null, runSerial = 0;
   // While playing, the replay position is fractional (replayFloat) so the chart glides; replayCursor is its whole part.
   let replayFloat = 0, lastHeavyRender = 0;
@@ -51,19 +50,18 @@
     el('labSizing').value=p.sizing||'fixed';
     el('labForecast').value=p.forecast||'Prediction';
     if(p.sizing){el('labOuterLower').value=p.outerLower;el('labOuterUpper').value=p.outerUpper;el('labMaxSize').value=p.maxSize;}
-    updateFields(); dirty(); initialReplay=true; el('labForm').requestSubmit();
+    updateFields(); dirty(); el('labForm').requestSubmit();
   }
   function compact(value) {return value==null||!Number.isFinite(value)?'—':Number(value).toLocaleString('en-GB',{maximumFractionDigits:Math.abs(value)>=100?0:2});}
-  // Start the replay once the panel is on screen (it sits below the fold on the landing page).
-  function playWhenVisible() {
-    const start=()=>{if(result&&!replayTimer&&replayCursor===0)el('replayPlay').click();};
-    if(!('IntersectionObserver' in window)){start();return;}
-    const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();start();}},{rootMargin:'0px 0px -35% 0px'});
-    observer.observe(el('replayWorkspace'));
+  // Play while the replay stands still, Skip to the end until it is there. Focus follows when a button goes away.
+  function replayButtons() {
+    const play=el('replayPlay'), end=el('replayEnd'), focused=document.activeElement;
+    play.hidden=!result||!!replayTimer; end.hidden=!result||(!replayTimer&&replayCursor===result.intervals.length);
+    if(focused===play&&play.hidden)end.focus(); else if(focused===end&&end.hidden)play.focus();
   }
   function pauseReplay() {
     if(replayTimer&&result)replayCursor=Math.min(result.intervals.length,Math.max(replayCursor,Math.floor(replayFloat)));
-    cancelAnimationFrame(replayTimer);replayTimer=null;el('replayPlay').textContent='Play';
+    cancelAnimationFrame(replayTimer);replayTimer=null;replayButtons();
   }
   function addRun(data) {pauseReplay();insertRun(data);}
   // Add a run to the comparison and book. Runs on other timestamps or another setup start a new comparison;
@@ -83,7 +81,7 @@
       if(duplicate>=0)runs.splice(duplicate,1);
       runs.push(data);if(runs.length>5)runs.shift();
     }
-    if(makeCurrent){result=data;replayCursor=0;}
+    if(makeCurrent){result=data;replayCursor=data.intervals.length;}  // opens on the finished test
     else if(!result||!runs.includes(result))result=data;
     return true;
   }
@@ -97,7 +95,7 @@
   const clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Copenhagen',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
   const dateOnly=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Copenhagen',day:'numeric',month:'long'});
   function renderReplay() {
-    el('replayCursor').max=result.intervals.length;el('replayCursor').value=replayCursor;
+    el('replayCursor').max=result.intervals.length;el('replayCursor').value=replayCursor;replayButtons();
     const row=result.intervals[replayCursor-1], battery=isBattery(result), dir=direction(row), profit=row?.Cumulative_Cashflow||0;
     el('replayTime').textContent=clock.format(new Date((row||result.intervals[0]).HourUTC));
     el('replayPrice').textContent=row?compact(row.Actual_Price):'—';
@@ -954,7 +952,7 @@
   el('labForm').addEventListener('submit',async event=>{
     event.preventDefault(); if(busy || readingFile)return;
     let payload; try{payload=request();}catch(error){status(error.message,true);return;}
-    let autoplay=false; pauseReplay(); busy=true; el('labForm').setAttribute('aria-busy','true');
+    pauseReplay(); busy=true; el('labForm').setAttribute('aria-busy','true');
     el('labForm').querySelectorAll('input,select,textarea,button').forEach(input=>{input.disabled=true;});
     status('Testing…'); el('labRun').textContent='Testing…';
     try {
@@ -963,9 +961,8 @@
       if(!response.ok)throw new Error(Array.isArray(data.detail)?data.detail.map(item=>item.msg).join(' '):(data.detail || `Backtest failed (${response.status}).`));
       data.request=payload; addRun(data); render(); status('Done. The result is in the chart above.');
       el('replayLaunchStatus').hidden=true;
-      if(initialReplay){initialReplay=false;autoplay=true;}
-    }catch(error){status(error.message,true);if(!result){el('replayLaunchStatus').hidden=false;el('replayLaunchStatus').textContent='The prices could not load. '+error.message;}initialReplay=false;}
-    finally{busy=false;el('labForm').removeAttribute('aria-busy');el('labRun').textContent='Test this rule';el('labForm').querySelectorAll('input,select,textarea,button').forEach(input=>{input.disabled=false;});updateFields();if(autoplay)playWhenVisible();}
+    }catch(error){status(error.message,true);if(!result){el('replayLaunchStatus').hidden=false;el('replayLaunchStatus').textContent='The prices could not load. '+error.message;}}
+    finally{busy=false;el('labForm').removeAttribute('aria-busy');el('labRun').textContent='Test this rule';el('labForm').querySelectorAll('input,select,textarea,button').forEach(input=>{input.disabled=false;});updateFields();}
   });
   fields.forEach(id=>el(id).addEventListener('input',()=>{updateFields();dirty();}));
   el('labCsv').addEventListener('change',async()=>{
@@ -992,9 +989,8 @@
   }));
   el('replayPlay').addEventListener('click',()=>{
     if(!result)return;
-    if(replayTimer){pauseReplay();render();return;}
+    if(replayTimer)return;
     if(replayCursor===result.intervals.length){replayCursor=0;render();}
-    el('replayPlay').textContent='Pause';
     // Advance continuously: the chart is redrawn every frame, the heavier result panels a few times a second.
     replayFloat=replayCursor; let last=performance.now();
     const frame=now=>{
@@ -1007,7 +1003,7 @@
       else drawSignal();
       replayTimer=requestAnimationFrame(frame);
     };
-    replayTimer=requestAnimationFrame(frame);
+    replayTimer=requestAnimationFrame(frame);replayButtons();
   });
   // The position bar only appears while the pointer or keyboard focus is on the graph or its controls. After a
   // touch it stays for a few seconds.
@@ -1031,7 +1027,7 @@
   el('chartWindow').addEventListener('change',()=>{if(result)render();});
   document.querySelectorAll('[data-setup]').forEach(button=>button.addEventListener('click',()=>{
     if(busy||readingFile||el('labSetup').value===button.dataset.setup)return;
-    el('labSetup').value=button.dataset.setup;updateFields();dirty();initialReplay=true;el('labForm').requestSubmit();
+    el('labSetup').value=button.dataset.setup;updateFields();dirty();el('labForm').requestSubmit();
   }));
   el('pfWeighting').addEventListener('change',()=>{if(result)renderPortfolio();});
   el('signalCanvas').addEventListener('mousemove',event=>{

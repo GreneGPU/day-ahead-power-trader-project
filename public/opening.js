@@ -1,14 +1,14 @@
-// Opening scene: a wind farm at sea drawn in text characters. The blades follow the live wind reading.
+// Opening scene: a wind farm at sea drawn in text characters. Only the blades move, and they follow the live wind reading.
 (() => {
-  const canvas=document.getElementById('openingScene'),note=document.getElementById('openingWind'),button=document.getElementById('openingPause');
+  const canvas=document.getElementById('openingScene'),note=document.getElementById('openingWind');
   if(!canvas)return;
   const c=canvas.getContext('2d'),SIZE=13,ROW=14,FRAME=1000/20;
   const INK='#e4e4df',FAR='#878b93',SEA='#4d6c98',CREST='#8db3e8',AIR='#3a3e47';
   // x and hub height as shares of the scene, blade length in pixels, and the blade's starting angle.
   const WIDE=[{x:.57,hub:.51,blade:62,turn:.4},{x:.93,hub:.47,blade:74,turn:1.5},{x:.755,hub:.32,blade:150,turn:.9,near:true}];
   const NARROW=[{x:.17,hub:.42,blade:50,turn:.4},{x:.87,hub:.45,blade:44,turn:1.5},{x:.53,hub:.36,blade:98,turn:.9,near:true}];
-  let width,height,columns,rows,cell,layers,sea,time=40,blown=20,turned=18,beside=true,speed=.45,last=0,frame=0,visible=true;
-  let paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let width,height,columns,rows,cell,layers,sea,turned=18,beside=true,speed=.2,last=0,frame=0,visible=true;
+  const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function resize(){
     const box=canvas.getBoundingClientRect(),scale=devicePixelRatio||1;
@@ -51,14 +51,14 @@
     // Short streaks of wind. On a wide screen they stay clear of the text on the left.
     const from=width<700||!beside?0:Math.round(columns*.52),span=columns-from+12;
     for(let i=0;i<9;i++){
-      const row=1+Math.floor((i*.618%1)*(sea-3)),length=3+i%4,start=from+Math.floor((i*.382%1*span+blown*(7+i%4*3))%span)-length;
+      const row=1+Math.floor((i*.618%1)*(sea-3)),length=3+i%4,start=from+Math.floor((i*.382%1*span+20*(7+i%4*3))%span)-length;
       for(let k=0;k<length;k++)if(start+k>=from)put(AIR,start+k,row,'-');
     }
     // Waves get longer and rougher towards the viewer.
     for(let row=sea;row<rows;row++){
       const depth=(row-sea+1)/(rows-sea),wide=.42-.3*depth;
       for(let column=0;column<columns;column++){
-        const swell=Math.sin(column*wide+row*2.1+time*.9)+.7*Math.sin(column*wide*.43-row*1.3+time*.55)+.5*Math.sin(column*.071+row*.6-time*.3);
+        const swell=Math.sin(column*wide+row*2.1+36)+.7*Math.sin(column*wide*.43-row*1.3+22)+.5*Math.sin(column*.071+row*.6-12);
         if(row===sea)put(SEA,column,row,swell>.2?'~':'-');
         else if(swell>1.25)put(CREST,column,row,depth>.45?'=':'~');
         else if(swell>.55)put(SEA,column,row,'~');
@@ -71,22 +71,20 @@
     for(const colour in layers){c.fillStyle=colour;layers[colour].forEach((marks,row)=>{const text=marks.join('');if(text.trim())c.fillText(text,0,row*ROW)})}
   }
   function step(now){
-    frame=0;if(paused||!visible||document.hidden)return;
-    if(now-last>=FRAME){const passed=Math.min(.1,(now-last)/1000);time+=passed;blown+=passed*speed;turned+=passed*speed;last=now;draw()}
+    frame=0;if(still||!visible||document.hidden)return;
+    if(now-last>=FRAME){turned+=Math.min(.1,(now-last)/1000)*speed;last=now;draw()}
     frame=requestAnimationFrame(step);
   }
-  function play(){if(!frame&&!paused&&visible&&!document.hidden){last=performance.now();frame=requestAnimationFrame(step)}}
-  function label(){button.textContent=paused?'Play':'Pause';button.setAttribute('aria-label',`${button.textContent} the moving scene`)}
+  function play(){if(!frame&&!still&&visible&&!document.hidden){last=performance.now();frame=requestAnimationFrame(step)}}
 
-  button.addEventListener('click',()=>{paused=!paused;label();play()});
   document.addEventListener('visibilitychange',play);
   new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;play()}).observe(canvas);
   new ResizeObserver(resize).observe(canvas);
   // story.js sends the wind reading it already fetched for the map. 5,000 MW or more gives the fastest blades.
   document.addEventListener('wind-now',({detail})=>{
-    speed=.15+Math.min(1,detail/5000)*1.05;
+    speed=.08+Math.min(1,detail/5000)*.42;
     note.textContent=`Wind power in western Denmark right now: ${new Intl.NumberFormat('en-GB',{maximumFractionDigits:0}).format(detail)} MW. More wind, faster blades.`;
-    note.hidden=false;if(paused)draw();
+    note.hidden=false;
   });
-  label();button.hidden=false;play();
+  play();
 })();
