@@ -5,7 +5,9 @@
     python scripts/build_paper.py           # every morning, after run_daily.py
 
 Orders are saved in public/data/paper as one file per day, before 12:00 Danish time, and never changed. The two months
-before them are fixed too. A day without orders earns nothing.
+before them were worked out again once, when the battery's efficiency was lowered from 90% to 85%. The live orders made
+before that stand as they were, and so does what was in the battery when they began ("live_start" in replay.json). A day
+without orders earns nothing.
 """
 from __future__ import annotations
 
@@ -22,7 +24,7 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 
 from build_daily_test import HISTORY  # noqa: E402
 from collect_daily import read  # noqa: E402
-from intraday_power_quant.paper import BOOK, TOGETHER, day_times, gas_known, orders, profit, summary, trade  # noqa: E402
+from intraday_power_quant.paper import BOOK, EFFICIENCY, TOGETHER, day_times, gas_known, orders, profit, summary, trade  # noqa: E402
 from run_daily import AUCTION_CLOSES, FOLDER as FORECASTS, clock, saved, write  # noqa: E402
 
 FOLDER = ROOT / "public" / "data" / "paper"
@@ -58,12 +60,12 @@ def place(now: pd.Timestamp, forecast: pd.Series, gas: pd.Series) -> None:
     if path.exists() or now.hour >= AUCTION_CLOSES or day < FIRST_LIVE or not (FORECASTS / f"{day}.json").exists():
         return
     files = order_files()
-    stored = files[-1]["stored"] if files else json.loads(REPLAY.read_text(encoding="utf-8"))["stored"]
+    stored = files[-1]["stored"] if files else json.loads(REPLAY.read_text(encoding="utf-8"))["live_start"]
     done, left = orders(day, forecast, float(gas[day]), stored)
     made = clock()
     if made.date() != now.date() or made.hour >= AUCTION_CLOSES:
         return
-    write(path, {"day": day, "made": made.tz_convert("UTC").strftime("%Y-%m-%dT%H:%M:%SZ"), "unit": "MW, selling is positive", "gas": round(float(gas[day]), 2),
+    write(path, {"day": day, "made": made.tz_convert("UTC").strftime("%Y-%m-%dT%H:%M:%SZ"), "unit": "MW, selling is positive", "efficiency": EFFICIENCY, "gas": round(float(gas[day]), 2),
                  "orders": {name: [round(float(v), 3) for v in power] for name, power in done.items()}, "stored": {k: round(v, 4) for k, v in left.items()}})
     print(f"Orders for {day}: {np.abs(done[TOGETHER]).sum() / 4:.0f} MWh bought and sold")
 

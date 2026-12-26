@@ -23,8 +23,8 @@ class BatterySettings:
     capacity_mwh: float = 100.0
     power_mw: float = 25.0
     initial_soc_mwh: float = 0.0
-    charge_efficiency: float = 0.90**0.5
-    discharge_efficiency: float = 0.90**0.5
+    charge_efficiency: float = 0.85**0.5
+    discharge_efficiency: float = 0.85**0.5
     low_quantile: float = 0.25
     high_quantile: float = 0.75
     fee_per_mwh: float = 0.0

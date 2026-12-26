@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "src")]
 
 from intraday_power_quant.note import REASONS, adjusted, day_rows, tomorrow, why, with_wind_and_sun  # noqa: E402
-from intraday_power_quant.paper import BATTERY, BOOK, DKK, EMPTY, TOGETHER, day_times, gas_known, orders, profit  # noqa: E402
+from intraday_power_quant.paper import BATTERY, BOOK, DKK, EMPTY, FIRST_EFFICIENCY, TOGETHER, day_times, gas_known, orders, profit  # noqa: E402
 from intraday_power_quant.stages import DANISH  # noqa: E402
 
 PAPER, NOTES = ROOT / "public" / "data" / "paper", ROOT / "public" / "data" / "notes"
@@ -75,8 +75,8 @@ def test_saved_orders_were_made_in_time_from_the_published_forecast(path):
     made = pd.Timestamp(file["made"]).tz_convert(DANISH)
     assert file["day"] == path.stem and made.date() == (pd.Timestamp(path.stem) - pd.Timedelta(days=1)).date() and made.hour < 12
     before = [p for p in ORDERS if p.stem < path.stem]
-    stored = json.loads((before[-1] if before else PAPER / "replay.json").read_text(encoding="utf-8"))["stored"]
-    done, left = orders(path.stem, forecasts(), file["gas"], stored)
+    earlier = json.loads((before[-1] if before else PAPER / "replay.json").read_text(encoding="utf-8"))
+    done, left = orders(path.stem, forecasts(), file["gas"], earlier["stored" if before else "live_start"], file.get("efficiency", FIRST_EFFICIENCY))
     for name, power in done.items():
         if name not in ("Power vs gas", TOGETHER):  # the gas price is rounded in the file
             np.testing.assert_allclose(file["orders"][name], power, atol=2e-3)

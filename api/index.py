@@ -737,7 +737,7 @@ def portfolio_robustness(payload: PortfolioRobustnessRequest) -> dict[str, Any]:
     except (ValueError, TypeError, KeyError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    cost_rate = payload.runs[0].prop.transaction_cost_dkk_per_mwh
+    cost_rate, imbalance_rate = payload.runs[0].prop.transaction_cost_dkk_per_mwh, payload.runs[0].prop.imbalance_fee_dkk_per_mwh
     battery = BatteryConfig(**payload.runs[0].battery.model_dump())
     periods: dict[str, Any] = {}
     test_book = None
@@ -746,7 +746,7 @@ def portfolio_robustness(payload: PortfolioRobustnessRequest) -> dict[str, Any]:
     def simulate(frames: list[pd.DataFrame], weights: Any) -> pd.DataFrame:
         if setup == "battery":  # one shared battery; cap_mwh is read as a power cap in MW
             return simulate_battery_book(frames, weights, battery, payload.cap_mwh, payload.daily_loss_limit_dkk)
-        return simulate_book(frames, weights, cost_rate, payload.cap_mwh, payload.daily_loss_limit_dkk)
+        return simulate_book(frames, weights, cost_rate, imbalance_rate, payload.cap_mwh, payload.daily_loss_limit_dkk)
 
     for (name, frames), label in zip(per_period.items(), labels):
         weights: Any = payload.weights
@@ -904,7 +904,7 @@ def compare_strategies(payload: StrategyComparisonRequest) -> dict[str, Any]:
             charge_fee_per_mwh=0.0,
             discharge_fee_per_mwh=0.0,
         )
-        no_fee_prop = replace(prop, transaction_cost_dkk_per_mwh=0.0)
+        no_fee_prop = replace(prop, transaction_cost_dkk_per_mwh=0.0, imbalance_fee_dkk_per_mwh=0.0)
 
         def prop_transform(
             simulation: pd.DataFrame, _summary: dict[str, float]

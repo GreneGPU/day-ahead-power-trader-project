@@ -32,8 +32,8 @@ class CustomBattery(StrictModel):
     capacity_mwh: float = Field(default=100, gt=0, le=100000)
     power_mw: float = Field(default=25, gt=0, le=100000)
     initial_soc_mwh: float = Field(default=0, ge=0)
-    charge_efficiency: float = Field(default=0.90**0.5, gt=0, le=1)
-    discharge_efficiency: float = Field(default=0.90**0.5, gt=0, le=1)
+    charge_efficiency: float = Field(default=0.85**0.5, gt=0, le=1)
+    discharge_efficiency: float = Field(default=0.85**0.5, gt=0, le=1)
     charge_fee_per_mwh: float = Field(default=115.41, ge=0, le=100000)
     discharge_fee_per_mwh: float = Field(default=10.71, ge=0, le=100000)
 
@@ -64,6 +64,7 @@ class CustomProp(StrictModel):
     initial_capital_dkk: float = Field(default=1000000, gt=0, le=1e12)
     position_size_mwh: float = Field(default=10, gt=0, le=100000)
     transaction_cost_dkk_per_mwh: float = Field(default=0.41, ge=0, le=100000)
+    imbalance_fee_dkk_per_mwh: float = Field(default=1.0, ge=0, le=100000)
     max_daily_loss_dkk: float | None = Field(default=None, gt=0, le=1e12)
 
 

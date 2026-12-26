@@ -134,6 +134,7 @@ def test_prop_proxy_forces_each_day_flat_with_imbalance_settlement():
             initial_capital_dkk=1_000.0,
             position_size_mwh=2.0,
             transaction_cost_dkk_per_mwh=1.0,
+            imbalance_fee_dkk_per_mwh=3.0,
             market_timezone="Europe/Copenhagen",
         ),
     )
@@ -148,8 +149,8 @@ def test_prop_proxy_forces_each_day_flat_with_imbalance_settlement():
     assert simulation["EOD_Imbalance_Settlement"].tolist() == [False, True, False, True]
     assert simulation["Price_Change_DKK"].tolist() == [10.0, 20.0, 5.0, -15.0]
     assert math.isclose(summary["gross_cashflow"], 80.0)
-    assert math.isclose(summary["total_fee_cost"], 8.0)
-    assert math.isclose(summary["total_cashflow"], 72.0)
+    assert math.isclose(summary["total_fee_cost"], 16.0)  # 4 MWh traded at 1 and 4 MWh settled at 3
+    assert math.isclose(summary["total_cashflow"], 64.0)
     assert summary["eod_imbalance_settlements"] == 2
 
 
@@ -167,6 +168,7 @@ def test_imbalance_proxy_settles_signals_against_realized_spread():
         initial_capital_dkk=1_000.0,
         position_size_mwh=2.0,
         transaction_cost_dkk_per_mwh=1.0,
+        imbalance_fee_dkk_per_mwh=0.0,
     )
     simulation, summary = simulate_imbalance_spread_positions(signals, config)
     oracle, oracle_summary = simulate_imbalance_perfect_foresight(

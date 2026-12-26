@@ -91,8 +91,8 @@ def test_strategy_comparison_uses_all_strategy_families() -> None:
                 "capacity_mwh": 100,
                 "power_mw": 25,
                 "initial_soc_mwh": 50,
-                "charge_efficiency": 0.90**0.5,
-                "discharge_efficiency": 0.90**0.5,
+                "charge_efficiency": 0.85**0.5,
+                "discharge_efficiency": 0.85**0.5,
                 "charge_fee_per_mwh": 115.41,
                 "discharge_fee_per_mwh": 10.71,
             },
@@ -117,7 +117,7 @@ def test_strategy_comparison_uses_all_strategy_families() -> None:
         for series in payload["strategy_series"].values()
     )
     assert payload["strategies"][0]["Fee_Cost"] > 0
-    assert math.isclose(payload["strategies"][0]["Round_Trip_Efficiency_Pct"], 90)
+    assert math.isclose(payload["strategies"][0]["Round_Trip_Efficiency_Pct"], 85)
     daily_spread = next(row for row in payload["strategies"] if row["Strategy"] == "Daily spread rank")
     assert math.isclose(
         daily_spread["No_Fee_Potential_Cashflow"],
@@ -280,7 +280,7 @@ def test_saved_comparisons_are_available_without_recalculation() -> None:
         assert len(payload["strategies"]) == expected_count + lab_count  # plus the Strategy Lab presets
         assert payload["request"]["days"] == 40  # matches the dashboard's default history window
         if setup == "battery":
-            assert math.isclose(_benchmark_rows(payload)[0]["Cashflow"], 345867.146951, rel_tol=1e-9)
+            assert math.isclose(_benchmark_rows(payload)[0]["Cashflow"], 281296.245391, rel_tol=1e-9)
         assert all(len(row["Walk_Forward_Blocks"]) == 2 for row in _benchmark_rows(payload))
         assert set(payload["strategy_series"]) == {
             row["Strategy"] for row in payload["strategies"]
@@ -301,8 +301,8 @@ def test_strategy_optimization_is_walk_forward_and_never_tunes_on_its_test_block
                 "capacity_mwh": 100,
                 "power_mw": 25,
                 "initial_soc_mwh": 50,
-                "charge_efficiency": 0.90**0.5,
-                "discharge_efficiency": 0.90**0.5,
+                "charge_efficiency": 0.85**0.5,
+                "discharge_efficiency": 0.85**0.5,
                 "charge_fee_per_mwh": 115.41,
                 "discharge_fee_per_mwh": 10.71,
             },

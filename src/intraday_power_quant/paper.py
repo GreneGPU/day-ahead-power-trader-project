@@ -18,7 +18,9 @@ from .trading import BatteryConfig, _simulate_battery_dispatch
 
 BOOK = ["Cheapest 20% / priciest 20%", "Forecast momentum", "Night long, evening short", "Daily z-score reversion", "Power vs gas"]
 TOGETHER = "All five"
-BATTERY = BatteryConfig(capacity_mwh=100, power_mw=25, charge_fee_per_mwh=115.41, discharge_fee_per_mwh=10.71)  # the lab's own settings
+EFFICIENCY = 0.85  # of a full round trip
+FIRST_EFFICIENCY = 0.90  # what live orders were made with before their files said so
+BATTERY = BatteryConfig(charge_efficiency=EFFICIENCY**0.5, discharge_efficiency=EFFICIENCY**0.5, capacity_mwh=100, power_mw=25, charge_fee_per_mwh=115.41, discharge_fee_per_mwh=10.71)  # the lab's own settings
 DKK = 7.46  # kroner for a euro; the krone is pegged and stays within a fraction of a percent of this
 GAS_DAYS = 3  # the newest gas price known in the morning is for the day before yesterday, three days before delivery
 EMPTY = {name: 0.0 for name in [*BOOK, TOGETHER]}
@@ -29,16 +31,16 @@ def day_times(day: str) -> pd.DatetimeIndex:
     return pd.date_range(start, start + pd.DateOffset(days=1), freq="15min", inclusive="left").tz_convert("UTC")
 
 
-def _run(actions, stored: float, times: pd.DatetimeIndex, power=None) -> tuple[np.ndarray, float]:
+def _run(actions, stored: float, times: pd.DatetimeIndex, power=None, efficiency: float = EFFICIENCY) -> tuple[np.ndarray, float]:
     """What the battery really does with these wishes, in MW (selling is positive), and what is left in it."""
     frame = pd.DataFrame({"HourUTC": times, "Actual_Price": 0.0, "Wish": actions})
     if power is not None:
         frame["Requested_Power_MW"] = power
-    done = _simulate_battery_dispatch(frame, replace(BATTERY, initial_soc_mwh=stored), "HourUTC", "Actual_Price", "Wish")[0]
+    done = _simulate_battery_dispatch(frame, replace(BATTERY, initial_soc_mwh=stored, charge_efficiency=efficiency**0.5, discharge_efficiency=efficiency**0.5), "HourUTC", "Actual_Price", "Wish")[0]
     return done["Dispatch_MW"].to_numpy(float), float(done["State_Of_Charge_MWh"].iloc[-1])
 
 
-def orders(day: str, forecast: pd.Series, gas: float, stored: dict[str, float]) -> tuple[dict[str, np.ndarray], dict[str, float]]:
+def orders(day: str, forecast: pd.Series, gas: float, stored: dict[str, float], efficiency: float = EFFICIENCY) -> tuple[dict[str, np.ndarray], dict[str, float]]:
     """MW for every quarter-hour of the day, for each rule alone and for all five sharing one battery.
 
     ``forecast`` is in EUR/MWh. It must cover the day; the hour before midnight is used if it is there.
@@ -53,9 +55,9 @@ def orders(day: str, forecast: pd.Series, gas: float, stored: dict[str, float]) 
     presets, found, left = {p["name"]: p for p in load_presets()}, {}, {}
     for name in BOOK:
         wishes = prepare_custom_signals(frame, preset_request(presets[name], "battery"))["Requested_Action"].to_numpy()[4:]
-        found[name], left[name] = _run(wishes, stored[name], times)
+        found[name], left[name] = _run(wishes, stored[name], times, efficiency=efficiency)
     net = sum(found[name] for name in BOOK) / len(BOOK)
-    found[TOGETHER], left[TOGETHER] = _run(np.where(net < 0, "charge", np.where(net > 0, "discharge", "hold")), stored[TOGETHER], times, np.abs(net))
+    found[TOGETHER], left[TOGETHER] = _run(np.where(net < 0, "charge", np.where(net > 0, "discharge", "hold")), stored[TOGETHER], times, np.abs(net), efficiency)
     return found, left
 
 

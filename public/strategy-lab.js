@@ -648,7 +648,7 @@
   const weightAt=(weights,path)=>path?(t,i)=>path.days[path.dayOf[t]][i]:(t,i)=>weights[i];
   function simulateBook(members,weights,path) {
     const rows=members[0].intervals, n=rows.length, cap=Number(el('pfCap').value)||0, lossLimit=Number(el('pfLoss').value)||0, w=weightAt(weights,path);
-    const costRate=members[0].settings.prop.transaction_cost_dkk_per_mwh;
+    const {transaction_cost_dkk_per_mwh:costRate,imbalance_fee_dkk_per_mwh:imbalanceRate=1}=members[0].settings.prop;
     const book={cash:new Array(n),net:new Array(n),cost:new Array(n),standalone:new Array(n),standaloneCost:new Array(n),netTurnover:new Array(n),grossTurnover:new Array(n),capped:0,riskOff:0};
     let previous=0,dayPnl=0;const previousRun=members.map(()=>0);
     for(let t=0;t<n;t++){
@@ -663,7 +663,7 @@
       if(lossLimit>0&&dayPnl<=-lossLimit&&net!==0){net=0;book.riskOff++;}
       // Same settlement as the Prop proxy: next day-ahead move, or the imbalance spread when a position is open at day end.
       const move=dayEnd?(net!==0?row.Imbalance_Spread_DKK||0:0):(rows[t+1].Actual_Price-row.Actual_Price);
-      const turnover=Math.abs(net-previous)+(dayEnd?Math.abs(net):0), cost=turnover*costRate;
+      const turnover=Math.abs(net-previous)+(dayEnd?Math.abs(net):0), cost=Math.abs(net-previous)*costRate+(dayEnd?Math.abs(net)*imbalanceRate:0);
       book.net[t]=net;book.cost[t]=cost;book.cash[t]=net*move-cost;book.netTurnover[t]=turnover;
       book.standalone[t]=standalone;book.standaloneCost[t]=standaloneCost;book.grossTurnover[t]=grossTurnover;
       dayPnl+=book.cash[t];previous=dayEnd?0:net;if(dayEnd)dayPnl=0;
