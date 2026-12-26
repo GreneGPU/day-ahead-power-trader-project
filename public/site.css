@@ -34,7 +34,7 @@ main.wrap,.site-header .wrap,.site-footer .wrap{padding-block:28px 44px;border-i
 .brand{margin-right:auto;color:var(--ink);font-weight:600;font-size:18px;text-decoration:none}
 .site-nav{display:flex;flex-wrap:wrap;gap:4px 24px}
 .site-nav a{padding:4px 0;color:var(--text);font-size:16px;text-decoration:none;white-space:nowrap}
-.site-nav a:hover{color:var(--blue);text-decoration:underline}
+.site-nav a[href]:hover{color:var(--blue);text-decoration:underline}
 .site-nav a[aria-current=page]{color:var(--ink);font-weight:600}
 .site-footer{border-top:1px solid var(--line);color:var(--muted);font-size:15px}
 .site-footer .wrap{padding-block:28px 44px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px 32px}
