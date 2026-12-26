@@ -1,5 +1,5 @@
 // Introduction film: a 64-second animated walkthrough drawn on a canvas, from data gathering to trading.
-// Every frame is a pure function of the time, so playing, stopping and the chapter buttons all share one renderer.
+// Every frame is a pure function of the time, so the player and the chapter buttons all share one renderer.
 (() => {
   'use strict';
   const root = document.getElementById('introFilm');
@@ -281,9 +281,10 @@
   const sceneAt = t => SCENES.findLast(scene => t >= scene.start) || SCENES[0];
 
   // ---- Player ----
-  let time = 0, playing = false, lastFrame = 0, frame = 0, shownScene = null;
-  // The film waits on a finished frame until the visitor starts it, and then plays from the beginning.
-  let poster = true; time = SCENES[2].start + 9.5;
+  let time = 0, playing = false, lastFrame = 0, frame = 0, visible = false, shownScene = null;
+  // Visitors who prefer reduced motion get a finished frame, and can start a chapter themselves.
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (still) time = SCENES[2].start + 9.5;
   function render() {
     const scene = sceneAt(Math.min(time, TOTAL - .001)), local = time - scene.start;
     ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0); ctx.globalAlpha = 1;
@@ -298,19 +299,18 @@
     el('filmEnd').hidden = time < TOTAL - 3.2;
   }
   function setPlaying(value) {
-    playing = value; root.classList.toggle('is-playing', playing);
-    el('filmBigPlay').setAttribute('aria-label', playing ? 'Stop the film' : 'Play the film');
-    el('filmBigPlay').hidden = time >= TOTAL;  // the end has its own buttons
-    cancelAnimationFrame(frame);
+    playing = value; cancelAnimationFrame(frame);
     if (playing) { lastFrame = performance.now(); frame = requestAnimationFrame(tick); }
   }
   function tick(now) {
     time = Math.min(TOTAL, time + Math.min(.1, (now - lastFrame) / 1000)); lastFrame = now; render();
     if (time >= TOTAL) setPlaying(false); else frame = requestAnimationFrame(tick);
   }
-  function playFrom(t) { poster = false; time = t; render(); setPlaying(true); }
-  function toggle() {
-    if (playing) setPlaying(false); else playFrom(poster ? 0 : time);
+  function playFrom(t) { time = t; render(); setPlaying(true); }
+  // Runs by itself while it is on screen, and waits while it is not.
+  function follow() {
+    if (!visible || document.hidden) setPlaying(false);
+    else if (!still && !playing && time < TOTAL) setPlaying(true);
   }
   function resize() {
     const rect = stage.getBoundingClientRect(); if (!rect.width) return;
@@ -323,13 +323,12 @@
     button.textContent = scene.title; button.addEventListener('click', () => playFrom(scene.start));
     return button;
   }));
-  el('filmBigPlay').addEventListener('click', toggle);
-  el('filmReplay').addEventListener('click', () => playFrom(0));
   new ResizeObserver(resize).observe(stage);
-  // It stops when it is scrolled off screen.
   new IntersectionObserver(entries => {
-    if (playing && !entries.at(-1).isIntersecting) setPlaying(false);
-  }).observe(stage);
-  document.addEventListener('visibilitychange', () => { if (document.hidden && playing) setPlaying(false); });
-  resize(); setPlaying(false);
+    visible = entries.at(-1).isIntersecting;
+    if (visible && !still && time >= TOTAL) time = 0;  // a finished film starts over when the visitor comes back to it
+    follow();
+  }, {threshold: .55}).observe(stage);
+  document.addEventListener('visibilitychange', follow);
+  resize();
 })();

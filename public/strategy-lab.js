@@ -53,13 +53,26 @@
     updateFields(); dirty(); el('labForm').requestSubmit();
   }
   function compact(value) {return value==null||!Number.isFinite(value)?'—':Number(value).toLocaleString('en-GB',{maximumFractionDigits:Math.abs(value)>=100?0:2});}
-  // Play while the replay stands still, Skip to the end until it is there. Focus follows when a button goes away.
+  // Every new run replays by itself once the chart is on screen. Until then, and for visitors who prefer
+  // reduced motion, the finished test is shown.
+  const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let chartVisible=false, replayWaiting=false;
+  function playWhenVisible() {
+    replayWaiting=!still;
+    if(replayWaiting&&chartVisible)startReplay();
+  }
+  new IntersectionObserver(entries=>{
+    chartVisible=entries.at(-1).isIntersecting;
+    if(chartVisible&&replayWaiting)startReplay();
+  },{rootMargin:'0px 0px -10% 0px'}).observe(el('signalCanvas'));
+  // Skip to the end is there until the replay is. Keyboard focus moves on to the position bar when it goes away.
   function replayButtons() {
-    const play=el('replayPlay'), end=el('replayEnd'), focused=document.activeElement;
-    play.hidden=!result||!!replayTimer; end.hidden=!result||(!replayTimer&&replayCursor===result.intervals.length);
-    if(focused===play&&play.hidden)end.focus(); else if(focused===end&&end.hidden)play.focus();
+    const end=el('replayEnd'), focused=end.matches(':focus-visible');
+    end.hidden=!result||(!replayTimer&&replayCursor===result.intervals.length);
+    if(focused&&end.hidden)el('replayCursor').focus();
   }
   function pauseReplay() {
+    replayWaiting=false;
     if(replayTimer&&result)replayCursor=Math.min(result.intervals.length,Math.max(replayCursor,Math.floor(replayFloat)));
     cancelAnimationFrame(replayTimer);replayTimer=null;replayButtons();
   }
@@ -81,7 +94,7 @@
       if(duplicate>=0)runs.splice(duplicate,1);
       runs.push(data);if(runs.length>5)runs.shift();
     }
-    if(makeCurrent){result=data;replayCursor=data.intervals.length;}  // opens on the finished test
+    if(makeCurrent){result=data;replayCursor=data.intervals.length;}
     else if(!result||!runs.includes(result))result=data;
     return true;
   }
@@ -265,10 +278,7 @@
     const start=Math.max(0,Math.floor(origin)), rows=result.intervals.slice(start,cursor);
     const left=65,right=rect.width-16,width=right-left,top=16,priceBottom=rect.height*.55,signalTop=rect.height*.67,bottom=rect.height-28;
     ctx.fillStyle='#9fa0a3';ctx.fillText('Signal, and the limits where the rule acts',left,signalTop-14);
-    if (!rows.length) {
-      ctx.fillText('Press Play to start.',left,80);
-      return;
-    }
+    if (!rows.length) return;
     const extent=values=>{const lo=Math.min(...values),hi=Math.max(...values),pad=Math.max((hi-lo)*.12,1);return [lo-pad,hi+pad];};
     // The price forecast the strategy traded on, from the selected forecast model (known day-ahead).
     const forecasts=(result.factors?.forecast||[]).slice(start,cursor);
@@ -365,7 +375,7 @@
     el('labPnl').textContent=format(s.total_cashflow); el('labPnl').className=s.total_cashflow>=0?'positive':'negative';
     el('labDrawdown').textContent=format(s.max_drawdown);
     renderNumbers(windowed);
-    el('labWindow').textContent=windowed.length?`For ${windowName}, up to ${clock.format(new Date(windowed.at(-1).HourUTC))}. Change “Show” under the chart to see another period.`:'Press Play first, or skip to the end.';
+    el('labWindow').textContent=windowed.length?`For ${windowName}, up to ${clock.format(new Date(windowed.at(-1).HourUTC))}. Change “Show” under the chart to see another period.`:'The replay is starting.';
     const body=el('labRows'); body.replaceChildren();
     const fragment=document.createDocumentFragment();
     let visibleCount=0;
@@ -959,7 +969,7 @@
       const response=await fetch('/api/custom-strategy',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(60000)});
       const data=await response.json();
       if(!response.ok)throw new Error(Array.isArray(data.detail)?data.detail.map(item=>item.msg).join(' '):(data.detail || `Backtest failed (${response.status}).`));
-      data.request=payload; addRun(data); render(); status('Done. The result is in the chart above.');
+      data.request=payload; addRun(data); render(); playWhenVisible(); status('Done. The result is in the chart above.');
       el('replayLaunchStatus').hidden=true;
     }catch(error){status(error.message,true);if(!result){el('replayLaunchStatus').hidden=false;el('replayLaunchStatus').textContent='The prices could not load. '+error.message;}}
     finally{busy=false;el('labForm').removeAttribute('aria-busy');el('labRun').textContent='Test this rule';el('labForm').querySelectorAll('input,select,textarea,button').forEach(input=>{input.disabled=false;});updateFields();}
@@ -987,10 +997,8 @@
     editor.setRangeText(button.dataset.variable,editor.selectionStart,editor.selectionEnd,'end');
     editor.focus(); dirty();
   }));
-  el('replayPlay').addEventListener('click',()=>{
-    if(!result)return;
-    if(replayTimer)return;
-    if(replayCursor===result.intervals.length){replayCursor=0;render();}
+  function startReplay() {
+    pauseReplay();replayCursor=0;render();
     // Advance continuously: the chart is redrawn every frame, the heavier result panels a few times a second.
     replayFloat=replayCursor; let last=performance.now();
     const frame=now=>{
@@ -1004,7 +1012,7 @@
       replayTimer=requestAnimationFrame(frame);
     };
     replayTimer=requestAnimationFrame(frame);replayButtons();
-  });
+  }
   // The position bar only appears while the pointer or keyboard focus is on the graph or its controls. After a
   // touch it stays for a few seconds.
   let scrubTimer=null, scrubHover=false;
