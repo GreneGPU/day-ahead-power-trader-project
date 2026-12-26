@@ -1,5 +1,5 @@
 // Introduction film: a 64-second animated walkthrough drawn on a canvas, from data gathering to trading.
-// Every frame is a pure function of the time, so play, pause and the chapter buttons all share one renderer.
+// Every frame is a pure function of the time, so playing, stopping and the chapter buttons all share one renderer.
 (() => {
   'use strict';
   const root = document.getElementById('introFilm');
@@ -281,8 +281,9 @@
   const sceneAt = t => SCENES.findLast(scene => t >= scene.start) || SCENES[0];
 
   // ---- Player ----
-  let time = 0, playing = false, lastFrame = 0, frame = 0, userPaused = false, shownScene = null, poster = false;
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let time = 0, playing = false, lastFrame = 0, frame = 0, shownScene = null;
+  // The film waits on a finished frame until the visitor starts it, and then plays from the beginning.
+  let poster = true; time = SCENES[2].start + 9.5;
   function render() {
     const scene = sceneAt(Math.min(time, TOTAL - .001)), local = time - scene.start;
     ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0); ctx.globalAlpha = 1;
@@ -298,8 +299,8 @@
   }
   function setPlaying(value) {
     playing = value; root.classList.toggle('is-playing', playing);
-    el('filmPlay').setAttribute('aria-label', playing ? 'Pause the film' : 'Play the film'); el('filmPlay').textContent = playing ? '❚❚' : '▶';
-    el('filmBigPlay').hidden = playing || (time > 0 && !poster);
+    el('filmBigPlay').setAttribute('aria-label', playing ? 'Stop the film' : 'Play the film');
+    el('filmBigPlay').hidden = time >= TOTAL;  // the end has its own buttons
     cancelAnimationFrame(frame);
     if (playing) { lastFrame = performance.now(); frame = requestAnimationFrame(tick); }
   }
@@ -307,11 +308,9 @@
     time = Math.min(TOTAL, time + Math.min(.1, (now - lastFrame) / 1000)); lastFrame = now; render();
     if (time >= TOTAL) setPlaying(false); else frame = requestAnimationFrame(tick);
   }
-  function seek(t, play = playing) { time = clamp(t, 0, TOTAL); render(); setPlaying(play && time < TOTAL); }
+  function playFrom(t) { poster = false; time = t; render(); setPlaying(true); }
   function toggle() {
-    if (playing) { userPaused = true; setPlaying(false); return; }
-    userPaused = false; if (time >= TOTAL || poster) time = 0;
-    poster = false; setPlaying(true);
+    if (playing) setPlaying(false); else playFrom(poster ? 0 : time);
   }
   function resize() {
     const rect = stage.getBoundingClientRect(); if (!rect.width) return;
@@ -321,18 +320,16 @@
 
   el('filmChapters').replaceChildren(...chapters.map((scene, i) => {
     const button = document.createElement('button'); button.type = 'button'; button.dataset.chapter = String(i);
-    button.textContent = scene.title; button.addEventListener('click', () => { userPaused = false; seek(scene.start, true); });
+    button.textContent = scene.title; button.addEventListener('click', () => playFrom(scene.start));
     return button;
   }));
-  el('filmPlay').addEventListener('click', toggle); el('filmBigPlay').addEventListener('click', toggle); canvas.addEventListener('click', toggle);
-  el('filmReplay').addEventListener('click', () => { userPaused = false; seek(0, true); });
+  el('filmBigPlay').addEventListener('click', toggle);
+  el('filmReplay').addEventListener('click', () => playFrom(0));
   new ResizeObserver(resize).observe(stage);
-  // Plays while it is on screen, unless the visitor paused it or prefers reduced motion (then it waits on a finished frame).
-  if (reduced) { time = SCENES[2].start + 9.5; userPaused = true; poster = true; }
+  // It stops when it is scrolled off screen.
   new IntersectionObserver(entries => {
-    const visible = entries.some(entry => entry.isIntersecting);
-    if (visible && !playing && !userPaused && time < TOTAL) setPlaying(true); else if (!visible && playing) setPlaying(false);
-  }, {threshold: .55}).observe(stage);
+    if (playing && !entries.at(-1).isIntersecting) setPlaying(false);
+  }).observe(stage);
   document.addEventListener('visibilitychange', () => { if (document.hidden && playing) setPlaying(false); });
   resize(); setPlaying(false);
 })();
