@@ -19,7 +19,7 @@ from build_paper import FIRST_DAY, FOLDER, TRADED, accounts, day_range, forecast
 from collect_daily import read
 from collect_outages import load_messages
 from intraday_power_quant.market_days import by_kind, by_month, outage_days, price_days
-from intraday_power_quant.paper import STRATEGIES, gas_known, trade
+from intraday_power_quant.paper import NOW, STRATEGIES, gas_known, trade
 from run_daily import clock, write
 
 FIRST = "2026-01-01"
@@ -29,9 +29,9 @@ def main() -> None:
     price, gas = read("prices")["DK1"], gas_known(read("gas")["gas"])
     before = trade(day_range(FIRST, f"{pd.Timestamp(FIRST_DAY) - pd.Timedelta(days=1):%Y-%m-%d}"), forecasts(), gas, price)[0]
     daily = pd.concat([part.join(others(list(part.index), gas, price)) for part in (before, accounts(price).drop(columns=TRADED))])
-    if set(daily) != set(STRATEGIES) or daily.isna().any().any():
+    if set(daily) - {NOW} != set(STRATEGIES) or daily.isna().any().any():
         raise SystemExit("Wind, sun or demand is missing, so not every strategy can be followed.")
-    daily = daily[STRATEGIES]
+    daily = daily[[*STRATEGIES, *([NOW] if NOW in daily else [])]]
     daily = daily[daily.index < f"{clock():%Y-%m-%d}"]  # failures are only known when the day is over
     messages = load_messages()
     if not messages:

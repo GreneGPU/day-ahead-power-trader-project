@@ -7,7 +7,7 @@ import pandas as pd
 
 from intraday_power_quant.market_days import by_kind, by_month, outage_days, price_days
 from intraday_power_quant.outages import DANISH
-from intraday_power_quant.paper import STRATEGIES
+from intraday_power_quant.paper import NOW, STRATEGIES
 
 PAPER = Path(__file__).resolve().parents[1] / "public" / "data" / "paper"
 DAYS = ["2026-11-01", "2026-11-02", "2026-11-03"]
@@ -52,7 +52,7 @@ def test_the_published_history_matches_the_paper_trading():
     history, replay = (json.loads((PAPER / f"{name}.json").read_text(encoding="utf-8")) for name in ("history", "replay"))
     days = [f"{day:%Y-%m-%d}" for day in pd.date_range(history["first"], history["last"])]
     start = days.index(replay["first"])
-    assert list(history["daily"]) == STRATEGIES
+    assert [name for name in history["daily"] if name != NOW] == STRATEGIES
     for name, daily in history["daily"].items():
         assert len(daily) == len(days)
         if name in replay["days"]:
