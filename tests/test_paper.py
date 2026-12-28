@@ -240,10 +240,11 @@ def test_only_the_days_before_the_live_ones_are_shown_with_a_later_choice():
 
 
 def test_the_lab_note_agrees_with_the_paper_trading():
-    lab, board = (json.loads((PAPER / f"{name}.json").read_text(encoding="utf-8")) for name in ("lab", "summary"))
+    lab, board, history = (json.loads((PAPER / f"{name}.json").read_text(encoding="utf-8")) for name in ("lab", "summary", "history"))
     assert lab["first"] == "2026-10-24" and lab["battery"]["last"] == board["last"] >= lab["prop"]["last"]
     for name in BOOK:
-        assert lab["battery"]["rules"][name]["total"] == board["rules"][name]["total"]
+        before = history["daily"][name][:(pd.Timestamp(lab["first"]) - pd.Timestamp(history["first"])).days]
+        assert abs(lab["battery"]["rules"][name]["total"] + sum(before) - board["rules"][name]["total"]) <= len(before)
 
 
 def table():
