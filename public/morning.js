@@ -64,12 +64,12 @@
   }
   function profitNeeded(rate,battery){let low=0,high=battery.price_dkk;for(let i=0;i<60;i++){const middle=(low+high)/2;if((yearlyReturn(middle,battery)??0)<rate)low=middle;else high=middle}return high}
   const percent=value=>`${(value*100).toFixed(1).replace('-','−')}%`,inMillions=value=>(value/1e6).toFixed(1).replace('-','−');
-  // What the battery must make in a year to do as well as its price in shares: in an average year, and this year in kroner.
-  const toMatch=({battery,shares})=>({average:profitNeeded(shares.average,battery),year:profitNeeded(shares.kroner,battery)});
+  // What the battery must make in a year to do as well as its price in shares: in an average year, and this year.
+  const toMatch=({battery,shares})=>({average:profitNeeded(shares.average,battery),year:profitNeeded(shares.dollars,battery)});
   function fillMarket(id,strategies,market){
     const {battery,shares}=market,needed=toMatch(market),since=`S&P 500 since ${dayName(market.profit_from,{month:'long',year:'numeric'})}`,cell=(text,kind)=>{const td=document.createElement('td');td.textContent=text;if(kind)td.className=kind;return td};
     const rows=strategies.map(({name,profit})=>({name,profit,rate:yearlyReturn(profit,battery)}));
-    rows.push({name:`S&P 500, average of ${shares.average_years} years`,profit:needed.average,rate:shares.average,fact:true},{name:`${since}, in dollars`,rate:shares.dollars,fact:true},{name:`${since}, in kroner`,profit:needed.year,rate:shares.kroner,fact:true});
+    rows.push({name:`S&P 500, average of ${shares.average_years} years`,profit:needed.average,rate:shares.average,fact:true},{name:since,profit:needed.year,rate:shares.dollars,fact:true});
     $(id).replaceChildren(...rows.sort((a,b)=>(b.rate??-1)-(a.rate??-1)||(b.profit??0)-(a.profit??0)).map(({name,profit,rate,fact})=>{const line=document.createElement('tr');if(fact)line.className='fact';line.append(cell(name),cell(rate==null?'Below 0':percent(rate),rate==null?'less':!fact&&rate>shares.average?'best':''),cell(profit==null?'–':inMillions(profit),profit<0?'less':''));return line}));
     return rows.filter(({rate,fact})=>!fact&&rate>shares.average).length;
   }
@@ -87,7 +87,7 @@
       const {battery,shares}=market,days=data.book.length,now=data.now?'Five now':'All five',made=traded.total/days*365,mark=name=>`${titledFive(name,changes)}${name===inUse?' (in use)':''}`;
       const [best]=Object.entries(market.profit_a_year).filter(([name])=>name!=='All five'&&name!=='Five now').sort((a,b)=>b[1]-a[1]),rate=yearlyReturn(market.profit_a_year[now],battery);
       fillMarket('sharesRows',[...new Set([now,'All five',best[0]])].map(name=>({name:name===best[0]?`Best rule alone: ${titled(name)}`:mark(name),profit:market.profit_a_year[name]})),market);
-      $('sharesText').textContent=`A battery like this costs about ${Math.round(battery.price_dkk/1e6)} million DKK. The same money in the S&P 500 has grown ${percent(shares.average)} a year on average over ${shares.average_years} years, with dividends, and ${percent(shares.kroner)} this year in kroner. Over the whole of ${market.profit_from.slice(0,4)} so far, the five rules would have returned ${rate==null?'less than nothing':percent(rate)} a year. On the days in the graph, the battery made ${made>needed.average?'more':'less'} than it needs for an average year in shares: ${million(traded.total)} against ${million(needed.average/365*days)}.`;
+      $('sharesText').textContent=`A battery like this costs about ${Math.round(battery.price_dkk/1e6)} million DKK. The same money in the S&P 500 has grown ${percent(shares.average)} a year on average over ${shares.average_years} years, with dividends, and ${percent(shares.dollars)} this year. Over the whole of ${market.profit_from.slice(0,4)} so far, the five rules would have returned ${rate==null?'less than nothing':percent(rate)} a year. On the days in the graph, the battery made ${made>needed.average?'more':'less'} than it needs for an average year in shares: ${million(traded.total)} against ${million(needed.average/365*days)}.`;
     }
     const figure=(id,label,value)=>{$(`${id}Name`).textContent=label;const strong=$(id);strong.textContent=`${round(value)} DKK`;strong.className=value<0?'less':''};
     figure('lastDay',`Last day, ${short(data.last)}`,traded.last_day);figure('lastWeek',live.days<7?`Last 7 days, ${live.days} of them live`:'Last 7 days',traded.last_week);
