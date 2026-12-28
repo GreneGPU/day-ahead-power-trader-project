@@ -15,8 +15,9 @@ from datetime import date, timedelta
 import numpy as np
 import pandas as pd
 
-from .custom_strategy import prepare_custom_signals
-from .lab_presets import load_presets, preset_request
+from .custom_strategy import prepare_custom_signals, run_custom_strategy
+from .lab_presets import load_presets, preset_request, presets_for_setup
+from .prop_trading import PropConfig
 from .stages import DANISH
 from .trading import BatteryConfig, _simulate_battery_dispatch
 
@@ -128,6 +129,46 @@ def trade(days: list[str], forecast: pd.Series, gas: pd.Series, price: pd.Series
         real = price.reindex(day_times(day)).to_numpy(float)
         rows[day] = {name: profit(power, real) for name, power in done.items()}
     return pd.DataFrame.from_dict(rows, orient="index"), left
+
+
+def lab_results(days: list[str], forecast: pd.Series, gas: pd.Series, price: pd.Series, wind: pd.Series | None = None, imbalance: pd.Series | None = None) -> dict[str, pd.DataFrame]:
+    """DKK per day for the lab's ready-made rules on the daily model's forecasts, with the lab's own settings.
+
+    ``battery`` owns a battery. ``prop`` is the lab's trader, and needs ``imbalance``, the price that closes what is open
+    at the end of a day; it stops at the first day without one. Rules that need a demand forecast or the
+    transfer-learning model are left out, because the daily model has neither. Days without a forecast earn nothing.
+    """
+    times = day_times(days[0]).append([day_times(day) for day in days[1:]])
+    before = pd.date_range(times[0] - pd.Timedelta(hours=1), periods=4, freq="15min")
+    every = before.append(times)
+    local = every.tz_convert(DANISH).strftime("%Y-%m-%d")
+    guess = forecast.reindex(every).to_numpy(float) * DKK
+    frame = pd.DataFrame({"HourUTC": every, "Prediction_DKK": guess, "Hourly_Baseline_DKK": guess, "Actual_Price_DKK": price.reindex(every).to_numpy(float) * DKK,
+                          "gas_price_lag_96": gas.reindex(local).to_numpy(float)})
+    if wind is not None:
+        frame["Wind_Total_DayAhead_MW"] = wind.reindex(every.floor("h")).to_numpy(float)
+    complete = pd.Series(np.isfinite(guess)).groupby(local).transform("all").to_numpy()
+    use = complete & (every >= times[0])
+    covered = {"battery": days, "prop": []}
+    if imbalance is not None:
+        closing = pd.Series(imbalance.reindex(every).to_numpy(float) * DKK, local)
+        frame["Imbalance_Price_DKK"] = closing.to_numpy()
+        closing = closing[~closing.index.duplicated(keep="last")]  # the last quarter-hour of each day
+        covered["prop"] = [day for day in days if closing[:day].iloc[1:].notna().all()]
+    found = {"battery": {}, "prop": {}}
+    for setup, results in found.items():
+        rows = use & np.isin(local, covered[setup])
+        if not rows.any():
+            continue
+        for preset in presets_for_setup(setup):
+            needs = preset.get("formula", "")
+            if "demand" in needs or "forecast" in preset or ("wind" in needs and (wind is None or frame["Wind_Total_DayAhead_MW"][rows].isna().any())):
+                continue
+            request = preset_request(preset, setup)
+            signals = prepare_custom_signals(frame, request)[rows].reset_index(drop=True)
+            done = run_custom_strategy(signals, request, battery=BATTERY, prop=PropConfig())[0]
+            results[preset["name"]] = done["Cashflow"].groupby(local[rows]).sum().reindex(covered[setup], fill_value=0.0)
+    return {setup: pd.DataFrame(results) for setup, results in found.items()}
 
 
 def summary(daily: pd.Series) -> dict:

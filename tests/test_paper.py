@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "src")]
 
 from intraday_power_quant.note import REASONS, adjusted, day_rows, tomorrow, why, with_wind_and_sun  # noqa: E402
-from intraday_power_quant.paper import BATTERY, BOOK, DKK, EMPTY, FIRST_EFFICIENCY, STRATEGIES, TOGETHER, TRADED, change_strategy, day_times, follow, gas_known, orders, profit, strategy_on, trade  # noqa: E402
+from intraday_power_quant.paper import BATTERY, BOOK, DKK, EMPTY, FIRST_EFFICIENCY, STRATEGIES, TOGETHER, TRADED, change_strategy, day_times, follow, gas_known, lab_results, orders, profit, strategy_on, trade  # noqa: E402
 from intraday_power_quant.stages import DANISH  # noqa: E402
 
 PAPER, NOTES = ROOT / "public" / "data" / "paper", ROOT / "public" / "data" / "notes"
@@ -107,6 +107,23 @@ def test_a_change_of_strategy_starts_on_its_day_and_keeps_the_energy_in_the_batt
     assert level.min() > -1e-6 and level.max() < BATTERY.capacity_mwh + 1e-6 and level[-1] == pytest.approx(battery, abs=1e-6)
 
 
+def test_the_lab_results_match_the_paper_trading_and_the_trader_waits_for_the_imbalance_price():
+    price, days = prices(), ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04"]
+    gas, wind = pd.Series(28.0, days), pd.Series(1500.0, price.index[::4])
+    imbalance = price + 5
+    imbalance[day_times("2026-11-03")[-1]] = np.nan  # not out yet
+    found = lab_results(days, price, gas, price, wind, imbalance)
+    book = trade(days, price, gas, price)[0]
+    for name in BOOK:
+        np.testing.assert_allclose(found["battery"][name], book[name], atol=1e-6)
+    assert list(found["battery"].index) == days and list(found["prop"].index) == days[:2]
+    assert "Wind fade" in found["prop"] and "Residual demand" not in found["prop"] and "Below the hourly baseline" not in found["prop"]
+    without = lab_results(days, price, gas, price)
+    assert "Wind fade" not in without["battery"] and without["prop"].empty
+    missing = price[~price.index.isin(day_times(days[1]))]  # a day without a forecast earns nothing
+    assert (lab_results(days, missing, gas, price, wind, imbalance)["prop"].loc[days[1]] == 0).all()
+
+
 @pytest.mark.parametrize("clock, last_orders, first", [
     ("2026-12-28 09:00", "2026-12-28", "2026-12-29"),  # tomorrow's orders are not written yet
     ("2026-12-28 09:00", "2026-12-29", "2026-12-30"),  # they are
@@ -141,6 +158,13 @@ def test_the_published_accounts_add_up():
     assert board["live"]["days"] == (days >= board["live_from"]).sum()
     assert board["perfect_forecast"]["total"] > board["traded"]["total"]
     assert board["traded"]["last_day"] == board["book"][-1] and abs(board["traded"]["last_week"] - sum(board["book"][-7:])) <= 7
+
+
+def test_the_lab_note_agrees_with_the_paper_trading():
+    lab, board = (json.loads((PAPER / f"{name}.json").read_text(encoding="utf-8")) for name in ("lab", "summary"))
+    assert lab["first"] == board["first"] and lab["battery"]["last"] == board["last"] >= lab["prop"]["last"]
+    for name in BOOK:
+        assert lab["battery"]["rules"][name]["total"] == board["rules"][name]["total"]
 
 
 def table():

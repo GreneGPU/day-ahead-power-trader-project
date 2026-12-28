@@ -26,11 +26,11 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 
 from build_daily_test import HISTORY  # noqa: E402
 from collect_daily import read  # noqa: E402
-from intraday_power_quant.paper import BOOK, EFFICIENCY, TOGETHER, TRADED, day_times, follow, gas_known, orders, profit, strategy_on, summary, trade  # noqa: E402
+from intraday_power_quant.paper import BOOK, EFFICIENCY, TOGETHER, TRADED, day_times, follow, gas_known, lab_results, orders, profit, strategy_on, summary, trade  # noqa: E402
 from run_daily import AUCTION_CLOSES, FOLDER as FORECASTS, clock, saved, write  # noqa: E402
 
 FOLDER = ROOT / "public" / "data" / "paper"
-REPLAY, BOARD, LOG = FOLDER / "replay.json", FOLDER / "summary.json", FOLDER / "strategy.json"
+REPLAY, BOARD, LOG, LAB = (FOLDER / f"{name}.json" for name in ("replay", "summary", "strategy", "lab"))
 FIRST_DAY, FIRST_LIVE = "2026-10-24", "2026-12-25"  # orders have been saved before the auction since FIRST_LIVE
 
 
@@ -80,6 +80,19 @@ def place(now: pd.Timestamp, forecast: pd.Series, gas: pd.Series) -> None:
     print(f"Orders for {day}, {strategy}: {np.abs(trades).sum() / 4:.0f} MWh bought and sold")
 
 
+def lab(days: list[str], traded: dict, forecast: pd.Series, gas: pd.Series, price: pd.Series) -> dict:
+    """What each ready-made rule in the front page's lab has made up to now, for the note under it."""
+    own, imbalance = read("own"), read("imbalance")
+    found = lab_results(days, forecast, gas, price, None if own is None else own["wind"], None if imbalance is None else imbalance["imbalance"])
+    result = {"unit": "DKK", "first": days[0]}
+    for setup, daily in found.items():
+        if len(daily):
+            result[setup] = {"last": daily.index[-1], "days": len(daily), "rules": {name: {"total": round(float(daily[name].sum())), "losing_days": int((daily[name] < 0).sum())} for name in daily}}
+    for name, row in traded.items():  # the rules in the book have orders saved before the auction, so those count
+        result["battery"]["rules"][name] = {key: row[key] for key in ("total", "losing_days")}
+    return result
+
+
 def board(gas: pd.Series, price: pd.Series) -> dict:
     past, log = json.loads(REPLAY.read_text(encoding="utf-8")), changes()
     daily = pd.DataFrame(past["days"], day_range(past["first"], past["last"]), dtype=float)
@@ -114,6 +127,10 @@ def main() -> None:
     place(clock(), forecast, gas)
     result = board(gas, price)
     write(BOARD, result)
+    try:
+        write(LAB, lab(day_range(result["first"], result["last"]), result["rules"], forecast, gas, price))
+    except (KeyError, ValueError) as error:  # only a note in the lab, so the orders and accounts go on without it
+        print(f"::warning::the lab's results up to now were not updated: {error!r}")
     print(json.dumps({k: v for k, v in result.items() if k not in ("book", "naive")}))
 
 
