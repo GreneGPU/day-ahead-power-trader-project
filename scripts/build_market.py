@@ -12,8 +12,7 @@ import json
 
 import pandas as pd
 
-from build_paper import FOLDER
-from build_strategy_history import FIRST
+from build_paper import FOLDER, START
 from intraday_power_quant.paper import BATTERY
 from run_daily import write
 
@@ -40,7 +39,7 @@ def main() -> None:
     rates = pd.read_csv(f"{SOURCE}/exchange-rates/main/data/daily.csv")
     rates = rates[rates["Country"] == "Denmark"].set_index("Date")["Exchange rate"].astype(float)
     dollar = rates.groupby(rates.index.str[:7]).mean()
-    start = f"{pd.Period(FIRST[:7], 'M') - 1}"  # the month before the strategies' first day
+    start = f"{pd.Period(START[:7], 'M') - 1}"  # the month before the strategies' first day
     history = json.loads((FOLDER / "history.json").read_text(encoding="utf-8"))
     write(FOLDER / "market.json", {
         "profit_a_year": {name: round(sum(days) / len(days) * 365) for name, days in history["daily"].items()}, "profit_from": history["first"], "profit_to": history["last"],

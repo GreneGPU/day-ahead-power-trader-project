@@ -13,6 +13,7 @@ Which strategy the battery follows is in strategy.json, a log of every change. s
 """
 from __future__ import annotations
 
+from concurrent.futures import ProcessPoolExecutor
 from datetime import timedelta
 import json
 from pathlib import Path
@@ -31,11 +32,15 @@ from run_daily import AUCTION_CLOSES, FOLDER as FORECASTS, clock, saved, write  
 
 FOLDER = ROOT / "public" / "data" / "paper"
 REPLAY, BOARD, LOG, LAB = (FOLDER / f"{name}.json" for name in ("replay", "summary", "strategy", "lab"))
-FIRST_DAY, FIRST_LIVE = "2026-10-24", "2026-12-25"  # orders have been saved before the auction since FIRST_LIVE
+START, FIRST_DAY, FIRST_LIVE = "2026-01-01", "2026-10-24", "2026-12-25"  # orders have been saved before the auction since FIRST_LIVE
 
 
 def day_range(first: str, last: str) -> list[str]:
     return [f"{d:%Y-%m-%d}" for d in pd.date_range(first, last)]
+
+
+def day_before(day: str) -> str:
+    return f"{pd.Timestamp(day) - pd.Timedelta(days=1):%Y-%m-%d}"
 
 
 def forecasts() -> pd.Series:
@@ -54,7 +59,7 @@ def inputs() -> pd.DataFrame | None:
 
 
 def replay(forecast: pd.Series, gas: pd.Series, price: pd.Series) -> dict:
-    last = f"{pd.Timestamp(FIRST_LIVE) - pd.Timedelta(days=1):%Y-%m-%d}"
+    last = day_before(FIRST_LIVE)
     daily, left = trade(day_range(FIRST_DAY, last), forecast, gas, price)
     return {"unit": "DKK", "first": FIRST_DAY, "last": last, "days": {name: [round(v) for v in daily[name]] for name in daily}, "stored": {k: round(v, 4) for k, v in left.items()}}
 
@@ -89,7 +94,7 @@ def place(now: pd.Timestamp, forecast: pd.Series, gas: pd.Series) -> None:
     print(f"Orders for {day}, {strategy}: {np.abs(trades).sum() / 4:.0f} MWh bought and sold")
 
 
-def lab(days: list[str], traded: dict, forecast: pd.Series, gas: pd.Series, price: pd.Series) -> dict:
+def lab(days: list[str], daily: pd.DataFrame, forecast: pd.Series, gas: pd.Series, price: pd.Series) -> dict:
     """What each ready-made rule in the front page's lab has made up to now, for the note under it."""
     imbalance = read("imbalance")
     found = lab_results(days, forecast, gas, price, inputs(), None if imbalance is None else imbalance["imbalance"])
@@ -97,9 +102,8 @@ def lab(days: list[str], traded: dict, forecast: pd.Series, gas: pd.Series, pric
     for setup, daily in found.items():
         if len(daily):
             result[setup] = {"last": daily.index[-1], "days": len(daily), "rules": {name: {"total": round(float(daily[name].sum())), "losing_days": int((daily[name] < 0).sum())} for name in daily}}
-    for name, row in traded.items():  # the rules in the book have orders saved before the auction, so those count
-        if name not in BOOK:
-            continue
+    for name in BOOK:  # these have orders saved before the auction, so those count
+        row = summary(daily[name].loc[days])
         result["battery"]["rules"][name] = {key: row[key] for key in ("total", "losing_days")}
     return result
 
@@ -131,27 +135,39 @@ def others(days: list[str], gas: pd.Series, price: pd.Series) -> pd.DataFrame:
     return found
 
 
+def whole_year(gas: pd.Series, price: pd.Series) -> pd.DataFrame:
+    """DKK for each day since START, for every strategy and for the battery that trades. The days before FIRST_DAY are
+    worked out in the same way as the ones in replay.json, from forecasts made without later prices."""
+    earlier, since = day_range(START, day_before(FIRST_DAY)), accounts(price)
+    with ProcessPoolExecutor() as pool:
+        first = pool.submit(trade, earlier, forecasts(), gas, price)
+        added = [pool.submit(others, days, gas, price) for days in (earlier, list(since.index))]
+        before = first.result()[0]
+        before[TRADED] = before[strategy_on(START, changes())]
+        return pd.concat([before.join(added[0].result()), since.join(added[1].result())])
+
+
 def with_earlier_days(log: list[dict]) -> list[dict]:
     """The log, with the strategy the days before the live ones are shown with: the last change marked "earlier".
 
     Those days are worked out afterwards anyway. The live days always count as their saved orders say.
     """
     marked = [change for change in log if change.get("earlier")]
-    return [{**marked[-1], "first_day": FIRST_DAY}, *log] if marked else log
+    return [{**marked[-1], "first_day": START}, *log] if marked else log
 
 
-def board(gas: pd.Series, price: pd.Series) -> dict:
-    daily, log = accounts(price), changes()
-    daily = daily.join(others(list(daily.index), gas, price))
+def board(daily: pd.DataFrame, gas: pd.Series, price: pd.Series) -> dict:
+    daily, log = daily.copy(), changes()
     files = {file["day"] for file in order_files()}
     days = list(daily.index)
-    if with_earlier_days(log) != log:
-        log = with_earlier_days(log)
-        earlier = [day for day in days if day < FIRST_LIVE]
-        daily.loc[earlier, TRADED] = trade(earlier, forecasts(), gas, price, changes=log, inputs=inputs())[0][TRADED]
+    marked, log = log, with_earlier_days(log)
+    earlier = [day for day in days if day < FIRST_LIVE]
     # The same strategies with a naive forecast, and with one that is always right, on the same days.
-    naive = trade(days, price.shift(1, freq="D"), gas, price, changes=log, inputs=inputs())[0][TRADED]
-    right = trade(days, price, gas, price, changes=log, inputs=inputs())[0][TRADED]
+    with ProcessPoolExecutor() as pool:
+        shown, naive, right = [done.result()[0][TRADED] for done in [pool.submit(trade, span, forecast, gas, price, changes=log, inputs=inputs())
+                               for span, forecast in ((earlier, forecasts()), (days, price.shift(1, freq="D")), (days, price))]]
+    if log != marked:
+        daily.loc[earlier, TRADED] = shown
     live = daily[TRADED][daily.index >= FIRST_LIVE]
     results = {name: {**summary(daily[name]), "last_day": round(float(daily[name].iloc[-1])), "last_week": round(float(daily[name].iloc[-7:].sum()))} for name in daily}
     return {"unit": "DKK", "first": days[0], "last": days[-1], "live_from": FIRST_LIVE, "book": [round(v) for v in daily[TRADED]],
@@ -167,10 +183,11 @@ def main() -> None:
             raise SystemExit("Live orders follow from the replay, so it can no longer be changed.")
         write(REPLAY, replay(forecast, gas, price))
     place(clock(), forecast, gas)
-    result = board(gas, price)
+    daily = whole_year(gas, price)
+    result = board(daily, gas, price)
     write(BOARD, result)
     try:
-        write(LAB, lab(day_range(result["first"], result["last"]), result["rules"], forecast, gas, price))
+        write(LAB, lab(day_range(FIRST_DAY, result["last"]), daily, forecast, gas, price))
     except (KeyError, ValueError) as error:  # only a note in the lab, so the orders and accounts go on without it
         print(f"::warning::the lab's results up to now were not updated: {error!r}")
     print(json.dumps({k: v for k, v in result.items() if k not in ("book", "naive")}))
