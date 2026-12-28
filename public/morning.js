@@ -87,12 +87,29 @@
     draw();addEventListener('resize',draw);
   }
   // Opened from the paper trading part: every strategy since January, next to what the market was like.
-  function showCompare(data,changes){
+  // The yearly return on the battery's price: running costs are paid and it holds a little less every year until it is worn out.
+  function yearlyReturn(profit,{price_dkk:price,life_years:life,running,fade}){
+    const worth=rate=>{let sum=0;for(let year=1;year<=life;year++)sum+=(profit*(1-fade)**(year-1)-running*price)/(1+rate)**year;return sum-price};
+    if(worth(0)<=0)return null;let low=0,high=5;for(let i=0;i<60;i++){const middle=(low+high)/2;if(worth(middle)>0)low=middle;else high=middle}return low;
+  }
+  function profitNeeded(rate,battery){let low=0,high=battery.price_dkk;for(let i=0;i<60;i++){const middle=(low+high)/2;if((yearlyReturn(middle,battery)??0)<rate)low=middle;else high=middle}return high}
+  function showCompare(data,changes,market){
     const names=Object.keys(data.daily),short=day=>dayName(day,{day:'numeric',month:'long'}),full=day=>dayName(day,{day:'numeric',month:'long',year:'numeric'}),years=data.first.slice(0,4)===data.last.slice(0,4)?{}:{year:'numeric'};
     const inUse=inUseOn(data.last,changes),every=data.kinds[0].profit,ranked=[...names].sort((a,b)=>every[b]-every[a]);
     const cell=(text,kind,tag='td')=>{const item=document.createElement(tag);item.textContent=text;if(kind)item.className=kind;return item},row=cells=>{const line=document.createElement('tr');line.append(...cells);return line};
     const recent=data.kinds.slice(1).filter(kind=>kind.recent).sort((a,b)=>b.recent-a.recent),level=(now,usual)=>now>usual*1.15?'above':now<usual*.85?'below':'close to';
     $('compareText').textContent=`All ${names.filter(name=>name!=='All five'&&name!=='Five now').length} rules, and five of them together, each with the same battery and the daily model’s forecasts, from ${full(data.first)} to ${full(data.last)}. In the last 7 days the price was ${data.week.price} EUR/MWh on average, ${level(data.week.price,data.usual.price)} the usual ${data.usual.price}. It moved ${data.week.swing} within a day, ${level(data.week.swing,data.usual.swing)} the usual ${data.usual.swing}.${recent.length?` Of those 7 days, ${recent.slice(0,3).map(kind=>`${kind.recent} had ${kind.name.toLowerCase()}`).join(', ')}.`:''}`;
+    // Would the same money have done better in shares?
+    let needed=null;$('marketPart').hidden=$('neededKey').hidden=!market;
+    if(market){
+      const {battery,shares}=market,days=data.daily[names[0]].length,percent=value=>`${(value*100).toFixed(1).replace('-','−')}%`,inMillions=value=>(value/1e6).toFixed(1).replace('-','−');
+      needed=profitNeeded(shares.average,battery);
+      const rows=names.map(name=>{const profit=data.daily[name].reduce((a,b)=>a+b,0)/days*365;return {name:`${titledFive(name,changes)}${name===inUse?' (in use)':''}`,profit,rate:yearlyReturn(profit,battery)}});
+      const beat=rows.filter(({rate})=>rate>shares.average).length,sinceStart=`S&P 500 since ${dayName(data.first,{month:'long',year:'numeric'})}`;
+      rows.push({name:`S&P 500, average of ${shares.average_years} years`,profit:needed,rate:shares.average,shares:true},{name:`${sinceStart}, in dollars`,rate:shares.dollars,shares:true},{name:`${sinceStart}, in kroner`,rate:shares.kroner,shares:true});
+      $('marketText').textContent=`A battery like this costs about ${Math.round(battery.price_dkk/1e6)} million DKK. The same money in the S&P 500 has grown ${percent(shares.average)} a year on average over ${shares.average_years} years, with dividends. To match that, the battery must make about ${inMillions(needed)} million DKK in its first year. ${beat} of the ${rows.length-3} strategies did.`;
+      $('marketRows').replaceChildren(...rows.sort((a,b)=>(b.rate??-1)-(a.rate??-1)||(b.profit??0)-(a.profit??0)).map(({name,profit,rate,shares:fact})=>{const line=row([cell(name),cell(rate==null?'Below 0':percent(rate),rate==null?'less':!fact&&rate>shares.average?'best':''),cell(profit==null?'–':inMillions(profit),profit<0?'less':'')]);if(fact)line.className='fact';return line}));
+    }
     // One table: a column for each kind of market or month, a row for each strategy. A press on a column sorts by it.
     const table=(id,columns,facts,sorted)=>{
       const best=columns.map(column=>Math.max(...names.map(name=>column.profit[name]??-Infinity)));
@@ -110,7 +127,7 @@
     const draw=()=>{const all=Object.values(lines).flat(),step=nice(Math.max(...all)-Math.min(...all)),low=Math.floor(Math.min(...all)/step)*step,high=Math.ceil(Math.max(...all)/step)*step;
       const {c,y,left,width,height}=frame('compareChart',{low,high,step,write:v=>round(v/1e6)}),count=lines[inUse].length-1,x=i=>left+i/count*(width-left-4),line=(name,colour,size)=>path(c,lines[name].map((v,j)=>[x(j),y(v)]),colour,size);
       c.fillStyle='#9fa0a3';for(let m=0;;m+=width<560?3:1){const at=(Date.UTC(new Date(start).getUTCFullYear(),m,1)-start)/864e5;if(at>=count-8)break;c.textAlign=m?'center':'left';c.fillText(new Date(start+at*864e5).toLocaleDateString('en-GB',{timeZone:'UTC',month:'short'}),x(at),height-5)}
-      names.forEach(name=>line(name,'#4a4f59',1));line(inUse,'#f3f3ef',2);line(pick.value,'#7aa7e8',2.4)};
+      names.forEach(name=>line(name,'#4a4f59',1));line(inUse,'#f3f3ef',2);line(pick.value,'#7aa7e8',2.4);if(needed)path(c,[[x(0),y(0)],[x(count),y(needed/365*count)]],'#dda04f',1.5,[5,4])};
     $('compareInUse').textContent=`${titledFive(inUse,changes)} (in use)`;pick.addEventListener('change',draw);return draw;
   }
   const above=[];  // the parts higher up the page, which move this one down when they load
@@ -118,7 +135,7 @@
   compare.addEventListener('toggle',()=>{
     if(!compare.open)return;if(drawCompare){drawCompare();return}
     $('compareText').textContent='Loading…';
-    Promise.all([get('/data/paper/history.json'),get('/data/paper/strategy.json')]).then(([data,{changes}])=>{drawCompare=showCompare(data,changes);drawCompare();if(location.hash==='#compare')Promise.all(above).then(()=>compare.scrollIntoView())}).catch(()=>{$('compareText').textContent='The figures could not be loaded.'});
+    Promise.all([get('/data/paper/history.json'),get('/data/paper/strategy.json'),get('/data/paper/market.json').catch(()=>null)]).then(([data,{changes},market])=>{drawCompare=showCompare(data,changes,market);drawCompare();if(location.hash==='#compare')Promise.all(above).then(()=>compare.scrollIntoView())}).catch(()=>{$('compareText').textContent='The figures could not be loaded.'});
   });
   addEventListener('resize',()=>{if(compare.open&&drawCompare)drawCompare()});
   if(location.hash==='#compare')compare.open=true;
