@@ -4,7 +4,13 @@
   const get=url=>fetch(url).then(response=>{if(!response.ok)throw new Error(url);return response.json()});
   const dayName=(day,options={weekday:'long',day:'numeric',month:'long'})=>new Date(`${day}T00:00Z`).toLocaleDateString('en-GB',{timeZone:'UTC',...options});
   const signed=value=>`${value>0?'+':value<0?'−':''}${Math.abs(value).toFixed(0)}`,round=value=>whole.format(value).replace('-','−');
-  const titled=name=>name==='All five'?'Five rules together':name.replaceAll(' · ',', ');
+  const titled=name=>name==='All five'||name==='Five now'?'Five rules together':name.replaceAll(' · ',', ');
+  // The five that trade together can be swapped one by one. "All five" stays the first five, "Five now" is the newest five.
+  const shortDay=day=>dayName(day,{day:'numeric',month:'long'}),dayBefore=day=>new Date(Date.parse(day)-864e5).toISOString().slice(0,10);
+  const swaps=changes=>changes.filter(change=>change.rules),fiveOn=(day,changes)=>(swaps(changes).filter(change=>change.first_day<=day).at(-1)||swaps(changes)[0]).rules;
+  const inUseOn=(day,changes)=>{const {strategy}=changes.filter(change=>change.first_day<=day).at(-1)||changes[0],all=swaps(changes);return strategy==='All five'&&all.length>1&&all.at(-1).first_day<=day?'Five now':strategy};
+  const titledFive=(name,changes)=>{const all=swaps(changes);return all.length<2||!['All five','Five now'].includes(name)?titled(name):name==='All five'?`Five together, until ${shortDay(dayBefore(all[1].first_day))}`:`Five together, from ${shortDay(all.at(-1).first_day)}`};
+  const swapped=(change,changes)=>{const i=swaps(changes).indexOf(change);if(i<1)return null;const then=swaps(changes)[i-1].rules;return [change.rules.filter(rule=>!then.includes(rule)).map(titled).join(', '),then.filter(rule=>!change.rules.includes(rule)).map(titled).join(', ')]};
   const million=value=>`${(value/1e6).toFixed(1).replace('-','−')} million`;
   function frame(id,{low,high,step,write,left=44}){
     const canvas=$(id),box=canvas.getBoundingClientRect(),scale=devicePixelRatio||1,c=canvas.getContext('2d'),bottom=box.height-24,top=10;
@@ -53,20 +59,25 @@
   }
   function showPaper(data,changes){
     const live=data.live,{traded,together,yesterdays_prices:naive,perfect_forecast:right}=data,dayAt=i=>new Date(Date.parse(data.first)+i*864e5).toISOString().slice(0,10);
-    const begun=changes.filter(change=>change.first_day<=data.last),inUse=(begun.at(-1)||changes[0]).strategy,next=changes.at(-1);
+    const begun=changes.filter(change=>change.first_day<=data.last),following=(begun.at(-1)||changes[0]).strategy,inUse=inUseOn(data.last,changes),next=changes.at(-1),swap=swapped(next,changes);
     const short=day=>dayName(day,{day:'numeric',month:'long'}),best=Math.max(...data.book),bestDay=dayAt(data.book.indexOf(best));
     const result=value=>`${value<0?'a loss':'a profit'} of ${million(Math.abs(value))}`;
-    const named=name=>name==='All five'?'the five rules from the front page together':`the rule “${titled(name)}”`;
-    $('paperText').textContent=`A battery trades on paper with the model’s forecasts. It now follows ${named(inUse)}${next.first_day>data.last&&next.strategy!==inUse?`, and from ${short(next.first_day)} it follows ${named(next.strategy)}`:''}. From ${short(data.first)} to ${short(data.last)} the result is ${result(traded.total)} DKK. The best single day, ${short(bestDay)}, gave ${million(best)} of it. With yesterday’s prices as the forecast the result would have been ${million(naive.total)}, and with a perfect forecast ${million(right.total)}. From ${short(data.live_from)} the orders are saved before each auction. The days before that were worked out afterwards, from forecasts that had not seen the prices.`;
+    const named=name=>name==='All five'?'five rules together':`the rule “${titled(name)}”`;
+    $('paperText').textContent=`A battery trades on paper with the model’s forecasts. It now follows ${named(following)}${next.first_day>data.last?swap?`, and from ${short(next.first_day)} ${swap[0]} takes the place of ${swap[1]}`:next.strategy!==following?`, and from ${short(next.first_day)} it follows ${named(next.strategy)}`:'':''}. From ${short(data.first)} to ${short(data.last)} the result is ${result(traded.total)} DKK. The best single day, ${short(bestDay)}, gave ${million(best)} of it. With yesterday’s prices as the forecast the result would have been ${million(naive.total)}, and with a perfect forecast ${million(right.total)}. From ${short(data.live_from)} the orders are saved before each auction. The days before that were worked out afterwards, from forecasts that had not seen the prices.`;
     const figure=(id,label,value)=>{$(`${id}Name`).textContent=label;const strong=$(id);strong.textContent=`${round(value)} DKK`;strong.className=value<0?'less':''};
     figure('lastDay',`Last day, ${short(data.last)}`,traded.last_day);figure('lastWeek',live.days<7?`Last 7 days, ${live.days} of them live`:'Last 7 days',traded.last_week);
     figure('allTime',`All time, since ${short(data.first)}`,traded.total);figure('live',`Live, since ${short(data.live_from)}`,live.total);$('paperFigures').hidden=false;
     const cell=(text,kind)=>{const td=document.createElement('td');td.textContent=text;if(kind)td.className=kind;return td};
-    $('ruleRows').replaceChildren(...[['All five',together],...Object.entries(data.rules)].map(([name,r])=>{const row=document.createElement('tr'),money=value=>cell(round(value),value<0?'less':'');row.append(cell(`${titled(name)}${name===inUse?' (in use)':''}`),money(r.last_day),money(r.last_week),money(r.total),cell(round(r.per_day),r.per_day<0?'less':''),cell(String(r.losing_days)),cell(round(r.largest_drop)));return row}));
+    // The five that trade together today, and what is about to change.
+    const today=new Date().toLocaleDateString('en-CA',{timeZone:'Europe/Copenhagen'}),five=fiveOn(today,changes),coming=swaps(changes).at(-1),item=(name,when)=>{const li=document.createElement('li');li.textContent=titled(name);if(when){const small=document.createElement('small');small.textContent=when;li.append(small)}return li};
+    const soon=coming.first_day>today?coming.rules.filter(name=>!five.includes(name)):[];
+    $('five').replaceChildren(...five.map(name=>item(name,soon.length&&!coming.rules.includes(name)?`until ${short(dayBefore(coming.first_day))}`:'')),...soon.map(name=>item(name,`from ${short(coming.first_day)}`)));
+    const rules=Object.entries(data.rules),member=([name])=>five.includes(name);
+    $('ruleRows').replaceChildren(...[...(data.now?[['Five now',data.now]]:[]),['All five',together],...rules.filter(member),...rules.filter(rule=>!member(rule))].map(([name,r])=>{const row=document.createElement('tr'),money=value=>cell(round(value),value<0?'less':'');row.append(cell(`${titledFive(name,changes)}${name===inUse?' (in use)':''}`),money(r.last_day),money(r.last_week),money(r.total),cell(round(r.per_day),r.per_day<0?'less':''),cell(String(r.losing_days)),cell(round(r.largest_drop)));return row}));
     // Each change counts from its first day until the next one begins. The newest is on top.
     const at=day=>Math.round((Date.parse(day)-Date.parse(data.first))/864e5);
     $('changeRows').replaceChildren(...changes.map((change,i)=>{const row=document.createElement('tr'),results=data.book.slice(at(change.first_day),changes[i+1]?at(changes[i+1].first_day):undefined),total=results.reduce((a,b)=>a+b,0),waiting=change.first_day>data.last&&!(changes[i+1]?.first_day<=change.first_day);
-      row.append(cell(short(change.first_day)),cell(titled(change.strategy),'words'),cell(results.length?String(results.length):'–',results.length?'days':''),cell(results.length?round(total):waiting?'Not started':'Never used',results.length?total<0?'sum less':'sum':''),cell(change.note,'words'));return row}).reverse());
+      row.append(cell(short(change.first_day)),cell(titled(change.strategy),'words'),cell(results.length?String(results.length):'–',results.length?'days':''),cell(results.length?round(total):waiting?'Not started':'Never used',results.length?total<0?'sum less':'sum':''),cell([swapped(change,changes)&&`${swapped(change,changes)[0]} replaces ${swapped(change,changes)[1]}.`,change.note].filter(Boolean).join(' ')||'–','words'));return row}).reverse());
     const sum=values=>{let total=0;return [0,...values.map(v=>total+=v)]},book=sum(data.book),other=sum(data.naive),start=Date.parse(data.first),split=Math.round((Date.parse(data.live_from)-start)/864e5);
     const draw=()=>{const all=[...book,...other],step=nice(Math.max(...all)-Math.min(...all)),low=Math.floor(Math.min(...all)/step+.1)*step,high=Math.ceil(Math.max(...all)/step)*step;
       const {c,y,left,width,height}=frame('paperChart',{low,high,step,write:v=>(v/1e6).toFixed(step<1e6?1:0).replace('-','−')}),x=i=>left+i/(book.length-1)*(width-left-4);
@@ -78,29 +89,29 @@
   // Opened from the paper trading part: every strategy since January, next to what the market was like.
   function showCompare(data,changes){
     const names=Object.keys(data.daily),short=day=>dayName(day,{day:'numeric',month:'long'}),full=day=>dayName(day,{day:'numeric',month:'long',year:'numeric'}),years=data.first.slice(0,4)===data.last.slice(0,4)?{}:{year:'numeric'};
-    const inUse=(changes.filter(change=>change.first_day<=data.last).at(-1)||changes[0]).strategy,every=data.kinds[0].profit,ranked=[...names].sort((a,b)=>every[b]-every[a]);
+    const inUse=inUseOn(data.last,changes),every=data.kinds[0].profit,ranked=[...names].sort((a,b)=>every[b]-every[a]);
     const cell=(text,kind,tag='td')=>{const item=document.createElement(tag);item.textContent=text;if(kind)item.className=kind;return item},row=cells=>{const line=document.createElement('tr');line.append(...cells);return line};
     const recent=data.kinds.slice(1).filter(kind=>kind.recent).sort((a,b)=>b.recent-a.recent),level=(now,usual)=>now>usual*1.15?'above':now<usual*.85?'below':'close to';
-    $('compareText').textContent=`All ${names.length-1} rules, and five of them together, each with the same battery and the daily model’s forecasts, from ${full(data.first)} to ${full(data.last)}. In the last 7 days the price was ${data.week.price} EUR/MWh on average, ${level(data.week.price,data.usual.price)} the usual ${data.usual.price}. It moved ${data.week.swing} within a day, ${level(data.week.swing,data.usual.swing)} the usual ${data.usual.swing}.${recent.length?` Of those 7 days, ${recent.slice(0,3).map(kind=>`${kind.recent} had ${kind.name.toLowerCase()}`).join(', ')}.`:''}`;
+    $('compareText').textContent=`All ${names.filter(name=>name!=='All five'&&name!=='Five now').length} rules, and five of them together, each with the same battery and the daily model’s forecasts, from ${full(data.first)} to ${full(data.last)}. In the last 7 days the price was ${data.week.price} EUR/MWh on average, ${level(data.week.price,data.usual.price)} the usual ${data.usual.price}. It moved ${data.week.swing} within a day, ${level(data.week.swing,data.usual.swing)} the usual ${data.usual.swing}.${recent.length?` Of those 7 days, ${recent.slice(0,3).map(kind=>`${kind.recent} had ${kind.name.toLowerCase()}`).join(', ')}.`:''}`;
     // One table: a column for each kind of market or month, a row for each strategy. A press on a column sorts by it.
     const table=(id,columns,facts,sorted)=>{
       const best=columns.map(column=>Math.max(...names.map(name=>column.profit[name]??-Infinity)));
       const draw=chosen=>{
         $(`${id}Head`).replaceChildren(row([cell('Strategy','','th'),...columns.map((column,i)=>{const head=cell('','','th'),button=document.createElement('button');button.type='button';button.textContent=column.name;button.addEventListener('click',()=>{draw(i);$(`${id}Head`).querySelectorAll('button')[i].focus()});head.append(button);if(i===chosen)head.setAttribute('aria-sort','descending');if(column.means){const note=document.createElement('small');note.textContent=column.means;head.append(note)}return head})]));
         $(`${id}Rows`).replaceChildren(...facts.map(([name,key])=>{const line=row([cell(name),...columns.map(column=>cell(round(column[key])))]);line.className='fact';return line}),
-          ...[...names].sort((a,b)=>(columns[chosen].profit[b]??-Infinity)-(columns[chosen].profit[a]??-Infinity)).map(name=>row([cell(`${titled(name)}${name===inUse?' (in use)':''}`),...columns.map((column,i)=>{const value=column.profit[name];return cell(value==null?'–':round(value/1e3),value<0?'less':value===best[i]?'best':'')})])));
+          ...[...names].sort((a,b)=>(columns[chosen].profit[b]??-Infinity)-(columns[chosen].profit[a]??-Infinity)).map(name=>row([cell(`${titledFive(name,changes)}${name===inUse?' (in use)':''}`),...columns.map((column,i)=>{const value=column.profit[name];return cell(value==null?'–':round(value/1e3),value<0?'less':value===best[i]?'best':'')})])));
       };draw(sorted)};
     table('kind',data.kinds,[['Days','days'],['Of the last 7 days','recent']],0);
     const months=data.months.map(m=>({...m,name:dayName(`${m.month}-01`,{month:'short',...years})})).reverse();
     table('month',months,[['Price','price'],['Swing','swing'],['Highest price','top'],['Out of service, MW','out'],['Failures','failures']],0);
     $('compareLimits').textContent=`The first 12 rules’ limits were set on prices up to March and the model was chosen on prices up to June, so only the days from ${short(data.unseen_from)} are a fair test. The other six were added on 28 December. Their limits come from January to June, but I picked them from about 100 versions after seeing how they did on all the days, so their results look a little better than they should. A few extreme days can decide an average, and what worked in a kind of market before may not do so again.`;
-    const pick=$('compareWith');pick.replaceChildren(...ranked.filter(name=>name!==inUse).map(name=>new Option(titled(name),name)));
+    const pick=$('compareWith');pick.replaceChildren(...ranked.filter(name=>name!==inUse).map(name=>new Option(titledFive(name,changes),name)));
     const lines=Object.fromEntries(names.map(name=>{let total=0;return [name,[0,...data.daily[name].map(v=>total+=v)]]})),start=Date.parse(data.first);
     const draw=()=>{const all=Object.values(lines).flat(),step=nice(Math.max(...all)-Math.min(...all)),low=Math.floor(Math.min(...all)/step)*step,high=Math.ceil(Math.max(...all)/step)*step;
       const {c,y,left,width,height}=frame('compareChart',{low,high,step,write:v=>round(v/1e6)}),count=lines[inUse].length-1,x=i=>left+i/count*(width-left-4),line=(name,colour,size)=>path(c,lines[name].map((v,j)=>[x(j),y(v)]),colour,size);
       c.fillStyle='#9fa0a3';for(let m=0;;m+=width<560?3:1){const at=(Date.UTC(new Date(start).getUTCFullYear(),m,1)-start)/864e5;if(at>=count-8)break;c.textAlign=m?'center':'left';c.fillText(new Date(start+at*864e5).toLocaleDateString('en-GB',{timeZone:'UTC',month:'short'}),x(at),height-5)}
       names.forEach(name=>line(name,'#4a4f59',1));line(inUse,'#f3f3ef',2);line(pick.value,'#7aa7e8',2.4)};
-    $('compareInUse').textContent=`${titled(inUse)} (in use)`;pick.addEventListener('change',draw);return draw;
+    $('compareInUse').textContent=`${titledFive(inUse,changes)} (in use)`;pick.addEventListener('change',draw);return draw;
   }
   const above=[];  // the parts higher up the page, which move this one down when they load
   const compare=$('compare');let drawCompare=null;

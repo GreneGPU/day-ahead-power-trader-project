@@ -4,8 +4,9 @@ The orders for a day follow from the forecast made that morning and from what is
 down before the auction closes at 12:00. They take any price: the battery buys and sells what it ordered at whatever the
 auction sets, and is assumed to be too small to move the price.
 
-Every rule is followed on a battery of its own, and so are all five together. One more battery is the one that really
-trades. It does what the strategy in use says, and keeps the energy it holds when the strategy is changed.
+Every rule is followed on a battery of its own, and so are the first five together. One more battery is the one that
+really trades. It does what the strategy in use says, and keeps the energy it holds when the strategy is changed. The
+five that trade together can be swapped one by one: ``rules`` below is the five in use, and the log says from which day.
 """
 from __future__ import annotations
 
@@ -27,6 +28,7 @@ OTHERS = [preset["name"] for preset in load_presets() if preset["name"] not in B
 STRATEGIES = [TOGETHER, *BOOK, *OTHERS]  # what the trading battery can be told to follow
 LAB_DEMAND = 0.914  # the demand forecast the lab's limits were set on, against Energinet's settled consumption at the same hours
 TRADED = "Traded"
+NOW = "Five now"  # the five in use since the last swap, next to TOGETHER, which stays the first five so that old days compare
 EFFICIENCY = 0.85  # of a full round trip
 FIRST_EFFICIENCY = 0.90  # what live orders were made with before their files said so
 BATTERY = BatteryConfig(charge_efficiency=EFFICIENCY**0.5, discharge_efficiency=EFFICIENCY**0.5, capacity_mwh=100, power_mw=25, charge_fee_per_mwh=115.41, discharge_fee_per_mwh=10.71)  # the lab's own settings
@@ -90,8 +92,16 @@ def _wishes(name: str, frame: pd.DataFrame) -> tuple[np.ndarray, np.ndarray | No
     return signals["Requested_Action"].to_numpy(), power
 
 
-def orders(day: str, forecast: pd.Series, gas: float, stored: dict[str, float], efficiency: float = EFFICIENCY) -> tuple[dict[str, np.ndarray], dict[str, float]]:
-    """MW for every quarter-hour of the day, for each rule alone and for all five sharing one battery.
+def _share(powers: list[np.ndarray], stored: float, times: pd.DatetimeIndex, efficiency: float) -> tuple[np.ndarray, float]:
+    """One battery that does the average of what the rules do on their own."""
+    net = sum(powers) / len(powers)
+    return _run(np.where(net < 0, "charge", np.where(net > 0, "discharge", "hold")), stored, times, np.abs(net), efficiency)
+
+
+def orders(day: str, forecast: pd.Series, gas: float, stored: dict[str, float], efficiency: float = EFFICIENCY, rules: list[str] = BOOK, inputs: pd.DataFrame | None = None) -> tuple[dict[str, np.ndarray], dict[str, float]]:
+    """MW for every quarter-hour of the day, for each rule alone and for the first five sharing one battery.
+
+    Rules in use that are not among the first five are added. Their own battery is empty on the day they join.
 
     ``forecast`` is in EUR/MWh. It must cover the day; the hour before midnight is used if it is there.
     """
@@ -105,12 +115,14 @@ def orders(day: str, forecast: pd.Series, gas: float, stored: dict[str, float], 
     for name in BOOK:
         wishes = _wishes(name, frame)[0][4:]
         found[name], left[name] = _run(wishes, stored[name], times, efficiency=efficiency)
-    net = sum(found[name] for name in BOOK) / len(BOOK)
-    found[TOGETHER], left[TOGETHER] = _run(np.where(net < 0, "charge", np.where(net > 0, "discharge", "hold")), stored[TOGETHER], times, np.abs(net), efficiency)
+    found[TOGETHER], left[TOGETHER] = _share([found[name] for name in BOOK], stored[TOGETHER], times, efficiency)
+    for name in rules:
+        if name not in BOOK:
+            found[name], left[name] = follow(name, stored.get(name, 0.0), day, forecast, gas, stored, efficiency, inputs)
     return found, left
 
 
-def follow(strategy: str, battery: float, day: str, forecast: pd.Series, gas: float, stored: dict[str, float], efficiency: float = EFFICIENCY, inputs: pd.DataFrame | None = None) -> tuple[np.ndarray, float]:
+def follow(strategy: str, battery: float, day: str, forecast: pd.Series, gas: float, stored: dict[str, float], efficiency: float = EFFICIENCY, inputs: pd.DataFrame | None = None, rules: list[str] = BOOK) -> tuple[np.ndarray, float]:
     """MW for the battery that trades, which holds ``battery`` MWh when the day begins, and what is left in it."""
     if strategy in OTHERS:
         times = day_times(day)
@@ -119,6 +131,9 @@ def follow(strategy: str, battery: float, day: str, forecast: pd.Series, gas: fl
             raise ValueError(f"The forecast or the gas price for {day} is not complete.")
         wishes, power = _wishes(strategy, _frame(times, price, gas, inputs))
         return _run(wishes, battery, times, power, efficiency)
+    if strategy == TOGETHER and rules != BOOK:
+        done = orders(day, forecast, gas, stored, efficiency, rules, inputs)[0]
+        return _share([done[name] for name in rules], battery, day_times(day), efficiency)
     done, left = orders(day, forecast, gas, {**stored, strategy: battery}, efficiency)
     return done[strategy], left[strategy]
 
@@ -132,15 +147,33 @@ def strategy_on(day: str, changes: list[dict]) -> str:
     return strategy
 
 
-def change_strategy(changes: list[dict], strategy: str, note: str, now: pd.Timestamp, last_orders: str) -> list[dict]:
-    """The log with one more change, which begins on the first day that has no orders yet and can still get them."""
+def rules_on(day: str, changes: list[dict]) -> list[str]:
+    """The five that trade together on a day: those of the last change by then that names them."""
+    return next((change["rules"] for change in reversed(changes) if change["first_day"] <= day and "rules" in change), BOOK)
+
+
+def change_strategy(changes: list[dict], strategy: str, note: str, now: pd.Timestamp, last_orders: str, out: str = "", into: str = "") -> list[dict]:
+    """The log with one more change, which begins on the first day that has no orders yet and can still get them.
+
+    With ``out`` and ``into`` one of the five that trade together is swapped for another rule.
+    """
     if strategy not in STRATEGIES:
         raise ValueError(f"There is no strategy called {strategy}. Choose one of: {', '.join(STRATEGIES)}.")
-    if strategy == changes[-1]["strategy"]:
+    swap = {}
+    if out or into:
+        five = rules_on("9999", changes)
+        if strategy != TOGETHER:
+            raise ValueError(f"Rules can only be swapped with the strategy {TOGETHER}.")
+        if out not in five:
+            raise ValueError(f"{out or 'No rule'} cannot be taken out. The five are: {', '.join(five)}.")
+        if into in five or into not in [*BOOK, *OTHERS]:
+            raise ValueError(f"{into or 'No rule'} cannot be put in.")
+        swap = {"rules": [into if name == out else name for name in five]}
+    elif strategy == changes[-1]["strategy"]:
         raise ValueError(f"{strategy} is already the strategy in use, or the next one.")
     now = now.tz_convert(DANISH)
     first = max(now.date() + timedelta(days=1 if now.hour < AUCTION_CLOSES else 2), date.fromisoformat(last_orders) + timedelta(days=1))
-    return [*changes, {"made": now.tz_convert("UTC").strftime("%Y-%m-%dT%H:%M:%SZ"), "first_day": first.isoformat(), "strategy": strategy, "note": " ".join(note.split())[:200]}]
+    return [*changes, {"made": now.tz_convert("UTC").strftime("%Y-%m-%dT%H:%M:%SZ"), "first_day": first.isoformat(), "strategy": strategy, **swap, "note": " ".join(note.split())[:200]}]
 
 
 def profit(power: np.ndarray, price: np.ndarray) -> float:
@@ -167,15 +200,18 @@ def trade(days: list[str], forecast: pd.Series, gas: pd.Series, price: pd.Series
     battery = left[TOGETHER]
     for day in days:
         before = left
-        done, left = orders(day, forecast, float(gas[day]), before)
+        rules = rules_on(day, changes or [])
+        done, left = orders(day, forecast, float(gas[day]), before, rules=rules, inputs=inputs)
         if changes:
             strategy = strategy_on(day, changes)
-            if battery == before.get(strategy):  # it is in the same state as the rule on its own, so it does the same
+            if strategy == TOGETHER and rules != BOOK:
+                done[TRADED], battery = _share([done[name] for name in rules], battery, day_times(day), EFFICIENCY)
+            elif battery == before.get(strategy):  # it is in the same state as the rule on its own, so it does the same
                 done[TRADED], battery = done[strategy], left[strategy]
             else:
                 done[TRADED], battery = follow(strategy, battery, day, forecast, float(gas[day]), before, inputs=inputs)
         real = price.reindex(day_times(day)).to_numpy(float)
-        rows[day] = {name: profit(power, real) for name, power in done.items()}
+        rows[day] = {name: profit(power, real) for name, power in done.items() if name in EMPTY or name == TRADED}
     return pd.DataFrame.from_dict(rows, orient="index"), left
 
 

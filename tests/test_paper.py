@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "src")]
 
 from intraday_power_quant.note import REASONS, adjusted, day_rows, tomorrow, why, with_wind_and_sun  # noqa: E402
-from intraday_power_quant.paper import BATTERY, BOOK, DKK, EMPTY, FIRST_EFFICIENCY, OTHERS, STRATEGIES, TOGETHER, TRADED, change_strategy, day_times, expected_demand, follow, gas_known, lab_results, orders, profit, strategy_on, trade  # noqa: E402
+from intraday_power_quant.paper import BATTERY, BOOK, DKK, EMPTY, FIRST_EFFICIENCY, OTHERS, STRATEGIES, TOGETHER, TRADED, change_strategy, day_times, expected_demand, follow, gas_known, lab_results, orders, profit, rules_on, strategy_on, trade  # noqa: E402
 from intraday_power_quant.stages import DANISH  # noqa: E402
 
 PAPER, NOTES = ROOT / "public" / "data" / "paper", ROOT / "public" / "data" / "notes"
@@ -78,6 +78,8 @@ def test_saved_orders_were_made_in_time_from_the_published_forecast(path):
     before = [p for p in ORDERS if p.stem < path.stem]
     earlier = json.loads((before[-1] if before else PAPER / "replay.json").read_text(encoding="utf-8"))
     done, left = orders(path.stem, forecasts(), file["gas"], earlier["stored" if before else "live_start"], file.get("efficiency", FIRST_EFFICIENCY))
+    five = file.get("rules", BOOK)
+    assert five == rules_on(path.stem, LOG) and set(file["orders"]) == {TOGETHER, *BOOK, *five}
     for name, power in done.items():
         if name not in ("Power vs gas", TOGETHER):  # the gas price is rounded in the file
             np.testing.assert_allclose(file["orders"][name], power, atol=2e-3)
@@ -105,6 +107,34 @@ def test_a_change_of_strategy_starts_on_its_day_and_keeps_the_energy_in_the_batt
     assert profit(power, price.reindex(day_times(days[2]))) == pytest.approx(daily[TRADED].iloc[2])
     level = left["Forecast momentum"] + np.cumsum(np.where(power < 0, -power * BATTERY.charge_efficiency, -power / BATTERY.discharge_efficiency) / 4)
     assert level.min() > -1e-6 and level.max() < BATTERY.capacity_mwh + 1e-6 and level[-1] == pytest.approx(battery, abs=1e-6)
+
+
+def test_a_swap_of_one_of_the_five_starts_on_its_day_and_keeps_the_energy_in_the_battery():
+    price, days = prices(), ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04"]
+    gas, out, into = pd.Series(28.0, days), "Forecast momentum", "Wide-spread days only"
+    five = [into if name == out else name for name in BOOK]
+    log = [{"first_day": days[0], "strategy": TOGETHER}, {"first_day": days[2], "strategy": TOGETHER, "rules": five}]
+    assert rules_on(days[1], log) == BOOK and rules_on(days[2], log) == five
+    daily = trade(days, price, gas, price, changes=log)[0]
+    assert (daily[TRADED][:2] == daily[TOGETHER][:2]).all() and set(daily) == {*BOOK, TOGETHER, TRADED}
+    stored = dict(EMPTY)
+    for day in days[:2]:
+        stored = orders(day, price, 28.0, stored)[1]
+    battery = stored[TOGETHER]
+    for day in days[2:]:  # as the daily job does it, from what the day before saved
+        power, battery = follow(TOGETHER, battery, day, price, 28.0, stored, rules=five)
+        done, stored = orders(day, price, 28.0, stored, rules=five)
+        assert set(done) == {*BOOK, TOGETHER, into} and np.abs(power).max() <= BATTERY.power_mw + 1e-9
+        assert profit(power, price.reindex(day_times(day))) == pytest.approx(daily[TRADED][day])
+
+
+def test_only_a_rule_among_the_five_can_be_swapped_and_only_for_one_that_is_not():
+    now, start = pd.Timestamp("2026-12-28 09:00", tz=DANISH), [{"made": "", "first_day": "2026-12-25", "strategy": TOGETHER, "note": ""}]
+    log = change_strategy(start, TOGETHER, "", now, "2026-12-28", "Forecast momentum", "Wind fade")
+    assert log[-1]["rules"] == ["Wind fade" if name == "Forecast momentum" else name for name in BOOK] and rules_on("2026-12-28", log) == BOOK
+    for strategy, out, into in [(TOGETHER, "Forecast momentum", "Residual demand"), (TOGETHER, "Wind fade", "Power vs gas"), (TOGETHER, "Wind fade", ""), (TOGETHER, "", "Residual demand"), ("Wind fade", "Wind fade", "Residual demand"), (TOGETHER, "Wind fade", TOGETHER)]:
+        with pytest.raises(ValueError):
+            change_strategy(log, strategy, "", now, "2026-12-28", out, into)
 
 
 def hourly_inputs(price):
@@ -180,7 +210,8 @@ def test_the_log_of_changes_is_in_order_and_the_menu_on_github_has_every_strateg
         made = pd.Timestamp(change["made"]).tz_convert(DANISH)
         assert made < pd.Timestamp(change["first_day"], tz=DANISH) - pd.Timedelta(hours=12)
     menu = (ROOT / ".github" / "workflows" / "strategy.yml").read_text(encoding="utf-8")
-    assert [line.split('"')[1] for line in menu.splitlines() if line.strip().startswith('- "')] == STRATEGIES
+    assert [line.split('"')[1] for line in menu.splitlines() if line.strip().startswith('- "')] == [*STRATEGIES, *STRATEGIES[1:], *STRATEGIES[1:]]
+    assert all(len(set(change["rules"])) == 5 and set(change["rules"]) < set(STRATEGIES[1:]) for change in LOG if "rules" in change)
 
 
 def test_the_published_accounts_add_up():

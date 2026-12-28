@@ -26,7 +26,7 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 
 from build_daily_test import HISTORY  # noqa: E402
 from collect_daily import read  # noqa: E402
-from intraday_power_quant.paper import BOOK, EFFICIENCY, OTHERS, TOGETHER, TRADED, day_times, expected_demand, follow, gas_known, lab_results, orders, profit, strategy_on, summary, trade  # noqa: E402
+from intraday_power_quant.paper import BOOK, EFFICIENCY, NOW, OTHERS, TOGETHER, TRADED, day_times, expected_demand, follow, gas_known, lab_results, orders, profit, rules_on, strategy_on, summary, trade  # noqa: E402
 from run_daily import AUCTION_CLOSES, FOLDER as FORECASTS, clock, saved, write  # noqa: E402
 
 FOLDER = ROOT / "public" / "data" / "paper"
@@ -77,14 +77,15 @@ def place(now: pd.Timestamp, forecast: pd.Series, gas: pd.Series) -> None:
     stored = files[-1]["stored"] if files else json.loads(REPLAY.read_text(encoding="utf-8"))["live_start"]
     battery = files[-1].get("battery", stored[TOGETHER]) if files else stored[TOGETHER]
     strategy = strategy_on(day, changes())
-    done, left = orders(day, forecast, float(gas[day]), stored)
-    trades, battery = follow(strategy, battery, day, forecast, float(gas[day]), stored, inputs=inputs())
+    rules, known = rules_on(day, changes()), inputs()
+    done, left = orders(day, forecast, float(gas[day]), stored, rules=rules, inputs=known)
+    trades, battery = follow(strategy, battery, day, forecast, float(gas[day]), stored, inputs=known, rules=rules)
     made = clock()
     if made.date() != now.date() or made.hour >= AUCTION_CLOSES:
         return
     write(path, {"day": day, "made": made.tz_convert("UTC").strftime("%Y-%m-%dT%H:%M:%SZ"), "unit": "MW, selling is positive", "efficiency": EFFICIENCY, "gas": round(float(gas[day]), 2),
                  "orders": {name: [round(float(v), 3) for v in power] for name, power in done.items()}, "stored": {k: round(v, 4) for k, v in left.items()},
-                 "strategy": strategy, "trades": [round(float(v), 3) for v in trades], "battery": round(battery, 4)})
+                 "strategy": strategy, "rules": rules, "trades": [round(float(v), 3) for v in trades], "battery": round(battery, 4)})
     print(f"Orders for {day}, {strategy}: {np.abs(trades).sum() / 4:.0f} MWh bought and sold")
 
 
@@ -121,9 +122,13 @@ def accounts(price: pd.Series) -> pd.DataFrame:
 
 
 def others(days: list[str], gas: pd.Series, price: pd.Series) -> pd.DataFrame:
-    """The rules outside the book. Their orders are not saved, so all their days are worked out afterwards."""
-    found = lab_results(days, forecasts(), gas, price, inputs())["battery"]
-    return found[[name for name in OTHERS if name in found]]
+    """The rules outside the book, and the five in use if one has been swapped. All their days are worked out afterwards."""
+    forecast, known, five = forecasts(), inputs(), rules_on("9999", changes())
+    found = lab_results(days, forecast, gas, price, known)["battery"]
+    found = found[[name for name in OTHERS if name in found]]
+    if five != BOOK:
+        found[NOW] = trade(days, forecast, gas, price, changes=[{"first_day": days[0], "strategy": TOGETHER, "rules": five}], inputs=known)[0][TRADED]
+    return found
 
 
 def board(gas: pd.Series, price: pd.Series) -> dict:
@@ -137,7 +142,7 @@ def board(gas: pd.Series, price: pd.Series) -> dict:
     live = daily[TRADED][daily.index >= FIRST_LIVE]
     results = {name: {**summary(daily[name]), "last_day": round(float(daily[name].iloc[-1])), "last_week": round(float(daily[name].iloc[-7:].sum()))} for name in daily}
     return {"unit": "DKK", "first": days[0], "last": days[-1], "live_from": FIRST_LIVE, "book": [round(v) for v in daily[TRADED]],
-            "naive": [round(v) for v in naive], "traded": results[TRADED], "together": results[TOGETHER], "rules": {name: results[name] for name in [*BOOK, *OTHERS] if name in results}, "yesterdays_prices": summary(naive), "perfect_forecast": summary(right),
+            "naive": [round(v) for v in naive], "traded": results[TRADED], "together": results[TOGETHER], "now": results.get(NOW), "rules": {name: results[name] for name in [*BOOK, *OTHERS] if name in results}, "yesterdays_prices": summary(naive), "perfect_forecast": summary(right),
             "live": {"days": len(live), "without_orders": sum(day not in files for day in live.index), "total": round(float(live.sum()))}, "latest_orders": max(files, default=None)}
 
 
