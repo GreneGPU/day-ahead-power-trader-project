@@ -23,6 +23,12 @@ on:
           - "Residual demand"
           - "Wind fade"
           - "Below the hourly baseline"
+          - "Best plan for the forecast"
+          - "Two rounds a day"
+          - "200 DKK from the day’s average"
+          - "Dips and peaks"
+          - "Midday long, evening short"
+          - "Fixed prices · 500 / 900 DKK"
       take_out:
         description: "Swap one of the five that trade together: take out (needs All five above)"
         type: choice
@@ -41,6 +47,12 @@ on:
           - "Residual demand"
           - "Wind fade"
           - "Below the hourly baseline"
+          - "Best plan for the forecast"
+          - "Two rounds a day"
+          - "200 DKK from the day’s average"
+          - "Dips and peaks"
+          - "Midday long, evening short"
+          - "Fixed prices · 500 / 900 DKK"
       put_in:
         description: "and put in"
         type: choice
@@ -59,6 +71,12 @@ on:
           - "Residual demand"
           - "Wind fade"
           - "Below the hourly baseline"
+          - "Best plan for the forecast"
+          - "Two rounds a day"
+          - "200 DKK from the day’s average"
+          - "Dips and peaks"
+          - "Midday long, evening short"
+          - "Fixed prices · 500 / 900 DKK"
       reason:
         description: "Why (shown on the site, at most 200 characters)"
         type: string

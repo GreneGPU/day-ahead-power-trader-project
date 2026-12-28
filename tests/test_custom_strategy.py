@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.index import app
+from intraday_power_quant.trading import BatteryConfig
 from intraday_power_quant.custom_strategy import (
     CustomStrategyRequest, prepare_custom_signals, run_custom_strategy,
 )
@@ -344,3 +345,45 @@ def test_latest_prices_service_failure_is_explained(monkeypatch):
     response=client.get('/api/latest-dk1-prices')
     assert response.status_code == 502
     assert 'temporarily unavailable' in response.json()['detail']
+
+
+def test_the_best_plan_beats_the_other_rules_when_the_forecast_is_right_and_fits_the_battery():
+    from intraday_power_quant.custom_strategy import best_plan
+    from intraday_power_quant.lab_presets import load_presets, preset_request
+    times = pd.Series(pd.date_range('2026-02-01 23:00', periods=96 * 4, freq='15min', tz='UTC'))
+    price = pd.Series(700 - 450 * np.sin(np.arange(len(times)) / 96 * 2 * np.pi) + np.random.default_rng(4).normal(0, 60, len(times)))
+    frame = pd.DataFrame({'HourUTC': times, 'Prediction_DKK': price, 'Transfer_Residual_Prediction_DKK': price, 'Hourly_Baseline_DKK': price, 'Actual_Price_DKK': price})
+    profit = {}
+    for preset in load_presets():
+        if any(word in preset.get('formula', '') for word in ('wind', 'gas')):
+            continue
+        request = preset_request(preset, 'battery')
+        profit[preset['name']] = run_custom_strategy(prepare_custom_signals(frame, request), request)[1]['total_cashflow']
+    assert max(profit, key=profit.get) == 'Best plan for the forecast'
+    battery = request.battery
+    flat = pd.Series(700.0, index=price.index)
+    assert (best_plan(times, flat, BatteryConfig(**battery.model_dump())) == 0).all()  # nothing pays for the fees
+    price.iloc[100] = np.nan
+    plan = best_plan(times, price, BatteryConfig(**battery.model_dump()))
+    assert (plan.iloc[96:192] == 0).all() and set(plan) == {-1, 0, 1}
+    small = best_plan(times, price, BatteryConfig(**{**battery.model_dump(), 'capacity_mwh': 10}))
+    assert (small == -1).sum() < (plan == -1).sum()
+
+
+def test_half_day_rank_and_nearby_average_stay_within_the_danish_day():
+    from intraday_power_quant.custom_strategy import daily_forecast_features
+    times = pd.Series(pd.date_range('2026-01-01 23:00', periods=96 * 2, freq='15min', tz='UTC'))  # two Danish days
+    forecast = pd.Series(np.arange(192.0))
+    out, changed = (daily_forecast_features(times, f) for f in (forecast, forecast.where(forecast < 96, 5000)))
+    assert out['Forecast_Half_Day_Rank'].iloc[[0, 47, 48, 95]].tolist() == [0, 100, 0, 100]
+    assert out['Forecast_Daily_Mean'].iloc[0] == 47.5 and out['Forecast_Nearby_Mean'].iloc[[0, 48, 95]].tolist() == [12, 48, 83]
+    pd.testing.assert_frame_equal(out.iloc[:96], changed.iloc[:96])
+
+
+def test_midday_long_evening_short_trades_the_hours_it_says():
+    from intraday_power_quant.lab_presets import load_presets, preset_request
+    preset = next(p for p in load_presets() if p['name'] == 'Midday long, evening short')
+    times = pd.Series(pd.date_range('2026-01-01 23:00', periods=96, freq='15min', tz='UTC'))
+    frame = pd.DataFrame({'HourUTC': times, 'Prediction_DKK': 1.0, 'Hourly_Baseline_DKK': 1.0, 'Actual_Price_DKK': 1.0})
+    action = prepare_custom_signals(frame, preset_request(preset, 'battery'))['Requested_Action'].to_numpy()
+    assert (np.flatnonzero(action == 'charge') == np.arange(44, 64)).all() and (np.flatnonzero(action == 'discharge') == np.arange(68, 88)).all()

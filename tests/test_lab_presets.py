@@ -17,13 +17,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_presets_are_valid_lab_requests_and_the_lab_loads_the_same_file():
     presets = load_presets()
-    assert len(presets) == 12 and len({p["name"] for p in presets}) == 12
+    assert len(presets) == 18 and len({p["name"] for p in presets}) == 18
     for preset in presets:
         for setup in ("prop", "battery"):
             preset_request(preset, setup)  # validates against the lab's request schema
     script = (ROOT / "public" / "strategy-lab.js").read_text(encoding="utf-8")
     assert "fetch('/strategy-presets.json')" in script and not re.search(r"const presets\s*=\s*\[\s*\{", script)
-    assert len(presets_for_setup("battery")) == len(presets_for_setup("imbalance")) == 10  # no sizing presets
+    assert len(presets_for_setup("battery")) == len(presets_for_setup("imbalance")) == 16  # no sizing presets
 
 
 def test_prop_preset_matches_the_lab_backtest_with_the_same_costs():
