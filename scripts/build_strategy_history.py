@@ -11,8 +11,6 @@ from __future__ import annotations
 
 import json
 
-import pandas as pd
-
 from build_daily_test import FINAL
 from build_paper import FOLDER, TRADED, whole_year
 from collect_daily import read
