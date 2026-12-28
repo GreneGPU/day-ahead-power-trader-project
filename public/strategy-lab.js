@@ -19,7 +19,7 @@
   const presets = [];
   const shownName=name=>name.replaceAll(' · ',', ');
   // The rules offered first; the rest open with "Show all".
-  const featured=['Forecast momentum','Cheapest 20% / priciest 20%','Night long, evening short','Wind fade','Power vs gas','Residual demand'];
+  const featured=['Forecast momentum','Best plan for the forecast','Cheapest 20% / priciest 20%','Two rounds a day','Night long, evening short','Wind fade','Power vs gas','Residual demand'];
   function buildLibrary() {
     const list=el('strategyLibrary'), order=[...featured,...presets.map(p=>p.name).filter(name=>!featured.includes(name))];
     list.replaceChildren(...order.map((name,position)=>{

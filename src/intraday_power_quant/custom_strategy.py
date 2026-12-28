@@ -1,7 +1,10 @@
 """Bounded, declarative strategy rules over forecast-time inputs."""
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
+from functools import lru_cache
+import re
 from typing import Literal
 
 import numpy as np
@@ -11,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from .trading import BatteryConfig, _simulate_battery_dispatch
 from .prop_trading import PropConfig, simulate_prop_positions_with_eod_imbalance
 from .formulas import THESIS_FEATURES, evaluate_formula
+from .range_trading import plan_battery_day
 
 
 class StrictModel(BaseModel):
@@ -112,25 +116,56 @@ class CustomStrategyRequest(StrictModel):
 
 MARKET_TIMEZONE = "Europe/Copenhagen"
 DAILY_FORECAST_COLUMNS = {"forecast_rank": "Forecast_Daily_Rank", "forecast_z": "Forecast_Daily_Z",
-                          "forecast_spread": "Forecast_Daily_Spread", "hour": "Local_Hour"}
+                          "forecast_spread": "Forecast_Daily_Spread", "forecast_mean": "Forecast_Daily_Mean",
+                          "forecast_nearby": "Forecast_Nearby_Mean", "half_day_rank": "Forecast_Half_Day_Rank", "hour": "Local_Hour"}
+NEARBY = 49  # quarter-hours: six hours to each side, less at the ends of the day
 
 
 def daily_forecast_features(times: pd.Series, forecast: pd.Series) -> pd.DataFrame:
     """Shape of each delivery day's forecast curve, all known before the day-ahead auction.
 
-    forecast_rank is 0 for the day's cheapest forecast interval and 100 for the priciest.
+    forecast_rank is 0 for the day's cheapest forecast interval and 100 for the priciest. half_day_rank is the same
+    within the hours before noon or after it.
     """
     local = pd.to_datetime(times, utc=True).dt.tz_convert(MARKET_TIMEZONE)
     grouped = forecast.groupby(local.dt.date)
     count = grouped.transform("count")
     rank = (grouped.rank(method="average") - 1) / (count - 1).where(count > 1) * 100
     std = grouped.transform("std")
+    half = forecast.groupby([local.dt.date, local.dt.hour >= 12])
+    half_count = half.transform("count")
+    half_rank = (half.rank(method="average") - 1) / (half_count - 1).where(half_count > 1) * 100
     return pd.DataFrame({
         "Forecast_Daily_Rank": rank.fillna(50.0),
         "Forecast_Daily_Z": ((forecast - grouped.transform("mean")) / std.where(std > 0)).fillna(0.0),
         "Forecast_Daily_Spread": grouped.transform("max") - grouped.transform("min"),
+        "Forecast_Daily_Mean": grouped.transform("mean"),
+        "Forecast_Nearby_Mean": grouped.transform(lambda day: day.rolling(NEARBY, center=True, min_periods=1).mean()),
+        "Forecast_Half_Day_Rank": half_rank.fillna(50.0),
         "Local_Hour": local.dt.hour + local.dt.minute / 60,
     }, index=forecast.index)
+
+
+@lru_cache(maxsize=4096)
+def _plan_day(prices: tuple[float, ...], battery: BatteryConfig) -> tuple[int, ...]:
+    # Three levels for each quarter-hour of charging is as good as more, and a day cannot fill more than a day's charging.
+    charge = battery.power_mw * 0.25 * battery.charge_efficiency
+    battery = replace(battery, capacity_mwh=min(battery.capacity_mwh, charge * len(prices)))
+    bought, sold = plan_battery_day(np.array(prices), np.array(prices), battery, states=min(int(np.ceil(3 * battery.capacity_mwh / charge)) + 1, 121))
+    return tuple(int(v) for v in np.sign(sold) - np.sign(bought))
+
+
+def best_plan(times: pd.Series, forecast: pd.Series, battery: BatteryConfig) -> pd.Series:
+    """What the battery would do each day to earn the most if the forecast were right: -1 buys, 1 sells, 0 rests.
+
+    Each day starts and ends empty, and fees and losses are counted. Days with a gap in the forecast are left out.
+    """
+    day = pd.to_datetime(times, utc=True).dt.tz_convert(MARKET_TIMEZONE).dt.date
+    plan = pd.Series(0.0, index=forecast.index)
+    for _, prices in forecast.groupby(day):
+        if np.isfinite(prices).all():
+            plan[prices.index] = _plan_day(tuple(prices), battery)
+    return plan
 
 
 def size_multipliers(signal: pd.Series, request: CustomStrategyRequest) -> pd.Series:
@@ -160,6 +195,8 @@ def prepare_custom_signals(history: pd.DataFrame, request: CustomStrategyRequest
         for name, column in {"wind": "Wind_Total_DayAhead_MW", "solar": "Solar_DayAhead_MW", "demand": "load_fc", **{name: name for name in THESIS_FEATURES}}.items():
             if column in frame:
                 inputs[name] = frame[column]
+        if re.search(r"\bbest_plan\b", request.formula):
+            inputs["best_plan"] = best_plan(frame["HourUTC"], forecast, BatteryConfig(**request.battery.model_dump()))
         if request.fundamental_records:
             records = pd.DataFrame([row.model_dump() for row in request.fundamental_records])
             records["HourUTC"] = pd.to_datetime(records["HourUTC"], utc=True)

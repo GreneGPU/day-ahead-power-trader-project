@@ -15,7 +15,7 @@ from typing import Any
 
 import pandas as pd
 
-from .custom_strategy import CustomStrategyRequest, prepare_custom_signals, run_custom_strategy
+from .custom_strategy import CustomBattery, CustomStrategyRequest, prepare_custom_signals, run_custom_strategy
 from .imbalance_trading import simulate_imbalance_spread_positions
 from .prop_trading import PropConfig
 from .trading import BatteryConfig
@@ -76,12 +76,17 @@ def run_preset(
     battery: BatteryConfig,
     prop: PropConfig,
     forecast_col: str = "Prediction",
+    plan_for: BatteryConfig | None = None,
 ) -> pd.DataFrame:
     """Interval results of one preset over ``history`` with the benchmark's setup and costs.
 
     ``history`` must hold the deployment frame's ``*_DKK`` price columns: signals, prices and costs are all in DKK.
+    ``plan_for`` is the battery that a rule which plans ahead has in mind, if not ``battery``.
     """
     request = preset_request(preset, trading_setup, forecast_col)
+    if trading_setup == "battery":
+        known = {name: getattr(plan_for or battery, name) for name in CustomBattery.model_fields if name != "initial_soc_mwh"}
+        request = request.model_copy(update={"battery": CustomBattery(**known)})
     frame = prepare_custom_signals(history, request)
     if trading_setup == "battery":
         return run_custom_strategy(frame, request, battery=battery)[0]
@@ -109,7 +114,7 @@ def run_presets(
         preset["name"]: (
             preset,
             run_preset(history, preset, trading_setup, battery, prop, forecast_col),
-            run_preset(history, preset, trading_setup, no_fee_battery, no_fee_prop, forecast_col),
+            run_preset(history, preset, trading_setup, no_fee_battery, no_fee_prop, forecast_col, plan_for=battery),
         )
         for preset in presets_for_setup(trading_setup)
     }

@@ -268,7 +268,7 @@ def _benchmark_rows(payload: dict) -> list[dict]:
 
 
 def test_saved_comparisons_are_available_without_recalculation() -> None:
-    for setup, expected_count, lab_count in (("battery", 16, 10), ("prop", 12, 12), ("imbalance", 12, 10)):
+    for setup, expected_count, lab_count in (("battery", 16, 16), ("prop", 12, 18), ("imbalance", 12, 16)):
         response = client.get(f"/api/saved-comparison/{setup}")
         assert response.status_code == 200
         payload = response.json()
