@@ -79,9 +79,9 @@
     const short=day=>dayName(day,{day:'numeric',month:'long'}),best=Math.max(...data.book),bestDay=dayAt(data.book.indexOf(best));
     const result=value=>`${value<0?'a loss':'a profit'} of ${million(Math.abs(value))}`;
     const named=name=>name==='All five'?'five rules together':`the rule “${titled(name)}”`;
-    const mixed=changes.filter(change=>change.earlier).at(-1),needed=market&&toMatch(market);
+    const needed=market&&toMatch(market);
     $('paperText').textContent=`The trader here is a battery. It buys power when the model expects it to be cheap, and sells when it expects it to be expensive. It follows ${named(following)}${next.first_day>data.last&&next.strategy!==following?`, and from ${short(next.first_day)} ${named(next.strategy)}`:''}. From ${short(data.first)} to ${short(data.last)} the result is ${result(traded.total)} DKK. The best single day, ${short(bestDay)}, gave ${million(best)} of it. With yesterday’s prices as the forecast the result would have been ${million(naive.total)}, and with a perfect forecast ${million(right.total)}.`;
-    $('paperDays').textContent=`From ${short(data.live_from)} the orders are saved before each auction. The days before that were worked out afterwards, from forecasts that had not seen the prices.${mixed?' The rules were tested on the same days, so those days say less than the live ones.':''}`;
+    $('paperDays').textContent=`From ${short(data.live_from)} the orders are saved before each auction. The days before that were worked out afterwards, from forecasts that had not seen the prices.`;
     $('sharesPart').hidden=!market;for(const id of ['sharesKey','sharesYearKey'])$(id).hidden=!market;
     if(market){
       const {battery,shares}=market,days=data.book.length,now=data.now?'Five now':'All five',made=traded.total/days*365,mark=name=>`${titledFive(name,changes)}${name===inUse?' (in use)':''}`;
@@ -98,13 +98,12 @@
     const waiting=coming.first_day>today;
     $('fiveTitle').textContent=waiting?`The five in use from ${short(coming.first_day)}`:'The five in use now';
     $('five').replaceChildren(...(waiting?coming.rules:five).map(name=>item(name)));
-    $('fiveBefore').textContent=waiting?`Until then: ${five.map(titled).join('; ')}.`:'';
     const rules=Object.entries(data.rules),member=([name])=>five.includes(name);
     $('ruleRows').replaceChildren(...[...(data.now?[['Five now',data.now]]:[]),['All five',together],...rules.filter(member),...rules.filter(rule=>!member(rule))].map(([name,r])=>{const row=document.createElement('tr'),money=value=>cell(round(value),value<0?'less':'');row.append(cell(`${titledFive(name,changes)}${name===inUse?' (in use)':''}`),money(r.last_day),money(r.last_week),money(r.total),cell(round(r.per_day),r.per_day<0?'less':''),cell(String(r.losing_days)),cell(round(r.largest_drop)));return row}));
     // Each change counts from its first day until the next one begins. The newest is on top.
     const at=day=>Math.round((Date.parse(day)-Date.parse(data.first))/864e5);
     $('changeRows').replaceChildren(...changes.map((change,i)=>{const row=document.createElement('tr'),results=data.book.slice(at(change.first_day),changes[i+1]?at(changes[i+1].first_day):undefined),total=results.reduce((a,b)=>a+b,0),waiting=change.first_day>data.last&&!(changes[i+1]?.first_day<=change.first_day);
-      row.append(cell(short(change.first_day)),cell(titled(change.strategy),'words'),cell(results.length?String(results.length):'–',results.length?'days':''),cell(results.length?round(total):waiting?'Not started':'Never used',results.length?total<0?'sum less':'sum':''),cell([swapped(change,changes)&&`${swapped(change,changes)[0]} ${swapped(change,changes)[0].includes(' and ')?'replace':'replaces'} ${swapped(change,changes)[1]}.`,change.note].filter(Boolean).join(' ')||'–','words'));return row}).reverse());
+      row.append(cell(short(change.first_day)),cell(titled(change.strategy),'words'),cell(results.length?String(results.length):'–',results.length?'days':''),cell(results.length?round(total):waiting?'Not started':'Never used',results.length?total<0?'sum less':'sum':''),cell([swapped(change,changes)&&`${swapped(change,changes)[0]} ${swapped(change,changes)[0].includes(' and ')?'replace':'replaces'} ${swapped(change,changes)[1]}.`,change.note].filter(Boolean).join(' ')||'–','words'));return row}).filter((row,i)=>!changes[i].earlier).reverse());
     const sum=values=>{let total=0;return [0,...values.map(v=>total+=v)]},book=sum(data.book),other=sum(data.naive),start=Date.parse(data.first),split=Math.round((Date.parse(data.live_from)-start)/864e5);
     const draw=()=>{const all=[...book,...other,...(needed?[needed.average/365*(book.length-1),needed.year/365*(book.length-1)]:[])],step=nice(Math.max(...all)-Math.min(...all)),low=Math.floor(Math.min(...all)/step+.1)*step,high=Math.ceil(Math.max(...all)/step)*step;
       const {c,y,left,width,height}=frame('paperChart',{low,high,step,write:v=>(v/1e6).toFixed(step<1e6?1:0).replace('-','−')}),x=i=>left+i/(book.length-1)*(width-left-4);
