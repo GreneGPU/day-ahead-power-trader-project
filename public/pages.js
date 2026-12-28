@@ -33,10 +33,10 @@
         text:`Norway’s dams hold ${Math.abs(share)<.03?'about as much as usual':`${Math.round(Math.abs(share)*100)}% ${share<0?'less':'more'} than usual`} for the time of year. Danish power prices feel that through the cables.`};
     },
     morning:async()=>{
-      const {book,together,first,live_from:live}=await get('/data/paper/summary.json');let total=0;
-      const values=[0,...book.map(day=>total+=day)],sum=Math.abs(together.total)>=1e6?`${number(Math.abs(together.total)/1e6,1)} million`:number(Math.abs(together.total));
-      return {paths:[['#5fbf88',line(values,scale(...range(...values)))]],
-        text:`The model explains its forecast every morning and trades on it: ${sum} DKK ${together.total<0?'lost':'made'} on paper since ${date(first)}. The days before ${date(live)} were worked out afterwards.`};
+      const [{book,traded,first,live_from:live},{changes}]=await Promise.all([get('/data/paper/summary.json'),get('/data/paper/strategy.json')]);let total=0;
+      const values=[0,...book.map(day=>total+=day)],sum=Math.abs(traded.total)>=1e6?`${number(Math.abs(traded.total)/1e6,1)} million`:number(Math.abs(traded.total));
+      return {label:changes.every(change=>change.strategy==='All five')?'':'Paper profit, with the strategy in use each day',paths:[['#5fbf88',line(values,scale(...range(...values)))]],
+        text:`The model explains its forecast every morning and trades on it: ${sum} DKK ${traded.total<0?'lost':'made'} on paper since ${date(first)}. The days before ${date(live)} were worked out afterwards.`};
     },
     benchmarks:async()=>{
       const {rules,days}=await get('/data/range-trading.json'),values=rules.battery.map(rule=>rule.now.profit).sort((a,b)=>b-a),y=scale(...range(...values)),won=values.filter(value=>value>0).length;
@@ -45,13 +45,13 @@
     },
   };
 
-  const show=(cell,{paths,text})=>{
-    const svg=cell.querySelector('svg');
+  const show=(cell,{paths,text,label})=>{
+    const svg=cell.querySelector('svg'),small=cell.querySelector('small');if(label)small.textContent=label;
     for(const [colour,d,kind] of paths){
       const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',d);
       if(kind)path.setAttribute('class',kind);else path.style.setProperty('--c',colour);svg.append(path);
     }
-    cell.querySelector('small').hidden=false;cell.querySelector('p').textContent=text;
+    small.hidden=false;cell.querySelector('p').textContent=text;
   };
   // Most visitors never need this data, so it waits until the end of the page is near.
   const near=new IntersectionObserver(entries=>{

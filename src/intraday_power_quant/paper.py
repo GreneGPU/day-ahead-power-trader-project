@@ -3,10 +3,14 @@
 The orders for a day follow from the forecast made that morning and from what is in the battery, so they can be written
 down before the auction closes at 12:00. They take any price: the battery buys and sells what it ordered at whatever the
 auction sets, and is assumed to be too small to move the price.
+
+Every rule is followed on a battery of its own, and so are all five together. One more battery is the one that really
+trades. It does what the strategy in use says, and keeps the energy it holds when the strategy is changed.
 """
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import date, timedelta
 
 import numpy as np
 import pandas as pd
@@ -18,11 +22,14 @@ from .trading import BatteryConfig, _simulate_battery_dispatch
 
 BOOK = ["Cheapest 20% / priciest 20%", "Forecast momentum", "Night long, evening short", "Daily z-score reversion", "Power vs gas"]
 TOGETHER = "All five"
+STRATEGIES = [TOGETHER, *BOOK]  # what the trading battery can be told to follow
+TRADED = "Traded"
 EFFICIENCY = 0.85  # of a full round trip
 FIRST_EFFICIENCY = 0.90  # what live orders were made with before their files said so
 BATTERY = BatteryConfig(charge_efficiency=EFFICIENCY**0.5, discharge_efficiency=EFFICIENCY**0.5, capacity_mwh=100, power_mw=25, charge_fee_per_mwh=115.41, discharge_fee_per_mwh=10.71)  # the lab's own settings
 DKK = 7.46  # kroner for a euro; the krone is pegged and stays within a fraction of a percent of this
 GAS_DAYS = 3  # the newest gas price known in the morning is for the day before yesterday, three days before delivery
+AUCTION_CLOSES = 12  # o'clock, Danish time
 EMPTY = {name: 0.0 for name in [*BOOK, TOGETHER]}
 
 
@@ -61,6 +68,32 @@ def orders(day: str, forecast: pd.Series, gas: float, stored: dict[str, float], 
     return found, left
 
 
+def follow(strategy: str, battery: float, day: str, forecast: pd.Series, gas: float, stored: dict[str, float], efficiency: float = EFFICIENCY) -> tuple[np.ndarray, float]:
+    """MW for the battery that trades, which holds ``battery`` MWh when the day begins, and what is left in it."""
+    done, left = orders(day, forecast, gas, {**stored, strategy: battery}, efficiency)
+    return done[strategy], left[strategy]
+
+
+def strategy_on(day: str, changes: list[dict]) -> str:
+    """The strategy in use on a day. The last change that has begun by then counts; before the first one it is the first."""
+    begun = [change for change in changes if change["first_day"] <= day] or changes[:1]
+    strategy = begun[-1]["strategy"]
+    if strategy not in STRATEGIES:
+        raise ValueError(f"There is no strategy called {strategy}.")
+    return strategy
+
+
+def change_strategy(changes: list[dict], strategy: str, note: str, now: pd.Timestamp, last_orders: str) -> list[dict]:
+    """The log with one more change, which begins on the first day that has no orders yet and can still get them."""
+    if strategy not in STRATEGIES:
+        raise ValueError(f"There is no strategy called {strategy}. Choose one of: {', '.join(STRATEGIES)}.")
+    if strategy == changes[-1]["strategy"]:
+        raise ValueError(f"{strategy} is already the strategy in use, or the next one.")
+    now = now.tz_convert(DANISH)
+    first = max(now.date() + timedelta(days=1 if now.hour < AUCTION_CLOSES else 2), date.fromisoformat(last_orders) + timedelta(days=1))
+    return [*changes, {"made": now.tz_convert("UTC").strftime("%Y-%m-%dT%H:%M:%SZ"), "first_day": first.isoformat(), "strategy": strategy, "note": " ".join(note.split())[:200]}]
+
+
 def profit(power: np.ndarray, price: np.ndarray) -> float:
     """DKK for a day of orders at the auction's prices in EUR/MWh, after fees. Wear on the battery is not counted."""
     energy = np.asarray(power, float) / 4
@@ -76,11 +109,22 @@ def gas_known(gas: pd.Series) -> pd.Series:
     return daily.set_axis(daily.index.strftime("%Y-%m-%d"))
 
 
-def trade(days: list[str], forecast: pd.Series, gas: pd.Series, price: pd.Series, stored: dict[str, float] | None = None) -> tuple[pd.DataFrame, dict[str, float]]:
-    """Profit in DKK per day and rule, one day after the other. ``gas`` is by delivery day, see ``gas_known``."""
+def trade(days: list[str], forecast: pd.Series, gas: pd.Series, price: pd.Series, stored: dict[str, float] | None = None, changes: list[dict] | None = None) -> tuple[pd.DataFrame, dict[str, float]]:
+    """Profit in DKK per day and rule, one day after the other. ``gas`` is by delivery day, see ``gas_known``.
+
+    With ``changes`` there is one more column, for the battery that trades and follows the strategy in use on each day.
+    """
     left, rows = dict(stored or EMPTY), {}
+    battery = left[TOGETHER]
     for day in days:
-        done, left = orders(day, forecast, float(gas[day]), left)
+        before = left
+        done, left = orders(day, forecast, float(gas[day]), before)
+        if changes:
+            strategy = strategy_on(day, changes)
+            if battery == before[strategy]:  # it is in the same state as the rule on its own, so it does the same
+                done[TRADED], battery = done[strategy], left[strategy]
+            else:
+                done[TRADED], battery = follow(strategy, battery, day, forecast, float(gas[day]), before)
         real = price.reindex(day_times(day)).to_numpy(float)
         rows[day] = {name: profit(power, real) for name, power in done.items()}
     return pd.DataFrame.from_dict(rows, orient="index"), left

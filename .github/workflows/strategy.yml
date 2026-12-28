@@ -1,0 +1,53 @@
+# Run by hand to change which strategy the paper trading follows. Only people who can write to this repository can do it.
+# Orders already saved stand; the change begins on the first day without orders and is added to the log on the morning note.
+name: Change strategy
+
+on:
+  workflow_dispatch:
+    inputs:
+      strategy:
+        description: "Trade with"
+        type: choice
+        required: true
+        options:
+          - "All five"
+          - "Cheapest 20% / priciest 20%"
+          - "Forecast momentum"
+          - "Night long, evening short"
+          - "Daily z-score reversion"
+          - "Power vs gas"
+      reason:
+        description: "Why (shown on the site, at most 200 characters)"
+        type: string
+
+permissions:
+  contents: write
+
+# One at a time with the daily job, so that a day's orders and the log always agree.
+concurrency: daily
+
+jobs:
+  change:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: python -m pip install -e .
+      - env:
+          STRATEGY: ${{ inputs.strategy }}
+          REASON: ${{ inputs.reason }}
+        run: python scripts/change_strategy.py "$STRATEGY" "$REASON"
+      - name: Publish
+        run: |
+          git add public/data/paper/strategy.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Change the paper trading strategy"
+          git pull --rebase origin main
+          git push origin HEAD:main

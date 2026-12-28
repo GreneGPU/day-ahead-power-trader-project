@@ -11,11 +11,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "src")]
 
 from intraday_power_quant.note import REASONS, adjusted, day_rows, tomorrow, why, with_wind_and_sun  # noqa: E402
-from intraday_power_quant.paper import BATTERY, BOOK, DKK, EMPTY, FIRST_EFFICIENCY, TOGETHER, day_times, gas_known, orders, profit  # noqa: E402
+from intraday_power_quant.paper import BATTERY, BOOK, DKK, EMPTY, FIRST_EFFICIENCY, STRATEGIES, TOGETHER, TRADED, change_strategy, day_times, follow, gas_known, orders, profit, strategy_on, trade  # noqa: E402
 from intraday_power_quant.stages import DANISH  # noqa: E402
 
 PAPER, NOTES = ROOT / "public" / "data" / "paper", ROOT / "public" / "data" / "notes"
 ORDERS = sorted(PAPER.glob("20??-??-??.json"))
+LOG = json.loads((PAPER / "strategy.json").read_text(encoding="utf-8"))["changes"]
 
 
 def prices(days=4, seed=1):
@@ -80,6 +81,55 @@ def test_saved_orders_were_made_in_time_from_the_published_forecast(path):
     for name, power in done.items():
         if name not in ("Power vs gas", TOGETHER):  # the gas price is rounded in the file
             np.testing.assert_allclose(file["orders"][name], power, atol=2e-3)
+    if "trades" in file:
+        assert file["strategy"] == strategy_on(path.stem, LOG)
+        start = earlier.get("battery", earlier["stored"][TOGETHER])
+        trades, battery = follow(file["strategy"], start, path.stem, forecasts(), file["gas"], earlier["stored"], file["efficiency"])
+        if file["strategy"] not in ("Power vs gas", TOGETHER):
+            np.testing.assert_allclose(file["trades"], trades, atol=2e-3)
+            assert file["battery"] == pytest.approx(battery, abs=2e-3)
+    else:  # files from before the strategy could be changed
+        assert strategy_on(path.stem, LOG) == TOGETHER
+
+
+def test_a_change_of_strategy_starts_on_its_day_and_keeps_the_energy_in_the_battery():
+    price, days = prices(), ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04"]
+    gas, night = pd.Series(28.0, days), "Night long, evening short"
+    log = [{"first_day": days[0], "strategy": "Forecast momentum"}, {"first_day": days[2], "strategy": night}]
+    daily = trade(days, price, gas, price, changes=log)[0]
+    assert (daily[TRADED][:2] == daily["Forecast momentum"][:2]).all()
+    left = dict(EMPTY)
+    for day in days[:2]:
+        left = orders(day, price, 28.0, left)[1]
+    power, battery = follow(night, left["Forecast momentum"], days[2], price, 28.0, left)
+    assert profit(power, price.reindex(day_times(days[2]))) == pytest.approx(daily[TRADED].iloc[2])
+    level = left["Forecast momentum"] + np.cumsum(np.where(power < 0, -power * BATTERY.charge_efficiency, -power / BATTERY.discharge_efficiency) / 4)
+    assert level.min() > -1e-6 and level.max() < BATTERY.capacity_mwh + 1e-6 and level[-1] == pytest.approx(battery, abs=1e-6)
+
+
+@pytest.mark.parametrize("clock, last_orders, first", [
+    ("2026-12-28 09:00", "2026-12-28", "2026-12-29"),  # tomorrow's orders are not written yet
+    ("2026-12-28 09:00", "2026-12-29", "2026-12-30"),  # they are
+    ("2026-12-28 12:00", "2026-12-28", "2026-12-30"),  # they are not, but the auction is over
+])
+def test_a_change_never_reaches_orders_already_made(clock, last_orders, first):
+    start = [{"made": "", "first_day": "2026-12-25", "strategy": TOGETHER, "note": ""}]
+    log = change_strategy(start, "Power vs gas", "a\nreason", pd.Timestamp(clock, tz=DANISH), last_orders)
+    assert log[:1] == start and log[1]["first_day"] == first and log[1]["note"] == "a reason"
+    assert strategy_on("2026-12-28", log) == TOGETHER and strategy_on(first, log) == "Power vs gas"
+    for wrong in ("Power vs gas", "No such rule"):
+        with pytest.raises(ValueError):
+            change_strategy(log, wrong, "", pd.Timestamp(clock, tz=DANISH), last_orders)
+
+
+def test_the_log_of_changes_is_in_order_and_the_menu_on_github_has_every_strategy():
+    assert LOG[0]["first_day"] == "2026-12-25" and all(change["strategy"] in STRATEGIES for change in LOG)
+    assert LOG == sorted(LOG, key=lambda change: change["made"]) == sorted(LOG, key=lambda change: change["first_day"])
+    for change in LOG:
+        made = pd.Timestamp(change["made"]).tz_convert(DANISH)
+        assert made < pd.Timestamp(change["first_day"], tz=DANISH) - pd.Timedelta(hours=12)
+    menu = (ROOT / ".github" / "workflows" / "strategy.yml").read_text(encoding="utf-8")
+    assert [line.split('"')[1] for line in menu.splitlines() if line.strip().startswith('- "')] == STRATEGIES
 
 
 def test_the_published_accounts_add_up():
@@ -87,9 +137,10 @@ def test_the_published_accounts_add_up():
     days = pd.date_range(board["first"], board["last"])
     assert board["first"] == replay["first"] and len(board["book"]) == len(board["naive"]) == len(days)
     assert board["book"][:len(replay["days"][TOGETHER])] == replay["days"][TOGETHER]
-    assert abs(sum(board["book"]) - board["together"]["total"]) <= len(days) and set(board["rules"]) == set(BOOK)
+    assert abs(sum(board["book"]) - board["traded"]["total"]) <= len(days) and set(board["rules"]) == set(BOOK)
     assert board["live"]["days"] == (days >= board["live_from"]).sum()
-    assert board["perfect_forecast"]["total"] > board["together"]["total"]
+    assert board["perfect_forecast"]["total"] > board["traded"]["total"]
+    assert board["traded"]["last_day"] == board["book"][-1] and abs(board["traded"]["last_week"] - sum(board["book"][-7:])) <= 7
 
 
 def table():
