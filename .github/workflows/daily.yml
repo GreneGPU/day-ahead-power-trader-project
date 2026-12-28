@@ -46,6 +46,9 @@ jobs:
       # How each strategy did in different markets. Without the outage messages, yesterday's version stays.
       - run: python scripts/collect_outages.py 2024 && python scripts/build_strategy_history.py
         continue-on-error: true
+      # What the S&P 500 has done, to compare the strategies with. Without it, yesterday's version stays.
+      - run: python scripts/build_market.py
+        continue-on-error: true
       - run: python scripts/build_options.py
         continue-on-error: true
       - run: python scripts/build_note.py
