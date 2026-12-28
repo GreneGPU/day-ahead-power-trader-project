@@ -4,7 +4,7 @@
 
 Writes public/data/paper/market.json. The page works out each strategy's yearly return on the battery's price from it.
 Share prices and dividends are Robert Shiller's monthly figures (github.com/datasets/s-and-p-500), the dollar rate for the
-battery's price is the US central bank's (github.com/datasets/exchange-rates). The share returns are in dollars.
+battery's price is the US central bank's (github.com/datasets/exchange-rates). The share return is in dollars.
 """
 from __future__ import annotations
 
@@ -41,17 +41,11 @@ def main() -> None:
     rates = rates[rates["Country"] == "Denmark"].set_index("Date")["Exchange rate"].astype(float)
     dollar = rates.groupby(rates.index.str[:7]).mean()
     start = f"{pd.Period(FIRST[:7], 'M') - 1}"  # the month before the strategies' first day
-    last = shares.index[-1]
-    months = len(shares.loc[start:last]) - 1
-    growth = total_return(shares, start, last)
-    # Less than a year is given as it is, a longer time as an average year.
-    show = (lambda value: yearly(value, months)) if months > 12 else (lambda value: value - 1)
     history = json.loads((FOLDER / "history.json").read_text(encoding="utf-8"))
     write(FOLDER / "market.json", {
         "profit_a_year": {name: round(sum(days) / len(days) * 365) for name, days in history["daily"].items()}, "profit_from": history["first"], "profit_to": history["last"],
         "battery": {"price_dkk": round(USD_PER_KWH * BATTERY.capacity_mwh * 1000 * dollar[PRICED_IN], -5), "life_years": LIFE_YEARS, "running": RUNNING, "fade": FADE},
-        "shares": {"average": round(yearly(total_return(shares, f"{pd.Period(start, 'M') - 12 * AVERAGE_YEARS}", start), 12 * AVERAGE_YEARS), 4), "average_years": AVERAGE_YEARS,
-                   "since": start, "last": last, "dollars": round(show(growth), 4)}})
+        "shares": {"average": round(yearly(total_return(shares, f"{pd.Period(start, 'M') - 12 * AVERAGE_YEARS}", start), 12 * AVERAGE_YEARS), 4), "average_years": AVERAGE_YEARS}})
     print((FOLDER / "market.json").read_text(encoding="utf-8"))
 
 

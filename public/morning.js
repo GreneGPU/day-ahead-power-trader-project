@@ -64,12 +64,12 @@
   }
   function profitNeeded(rate,battery){let low=0,high=battery.price_dkk;for(let i=0;i<60;i++){const middle=(low+high)/2;if((yearlyReturn(middle,battery)??0)<rate)low=middle;else high=middle}return high}
   const percent=value=>`${(value*100).toFixed(1).replace('-','−')}%`,inMillions=value=>(value/1e6).toFixed(1).replace('-','−');
-  // What the battery must make in a year to do as well as its price in shares: in an average year, and this year.
-  const toMatch=({battery,shares})=>({average:profitNeeded(shares.average,battery),year:profitNeeded(shares.dollars,battery)});
+  // What the battery must make in a year to do as well as its price in shares in an average year.
+  const toMatch=({battery,shares})=>profitNeeded(shares.average,battery);
   function fillMarket(id,strategies,market){
-    const {battery,shares}=market,needed=toMatch(market),since=`S&P 500 since ${dayName(market.profit_from,{month:'long',year:'numeric'})}`,cell=(text,kind)=>{const td=document.createElement('td');td.textContent=text;if(kind)td.className=kind;return td};
+    const {battery,shares}=market,needed=toMatch(market),cell=(text,kind)=>{const td=document.createElement('td');td.textContent=text;if(kind)td.className=kind;return td};
     const rows=strategies.map(({name,profit})=>({name,profit,rate:yearlyReturn(profit,battery)}));
-    rows.push({name:`S&P 500, average of ${shares.average_years} years`,profit:needed.average,rate:shares.average,fact:true},{name:since,profit:needed.year,rate:shares.dollars,fact:true});
+    rows.push({name:`S&P 500, average of ${shares.average_years} years`,profit:needed,rate:shares.average,fact:true});
     $(id).replaceChildren(...rows.sort((a,b)=>(b.rate??-1)-(a.rate??-1)||(b.profit??0)-(a.profit??0)).map(({name,profit,rate,fact})=>{const line=document.createElement('tr');if(fact)line.className='fact';line.append(cell(name),cell(rate==null?'Below 0':percent(rate),rate==null?'less':!fact&&rate>shares.average?'best':''),cell(profit==null?'–':inMillions(profit),profit<0?'less':''));return line}));
     return rows.filter(({rate,fact})=>!fact&&rate>shares.average).length;
   }
@@ -82,12 +82,13 @@
     const needed=market&&toMatch(market);
     $('paperText').textContent=`The trader here is a battery. It buys power when the model expects it to be cheap, and sells when it expects it to be expensive. It follows ${named(following)}${next.first_day>data.last&&next.strategy!==following?`, and from ${short(next.first_day)} ${named(next.strategy)}`:''}. From ${short(data.first)} to ${short(data.last)} the result is ${result(traded.total)} DKK. The best single day, ${short(bestDay)}, gave ${million(best)} of it. With yesterday’s prices as the forecast the result would have been ${million(naive.total)}, and with a perfect forecast ${million(right.total)}.`;
     $('paperDays').textContent=`From ${short(data.live_from)} the orders are saved before each auction. The days before that were worked out afterwards, from forecasts that had not seen the prices.`;
-    $('sharesPart').hidden=!market;for(const id of ['sharesKey','sharesYearKey'])$(id).hidden=!market;
+    $('sharesPart').hidden=!market;$('sharesKey').hidden=!market;
     if(market){
       const {battery,shares}=market,days=data.book.length,now=data.now?'Five now':'All five',made=traded.total/days*365,mark=name=>`${titledFive(name,changes)}${name===inUse?' (in use)':''}`;
       const [best]=Object.entries(market.profit_a_year).filter(([name])=>name!=='All five'&&name!=='Five now').sort((a,b)=>b[1]-a[1]),rate=yearlyReturn(market.profit_a_year[now],battery);
       fillMarket('sharesRows',[...new Set([now,'All five',best[0]])].map(name=>({name:name===best[0]?`Best rule alone: ${titled(name)}`:mark(name),profit:market.profit_a_year[name]})),market);
-      $('sharesText').textContent=`A battery like this costs about ${Math.round(battery.price_dkk/1e6)} million DKK. The same money in the S&P 500 has grown ${percent(shares.average)} a year on average over ${shares.average_years} years, with dividends, and ${percent(shares.dollars)} this year. Over the whole of ${market.profit_from.slice(0,4)} so far, the five rules would have returned ${rate==null?'less than nothing':percent(rate)} a year. On the days in the graph, the battery made ${made>needed.average?'more':'less'} than it needs for an average year in shares: ${million(traded.total)} against ${million(needed.average/365*days)}.`;
+      $('sharesDays').textContent=`Since ${dayName(market.profit_from,{day:'numeric',month:'long',year:'numeric'})}`;
+      $('sharesText').textContent=`A battery like this costs about ${Math.round(battery.price_dkk/1e6)} million DKK. The same money in the S&P 500 has grown ${percent(shares.average)} a year on average over ${shares.average_years} years, with dividends. On the days from ${short(market.profit_from)} to ${short(market.profit_to)}, the five rules would have returned ${rate==null?'less than nothing':percent(rate)} a year${rate>shares.average?', which is more':', which is less'}. The graph above only starts on ${short(data.first)}. Since then the battery has made ${made>needed?'more':'less'} than an average year in shares: ${million(traded.total)} against ${million(needed/365*days)}.`;
     }
     const figure=(id,label,value)=>{$(`${id}Name`).textContent=label;const strong=$(id);strong.textContent=`${round(value)} DKK`;strong.className=value<0?'less':''};
     figure('lastDay',`Last day, ${short(data.last)}`,traded.last_day);figure('lastWeek',live.days<7?`Last 7 days, ${live.days} of them live`:'Last 7 days',traded.last_week);
@@ -105,10 +106,10 @@
     $('changeRows').replaceChildren(...changes.map((change,i)=>{const row=document.createElement('tr'),results=data.book.slice(at(change.first_day),changes[i+1]?at(changes[i+1].first_day):undefined),total=results.reduce((a,b)=>a+b,0),waiting=change.first_day>data.last&&!(changes[i+1]?.first_day<=change.first_day);
       row.append(cell(short(change.first_day)),cell(titled(change.strategy),'words'),cell(results.length?String(results.length):'–',results.length?'days':''),cell(results.length?round(total):waiting?'Not started':'Never used',results.length?total<0?'sum less':'sum':''),cell([swapped(change,changes)&&`${swapped(change,changes)[0]} ${swapped(change,changes)[0].includes(' and ')?'replace':'replaces'} ${swapped(change,changes)[1]}.`,change.note].filter(Boolean).join(' ')||'–','words'));return row}).filter((row,i)=>!changes[i].earlier).reverse());
     const sum=values=>{let total=0;return [0,...values.map(v=>total+=v)]},book=sum(data.book),other=sum(data.naive),start=Date.parse(data.first),split=Math.round((Date.parse(data.live_from)-start)/864e5);
-    const draw=()=>{const all=[...book,...other,...(needed?[needed.average/365*(book.length-1),needed.year/365*(book.length-1)]:[])],step=nice(Math.max(...all)-Math.min(...all)),low=Math.floor(Math.min(...all)/step+.1)*step,high=Math.ceil(Math.max(...all)/step)*step;
+    const draw=()=>{const all=[...book,...other,...(needed?[needed/365*(book.length-1)]:[])],step=nice(Math.max(...all)-Math.min(...all)),low=Math.floor(Math.min(...all)/step+.1)*step,high=Math.ceil(Math.max(...all)/step)*step;
       const {c,y,left,width,height}=frame('paperChart',{low,high,step,write:v=>(v/1e6).toFixed(step<1e6?1:0).replace('-','−')}),x=i=>left+i/(book.length-1)*(width-left-4);
       c.fillStyle='#9fa0a3';let free=left;const first=new Date(start);for(let m=0;;m++){const at=Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+m,1),i=(at-start)/864e5;if(i>=book.length-1)break;const label=new Date(at).toLocaleDateString('en-GB',{timeZone:'UTC',month:'short'}),half=c.measureText(label).width/2;if(x(i)-half>=free-half&&x(i)+half<width){c.textAlign=i?'center':'left';c.fillText(label,x(i),height-5);free=x(i)+half+24}}
-      if(needed){const end=book.length-1;path(c,[[x(0),y(0)],[x(end),y(needed.average/365*end)]],'#b79be0',1.5,[5,4]);path(c,[[x(0),y(0)],[x(end),y(needed.year/365*end)]],'#b79be0',1.5)}
+      if(needed){const end=book.length-1;path(c,[[x(0),y(0)],[x(end),y(needed/365*end)]],'#b79be0',1.5,[5,4])}
       path(c,other.map((v,i)=>[x(i),y(v)]),'#dda04f',1.5,[5,4]);path(c,book.slice(0,split+1).map((v,i)=>[x(i),y(v)]),'#9fa0a3');
       if(book.length>split+1){path(c,book.slice(split).map((v,i)=>[x(split+i),y(v)]),'#5fbf88',2.5);c.fillStyle='#5fbf88';c.beginPath();c.arc(x(book.length-1),y(book.at(-1)),3.5,0,7);c.fill()}};
     draw();addEventListener('resize',draw);
@@ -121,10 +122,10 @@
     const recent=data.kinds.slice(1).filter(kind=>kind.recent).sort((a,b)=>b.recent-a.recent),level=(now,usual)=>now>usual*1.15?'above':now<usual*.85?'below':'close to';
     $('compareText').textContent=`All ${names.filter(name=>name!=='All five'&&name!=='Five now').length} rules, and five of them together, each with the same battery and the daily model’s forecasts, from ${full(data.first)} to ${full(data.last)}. In the last 7 days the price was ${data.week.price} EUR/MWh on average, ${level(data.week.price,data.usual.price)} the usual ${data.usual.price}. It moved ${data.week.swing} within a day, ${level(data.week.swing,data.usual.swing)} the usual ${data.usual.swing}.${recent.length?` Of those 7 days, ${recent.slice(0,3).map(kind=>`${kind.recent} had ${kind.name.toLowerCase()}`).join(', ')}.`:''}`;
     // Would the same money have done better in shares?
-    const needed=market&&toMatch(market);$('marketPart').hidden=!market;for(const id of ['neededKey','neededYearKey'])$(id).hidden=!market;
+    const needed=market&&toMatch(market);$('marketPart').hidden=!market;$('neededKey').hidden=!market;
     if(market){
       const beat=fillMarket('marketRows',names.map(name=>({name:`${titledFive(name,changes)}${name===inUse?' (in use)':''}`,profit:data.daily[name].reduce((a,b)=>a+b,0)/data.daily[name].length*365})),market);
-      $('marketText').textContent=`To match the average year of the S&P 500, the battery must make about ${inMillions(needed.average)} million DKK in its first year. ${beat} of the ${names.length} strategies did.`;
+      $('marketText').textContent=`To match the average year of the S&P 500, the battery must make about ${inMillions(needed)} million DKK in its first year. ${beat} of the ${names.length} strategies did.`;
     }
     // One table: a column for each kind of market or month, a row for each strategy. A press on a column sorts by it.
     const table=(id,columns,facts,sorted)=>{
@@ -140,10 +141,10 @@
     $('compareLimits').textContent=`The first 12 rules’ limits were set on prices up to March and the model was chosen on prices up to June, so only the days from ${short(data.unseen_from)} are a fair test. The other six were added on 28 December. Their limits come from January to June, but they were picked from about 100 versions by their results on all the days, so their results look a little better than they should. A few extreme days can decide an average, and what worked in a kind of market before may not do so again.`;
     const pick=$('compareWith');pick.replaceChildren(...ranked.filter(name=>name!==inUse).map(name=>new Option(titledFive(name,changes),name)));
     const lines=Object.fromEntries(names.map(name=>{let total=0;return [name,[0,...data.daily[name].map(v=>total+=v)]]})),start=Date.parse(data.first);
-    const draw=()=>{const all=[...Object.values(lines).flat(),...(needed?[needed.year/365*lines[inUse].length]:[])],step=nice(Math.max(...all)-Math.min(...all)),low=Math.floor(Math.min(...all)/step)*step,high=Math.ceil(Math.max(...all)/step)*step;
+    const draw=()=>{const all=[...Object.values(lines).flat(),...(needed?[needed/365*lines[inUse].length]:[])],step=nice(Math.max(...all)-Math.min(...all)),low=Math.floor(Math.min(...all)/step)*step,high=Math.ceil(Math.max(...all)/step)*step;
       const {c,y,left,width,height}=frame('compareChart',{low,high,step,write:v=>round(v/1e6)}),count=lines[inUse].length-1,x=i=>left+i/count*(width-left-4),line=(name,colour,size)=>path(c,lines[name].map((v,j)=>[x(j),y(v)]),colour,size);
       c.fillStyle='#9fa0a3';for(let m=0;;m+=width<560?3:1){const at=(Date.UTC(new Date(start).getUTCFullYear(),m,1)-start)/864e5;if(at>=count-8)break;c.textAlign=m?'center':'left';c.fillText(new Date(start+at*864e5).toLocaleDateString('en-GB',{timeZone:'UTC',month:'short'}),x(at),height-5)}
-      names.forEach(name=>line(name,'#4a4f59',1));line(inUse,'#f3f3ef',2);line(pick.value,'#7aa7e8',2.4);if(needed){path(c,[[x(0),y(0)],[x(count),y(needed.average/365*count)]],'#b79be0',1.5,[5,4]);path(c,[[x(0),y(0)],[x(count),y(needed.year/365*count)]],'#b79be0',1.5)}};
+      names.forEach(name=>line(name,'#4a4f59',1));line(inUse,'#f3f3ef',2);line(pick.value,'#7aa7e8',2.4);if(needed){path(c,[[x(0),y(0)],[x(count),y(needed/365*count)]],'#b79be0',1.5,[5,4])}};
     $('compareInUse').textContent=`${titledFive(inUse,changes)} (in use)`;pick.addEventListener('change',draw);return draw;
   }
   const above=[];  // the parts higher up the page, which move this one down when they load
