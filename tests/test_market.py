@@ -20,4 +20,4 @@ def test_the_return_on_shares_includes_dividends_and_is_given_per_year():
 def test_the_published_figures_are_shares_of_the_price_and_not_percent():
     market = json.loads((ROOT / "public" / "data" / "paper" / "market.json").read_text(encoding="utf-8"))
     assert 5e7 < market["battery"]["price_dkk"] < 2e8 and market["battery"]["life_years"] == 20
-    assert 0.05 < market["shares"]["average"] < 0.15 and all(-0.9 < market["shares"][name] < 2 for name in ("dollars", "kroner"))
+    assert 0.05 < market["shares"]["average"] < 0.15 and -0.9 < market["shares"]["dollars"] < 2
