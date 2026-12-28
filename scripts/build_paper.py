@@ -26,7 +26,7 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 
 from build_daily_test import HISTORY  # noqa: E402
 from collect_daily import read  # noqa: E402
-from intraday_power_quant.paper import BOOK, EFFICIENCY, TOGETHER, TRADED, day_times, follow, gas_known, lab_results, orders, profit, strategy_on, summary, trade  # noqa: E402
+from intraday_power_quant.paper import BOOK, EFFICIENCY, OTHERS, TOGETHER, TRADED, day_times, expected_demand, follow, gas_known, lab_results, orders, profit, strategy_on, summary, trade  # noqa: E402
 from run_daily import AUCTION_CLOSES, FOLDER as FORECASTS, clock, saved, write  # noqa: E402
 
 FOLDER = ROOT / "public" / "data" / "paper"
@@ -43,6 +43,14 @@ def forecasts() -> pd.Series:
     test.index = pd.to_datetime(test.index, utc=True)
     live = saved(FORECASTS)["forecast"].astype(float)
     return pd.concat([test[~test.index.isin(live.index)], live]).sort_index()
+
+
+def inputs() -> pd.DataFrame | None:
+    """Wind and sun as forecast by the project, and the demand to expect, for the rules that look at them."""
+    own, measured = read("own"), read("measured")
+    if own is None or measured is None or "demand" not in measured:
+        return None
+    return own.assign(demand=expected_demand(measured["demand"], own.index))
 
 
 def replay(forecast: pd.Series, gas: pd.Series, price: pd.Series) -> dict:
@@ -70,7 +78,7 @@ def place(now: pd.Timestamp, forecast: pd.Series, gas: pd.Series) -> None:
     battery = files[-1].get("battery", stored[TOGETHER]) if files else stored[TOGETHER]
     strategy = strategy_on(day, changes())
     done, left = orders(day, forecast, float(gas[day]), stored)
-    trades, battery = follow(strategy, battery, day, forecast, float(gas[day]), stored)
+    trades, battery = follow(strategy, battery, day, forecast, float(gas[day]), stored, inputs=inputs())
     made = clock()
     if made.date() != now.date() or made.hour >= AUCTION_CLOSES:
         return
@@ -82,13 +90,15 @@ def place(now: pd.Timestamp, forecast: pd.Series, gas: pd.Series) -> None:
 
 def lab(days: list[str], traded: dict, forecast: pd.Series, gas: pd.Series, price: pd.Series) -> dict:
     """What each ready-made rule in the front page's lab has made up to now, for the note under it."""
-    own, imbalance = read("own"), read("imbalance")
-    found = lab_results(days, forecast, gas, price, None if own is None else own["wind"], None if imbalance is None else imbalance["imbalance"])
+    imbalance = read("imbalance")
+    found = lab_results(days, forecast, gas, price, inputs(), None if imbalance is None else imbalance["imbalance"])
     result = {"unit": "DKK", "first": days[0]}
     for setup, daily in found.items():
         if len(daily):
             result[setup] = {"last": daily.index[-1], "days": len(daily), "rules": {name: {"total": round(float(daily[name].sum())), "losing_days": int((daily[name] < 0).sum())} for name in daily}}
     for name, row in traded.items():  # the rules in the book have orders saved before the auction, so those count
+        if name not in BOOK:
+            continue
         result["battery"]["rules"][name] = {key: row[key] for key in ("total", "losing_days")}
     return result
 
@@ -110,17 +120,24 @@ def accounts(price: pd.Series) -> pd.DataFrame:
     return daily
 
 
+def others(days: list[str], gas: pd.Series, price: pd.Series) -> pd.DataFrame:
+    """The rules outside the book. Their orders are not saved, so all their days are worked out afterwards."""
+    found = lab_results(days, forecasts(), gas, price, inputs())["battery"]
+    return found[[name for name in OTHERS if name in found]]
+
+
 def board(gas: pd.Series, price: pd.Series) -> dict:
     daily, log = accounts(price), changes()
+    daily = daily.join(others(list(daily.index), gas, price))
     files = {file["day"] for file in order_files()}
     days = list(daily.index)
     # The same strategies with a naive forecast, and with one that is always right, on the same days.
-    naive = trade(days, price.shift(1, freq="D"), gas, price, changes=log)[0][TRADED]
-    right = trade(days, price, gas, price, changes=log)[0][TRADED]
+    naive = trade(days, price.shift(1, freq="D"), gas, price, changes=log, inputs=inputs())[0][TRADED]
+    right = trade(days, price, gas, price, changes=log, inputs=inputs())[0][TRADED]
     live = daily[TRADED][daily.index >= FIRST_LIVE]
     results = {name: {**summary(daily[name]), "last_day": round(float(daily[name].iloc[-1])), "last_week": round(float(daily[name].iloc[-7:].sum()))} for name in daily}
     return {"unit": "DKK", "first": days[0], "last": days[-1], "live_from": FIRST_LIVE, "book": [round(v) for v in daily[TRADED]],
-            "naive": [round(v) for v in naive], "traded": results[TRADED], "together": results[TOGETHER], "rules": {name: results[name] for name in BOOK}, "yesterdays_prices": summary(naive), "perfect_forecast": summary(right),
+            "naive": [round(v) for v in naive], "traded": results[TRADED], "together": results[TOGETHER], "rules": {name: results[name] for name in [*BOOK, *OTHERS] if name in results}, "yesterdays_prices": summary(naive), "perfect_forecast": summary(right),
             "live": {"days": len(live), "without_orders": sum(day not in files for day in live.index), "total": round(float(live.sum()))}, "latest_orders": max(files, default=None)}
 
 

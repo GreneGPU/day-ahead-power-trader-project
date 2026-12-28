@@ -44,12 +44,12 @@ def kinds(market: pd.DataFrame) -> dict[str, tuple[str, pd.Series]]:
         "Every day": ("", pd.Series(True, market.index)),
         "High prices": (f"Average above {high['price']:.0f}", market["price"] > high["price"]),
         "Low prices": (f"Average below {low['price']:.0f}", market["price"] < low["price"]),
-        "Large swings": (f"More than {high['swing']:.0f} between lowest and highest", market["swing"] > high["swing"]),
-        "Small swings": (f"Less than {low['swing']:.0f} between lowest and highest", market["swing"] < low["swing"]),
+        "Large swings": (f"Over {high['swing']:.0f} in a day", market["swing"] > high["swing"]),
+        "Small swings": (f"Under {low['swing']:.0f} in a day", market["swing"] < low["swing"]),
         "Price spikes": (f"A quarter-hour above {SPIKE}", market["top"] > SPIKE),
-        "Negative prices": ("At least a quarter-hour below zero", market["negative"] > 0),
-        "Much out of service": (f"More than {high['out']:,.0f} MW of cables and plants", market["out"] > high["out"]),
-        "Sudden failures": (f"A cable or plant lost at least {LARGE} MW without warning", market["failures"] > 0),
+        "Negative prices": ("A quarter-hour below zero", market["negative"] > 0),
+        "Much out of service": (f"Over {high['out']:,.0f} MW", market["out"] > high["out"]),
+        "Sudden failures": (f"At least {LARGE} MW lost without warning", market["failures"] > 0),
     }
 
 

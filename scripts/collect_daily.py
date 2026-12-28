@@ -101,11 +101,13 @@ def imbalance() -> pd.DataFrame:
 
 
 def measured() -> pd.DataFrame:
-    """Settled wind and sun output, which comes 9 to 15 days late. Only used to learn from."""
-    rows = energinet("ProductionConsumptionSettlement", start=since("measured", WEATHER_FROM), filter=json.dumps({"PriceArea": ["DK1"]}), columns=",".join(["HourUTC", *WIND, *SUN]))
+    """Settled wind and sun output and consumption, which come 9 to 15 days late. Only used to learn from, and to guess demand."""
+    old = read("measured")
+    start = since("measured", WEATHER_FROM) if old is not None and "demand" in old else WEATHER_FROM
+    rows = energinet("ProductionConsumptionSettlement", start=start, filter=json.dumps({"PriceArea": ["DK1"]}), columns=",".join(["HourUTC", *WIND, *SUN, "GrossConsumptionMWh"]))
     raw = pd.DataFrame(rows).set_index("HourUTC").astype(float)
     raw.index = pd.to_datetime(raw.index, utc=True)
-    return keep("measured", pd.DataFrame({"wind": raw[WIND].sum(axis=1, min_count=1), "sun": raw[SUN].sum(axis=1, min_count=1)}))
+    return keep("measured", pd.DataFrame({"wind": raw[WIND].sum(axis=1, min_count=1), "sun": raw[SUN].sum(axis=1, min_count=1), "demand": raw["GrossConsumptionMWh"]}))
 
 
 def weather(tomorrow: date) -> pd.DataFrame:

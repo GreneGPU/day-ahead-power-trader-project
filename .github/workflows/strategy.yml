@@ -16,6 +16,13 @@ on:
           - "Night long, evening short"
           - "Daily z-score reversion"
           - "Power vs gas"
+          - "20% / 20% · 2× in the extreme 5%"
+          - "20% / 20% · scaled up to 3×"
+          - "Extremes only · 10% / 10%"
+          - "Wide-spread days only"
+          - "Residual demand"
+          - "Wind fade"
+          - "Below the hourly baseline"
       reason:
         description: "Why (shown on the site, at most 200 characters)"
         type: string
