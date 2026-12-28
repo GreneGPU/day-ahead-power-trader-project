@@ -1,4 +1,4 @@
-"""Collect what the daily forecast needs: prices, gas, reservoirs, measured wind and sun, and weather forecasts.
+"""Collect what the daily forecast needs: prices, gas, reservoirs, imbalance prices, measured wind and sun, and weather forecasts.
 
     python scripts/collect_daily.py
 
@@ -92,6 +92,14 @@ def gas() -> pd.DataFrame:
     return keep("gas", table)
 
 
+def imbalance() -> pd.DataFrame:
+    """The price that settles what is still open at the end of a day, EUR/MWh. Out within the hour. Only for the lab's trader."""
+    rows = energinet("ImbalancePrice", start=since("imbalance", "2026-10-24"), filter=json.dumps({"PriceArea": ["DK1"]}), columns="TimeUTC,ImbalancePriceEUR")
+    table = pd.DataFrame(rows).set_axis(["time", "imbalance"], axis=1).dropna().set_index("time").astype(float)
+    table.index = pd.to_datetime(table.index, utc=True)
+    return keep("imbalance", table)
+
+
 def measured() -> pd.DataFrame:
     """Settled wind and sun output, which comes 9 to 15 days late. Only used to learn from."""
     rows = energinet("ProductionConsumptionSettlement", start=since("measured", WEATHER_FROM), filter=json.dumps({"PriceArea": ["DK1"]}), columns=",".join(["HourUTC", *WIND, *SUN]))
@@ -130,7 +138,7 @@ def reservoirs() -> pd.DataFrame:
 def main() -> None:
     FOLDER.mkdir(parents=True, exist_ok=True)
     tomorrow = pd.Timestamp.now(tz="Europe/Copenhagen").date() + timedelta(days=1)
-    jobs = {"prices": lambda: prices(tomorrow), "gas": gas, "measured": measured, "reservoirs": reservoirs, "weather": lambda: weather(tomorrow)}
+    jobs = {"prices": lambda: prices(tomorrow), "gas": gas, "imbalance": imbalance, "measured": measured, "reservoirs": reservoirs, "weather": lambda: weather(tomorrow)}
 
     def run(name: str) -> None:
         try:

@@ -129,6 +129,28 @@
     return `From ${from} to ${to} ${isBattery(run)?'the battery':'this rule'} would have ${total<0?'lost':'made'} ${format(Math.abs(total))} DKK on paper, `
       +(down?`losing money on ${down} of ${days.length} days.`:`with no losing days in ${days.length}.`);
   }
+  // How the same ready-made rule has done up to now, on the simpler daily model. Only with the settings the lab opens
+  // with, because the daily job works it out for those.
+  let since = null;
+  function showSince() {
+    const note=el('labSince'), r=result?.request, standard=id=>Number(el(id).defaultValue), near=(a,b)=>Math.abs(a-b)<1e-9;
+    note.hidden=true;
+    if(!since||!r)return;
+    const battery=r.trading_setup==='battery', b=r.battery, efficiency=battery&&b.charge_efficiency*b.discharge_efficiency*100;
+    if(battery?!(b.capacity_mwh===standard('labCapacity')&&b.power_mw===standard('labPower')&&near(efficiency,standard('labEfficiency'))&&b.charge_fee_per_mwh===standard('labChargeFee')&&b.discharge_fee_per_mwh===standard('labSellFee'))
+      :!(r.prop.position_size_mwh===standard('labPosition')&&r.prop.transaction_cost_dkk_per_mwh===standard('labCost')&&!r.prop.max_daily_loss_dkk))return;
+    const preset=presets.find(p=>r.signal===(p.signal||'formula')&&(r.signal!=='formula'||r.formula.trim()===p.formula)&&(r.signal!=='forecast_change'||r.lookback===p.lookback)
+      &&r.direction===p.direction&&r.lower===p.lower&&r.upper===p.upper&&r.forecast_col===(p.forecast||'Prediction')&&r.sizing===(battery?'fixed':p.sizing||'fixed')
+      &&(r.sizing==='fixed'||(r.outer_lower===p.outerLower&&r.outer_upper===p.outerUpper&&r.max_multiplier===p.maxSize)));
+    const found=since[battery?'battery':'prop'];
+    if(!preset||!found)return;
+    const day=value=>dateOnly.format(new Date(`${value}T12:00Z`)), own=found.rules[preset.name];
+    if(own)note.textContent=`And up to now: from ${day(since.first)} to ${day(found.last)} it would have ${own.total<0?'lost':'made'} ${format(Math.abs(own.total))} DKK, losing money on ${own.losing_days} of ${found.days} days. That uses the simpler model behind the daily forecast, so the two results are not directly comparable.`;
+    else if(preset.forecast||/demand/.test(preset.formula))note.textContent=`There is no result up to now for this rule. It needs ${preset.forecast?'the transfer-learning model':'a demand forecast'}, which the simpler daily model does not have.`;
+    else return;
+    note.hidden=false;
+  }
+  fetch('/data/paper/lab.json').then(response=>response.ok?response.json():null).then(data=>{since=data;showSince();}).catch(()=>{});
   // Chart windows double as reporting periods: rolling 24 hours, 7 days, or the whole test, ending at the replay time.
   const chartWindows=[['96','the last 24 hours'],['672','the last 7 days'],['all','the whole test']];
   function spanOf(key) {return key==='all'?Infinity:Number(key);}
@@ -366,7 +388,7 @@
     const prop=!isBattery(result), s=ReplayMath.stats(windowed,result.settings.prop.initial_capital_dkk);
     renderReplay();
     el('labResults').hidden=false; el('labResults').classList.remove('stale'); el('labExport').disabled=false;
-    el('labResultTitle').textContent=shownName(result.name); el('rangeLegend').hidden=el('rangeNote').hidden=!result.factors?.low?.some(Number.isFinite); el('labCaveat').textContent=isBattery(result)?caveats.battery:caveats.trader; el('labOutcome').textContent=outcome(result);
+    el('labResultTitle').textContent=shownName(result.name); el('rangeLegend').hidden=el('rangeNote').hidden=!result.factors?.low?.some(Number.isFinite); el('labCaveat').textContent=isBattery(result)?caveats.battery:caveats.trader; el('labOutcome').textContent=outcome(result); showSince();
     draw();
     // The detail sections only do their work while they are open.
     renderRobustness(); renderPortfolio();

@@ -50,13 +50,22 @@
     const cut=1-test.with_both/test.miss,parts=Object.entries(test.parts).sort((a,b)=>b[1]-a[1]);
     $('missTest').textContent=`Since July 2026 the miss was ${test.miss.toFixed(1)} EUR/MWh on average, and largest in the ${parts[0][0]} (${parts[0][1].toFixed(1)}). With Energinet’s wind and sun it would have been ${test.with_both.toFixed(1)}. ${cut>.05?`So better weather forecasts could remove about ${Math.round(cut*100)}% of it, and the rest is about how the price reacts.`:'So most of the miss is about how the price reacts, not about the weather.'}`;
   }
-  function showPaper(data){
-    const live=data.live,{together,yesterdays_prices:naive,perfect_forecast:right}=data;
-    const short=day=>dayName(day,{day:'numeric',month:'long'}),best=Math.max(...data.book),bestDay=new Date(Date.parse(data.first)+data.book.indexOf(best)*864e5).toISOString().slice(0,10);
+  function showPaper(data,changes){
+    const live=data.live,{traded,together,yesterdays_prices:naive,perfect_forecast:right}=data,dayAt=i=>new Date(Date.parse(data.first)+i*864e5).toISOString().slice(0,10);
+    const begun=changes.filter(change=>change.first_day<=data.last),inUse=(begun.at(-1)||changes[0]).strategy,next=changes.at(-1),titled=name=>name==='All five'?'All five together':name;
+    const short=day=>dayName(day,{day:'numeric',month:'long'}),best=Math.max(...data.book),bestDay=dayAt(data.book.indexOf(best));
     const result=value=>`${value<0?'a loss':'a profit'} of ${million(Math.abs(value))}`;
-    $('paperText').textContent=`The five rules from the front page trade a battery together on the model’s forecasts. From ${short(data.first)} to ${short(data.last)} the result is ${result(together.total)} DKK. The best single day, ${short(bestDay)}, gave ${million(best)} of it. With yesterday’s prices as the forecast the result would have been ${million(naive.total)}, and with a perfect forecast ${million(right.total)}. From ${short(data.live_from)} the orders are saved before each auction${live.days?`: ${round(live.total)} DKK over ${live.days} ${live.days===1?'day':'days'} so far`:''}. The days before that were worked out afterwards, from forecasts that had not seen the prices.`;
+    const named=name=>name==='All five'?'the five rules from the front page together':`the rule “${name}”`;
+    $('paperText').textContent=`A battery trades on paper with the model’s forecasts. It now follows ${named(inUse)}${next.first_day>data.last&&next.strategy!==inUse?`, and from ${short(next.first_day)} it follows ${named(next.strategy)}`:''}. From ${short(data.first)} to ${short(data.last)} the result is ${result(traded.total)} DKK. The best single day, ${short(bestDay)}, gave ${million(best)} of it. With yesterday’s prices as the forecast the result would have been ${million(naive.total)}, and with a perfect forecast ${million(right.total)}. From ${short(data.live_from)} the orders are saved before each auction. The days before that were worked out afterwards, from forecasts that had not seen the prices.`;
+    const figure=(id,label,value)=>{$(`${id}Name`).textContent=label;const strong=$(id);strong.textContent=`${round(value)} DKK`;strong.className=value<0?'less':''};
+    figure('lastDay',`Last day, ${short(data.last)}`,traded.last_day);figure('lastWeek',live.days<7?`Last 7 days, ${live.days} of them live`:'Last 7 days',traded.last_week);
+    figure('allTime',`All time, since ${short(data.first)}`,traded.total);figure('live',`Live, since ${short(data.live_from)}`,live.total);$('paperFigures').hidden=false;
     const cell=(text,kind)=>{const td=document.createElement('td');td.textContent=text;if(kind)td.className=kind;return td};
-    $('ruleRows').replaceChildren(...[['All five together',together],...Object.entries(data.rules)].map(([name,r])=>{const row=document.createElement('tr');row.append(cell(name),cell(round(r.total),r.total<0?'less':''),cell(round(r.per_day),r.per_day<0?'less':''),cell(String(r.losing_days)),cell(round(r.largest_drop)));return row}));
+    $('ruleRows').replaceChildren(...[['All five',together],...Object.entries(data.rules)].map(([name,r])=>{const row=document.createElement('tr'),money=value=>cell(round(value),value<0?'less':'');row.append(cell(`${titled(name)}${name===inUse?' (in use)':''}`),money(r.last_day),money(r.last_week),money(r.total),cell(round(r.per_day),r.per_day<0?'less':''),cell(String(r.losing_days)),cell(round(r.largest_drop)));return row}));
+    // Each change counts from its first day until the next one begins. The newest is on top.
+    const at=day=>Math.round((Date.parse(day)-Date.parse(data.first))/864e5);
+    $('changeRows').replaceChildren(...changes.map((change,i)=>{const row=document.createElement('tr'),results=data.book.slice(at(change.first_day),changes[i+1]?at(changes[i+1].first_day):undefined),total=results.reduce((a,b)=>a+b,0),waiting=change.first_day>data.last&&!(changes[i+1]?.first_day<=change.first_day);
+      row.append(cell(short(change.first_day)),cell(titled(change.strategy),'words'),cell(results.length?String(results.length):'–',results.length?'days':''),cell(results.length?round(total):waiting?'Not started':'Never used',results.length?total<0?'sum less':'sum':''),cell(change.note,'words'));return row}).reverse());
     const sum=values=>{let total=0;return [0,...values.map(v=>total+=v)]},book=sum(data.book),other=sum(data.naive),start=Date.parse(data.first),split=Math.round((Date.parse(data.live_from)-start)/864e5);
     const draw=()=>{const all=[...book,...other],step=nice(Math.max(...all)-Math.min(...all)),low=Math.floor(Math.min(...all)/step+.1)*step,high=Math.ceil(Math.max(...all)/step)*step;
       const {c,y,left,width,height}=frame('paperChart',{low,high,step,write:v=>(v/1e6).toFixed(step<1e6?1:0).replace('-','−')}),x=i=>left+i/(book.length-1)*(width-left-4);
@@ -83,5 +92,5 @@
     showDay(day,note,score.days.find(row=>row.day===latest));
   }).catch(()=>{$('dayText').textContent='The note could not be loaded. Reload the page to try again.'});
   Promise.all([misses,get('/data/notes/test.json')]).then(([{days},test])=>{if(days.length)showMiss(days.at(-1),test)}).catch(()=>{$('missText').textContent='The figures could not be loaded.'});
-  get('/data/paper/summary.json').then(showPaper).catch(()=>{$('paperText').textContent='The figures could not be loaded.'});
+  Promise.all([get('/data/paper/summary.json'),get('/data/paper/strategy.json')]).then(([data,{changes}])=>showPaper(data,changes)).catch(()=>{$('paperText').textContent='The figures could not be loaded.'});
 })();

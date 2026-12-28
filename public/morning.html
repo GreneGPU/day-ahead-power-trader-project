@@ -28,8 +28,11 @@
     canvas{display:block;width:100%;height:280px;margin-top:22px}
     .keys{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:10px;color:var(--muted);font-size:15px}.keys span{display:inline-flex;align-items:center;gap:7px}.keys i{width:16px;border-top:2px solid var(--c)}.keys .box{height:11px;border:0;background:var(--c)}.keys .dash{border-top-style:dashed}
     .effects{max-width:680px;margin:16px 0 0;padding:0;list-style:none}.effects li{display:grid;grid-template-columns:150px 1fr 52px;gap:14px;align-items:center;padding:6px 0}.effects i{position:relative;height:16px}.effects i::before{content:"";position:absolute;inset:-6px auto -6px 50%;border-left:1px solid var(--edge)}.effects i::after{content:"";position:absolute;inset:0 var(--r) 0 var(--l);border-radius:2px;background:var(--c)}.effects strong{color:var(--ink);text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
-    .rules{max-width:760px;margin-top:18px}.options{max-width:900px;margin-top:14px}.options .words{padding-left:28px;text-align:left}.rules .less,.options .less{color:var(--sell)}.body p+p{margin-top:12px}
-    @media (max-width:640px){.page-head{padding-top:20px}canvas{height:250px}.figures{gap:12px 32px}.effects li{grid-template-columns:104px 1fr 40px;gap:10px}}
+    .rules{max-width:900px;margin-top:14px}.changes{max-width:900px;margin-top:14px}.changes .words{padding-left:28px;text-align:left}.changes td.words:last-child{min-width:260px;white-space:normal}.options{max-width:900px;margin-top:14px}.options .words{padding-left:28px;text-align:left}.rules .less,.changes .less,.figures .less,.options .less{color:var(--sell)}.body p+p{margin-top:12px}
+    @media (max-width:640px){.page-head{padding-top:20px}canvas{height:250px}.figures{gap:12px 32px}.effects li{grid-template-columns:104px 1fr 40px;gap:10px}
+      #paperFigures{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px}#paperFigures strong{font-size:20px}#paperFigures span{font-size:14px}
+      .changes table,.changes tbody{display:block}.changes thead{display:none}.changes tr{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:10px 0;border-bottom:1px solid var(--line)}.changes td,.changes .words{padding:2px 0;border:0}
+      .changes td:nth-child(2){grid-area:2/1}.changes td:nth-child(3){grid-area:2/2}.changes .days::before{content:"Days: "}.changes td:nth-child(4){grid-area:1/2}.changes .sum::before{content:"Profit, DKK: "}.changes td.words:last-child{grid-column:1/3;min-width:0;color:var(--text)}}
   </style>
 </head>
 <body>
@@ -83,10 +86,19 @@
   <section class="part band" id="paper" aria-labelledby="paper-title">
     <h2 id="paper-title">Paper trading</h2>
     <p id="paperText"></p>
-    <canvas id="paperChart" role="img" aria-label="Profit over time of the five rules together, in millions of kroner"></canvas>
-    <div class="keys" aria-hidden="true"><span><i style="--c:#9fa0a3"></i>Worked out afterwards, million DKK</span><span><i style="--c:#5fbf88"></i>Live, saved before the auction</span><span><i class="dash" style="--c:#dda04f"></i>Same rules, using yesterday&#8217;s prices</span></div>
-    <div class="table-wrap rules"><table><thead><tr><th>Rule</th><th>Profit, DKK</th><th>A day</th><th>Losing days</th><th>Largest drop</th></tr></thead><tbody id="ruleRows"></tbody></table></div>
+    <div class="figures" id="paperFigures" hidden>
+      <div><span id="lastDayName">Last day</span><strong id="lastDay"></strong></div>
+      <div><span id="lastWeekName">Last 7 days</span><strong id="lastWeek"></strong></div>
+      <div><span id="allTimeName">All time</span><strong id="allTime"></strong></div>
+      <div><span id="liveName">Live</span><strong id="live"></strong></div>
+    </div>
+    <canvas id="paperChart" role="img" aria-label="Profit over time of the paper trading, in millions of kroner"></canvas>
+    <div class="keys" aria-hidden="true"><span><i style="--c:#9fa0a3"></i>Worked out afterwards, million DKK</span><span><i style="--c:#5fbf88"></i>Live, saved before the auction</span><span><i class="dash" style="--c:#dda04f"></i>Same strategy, using yesterday&#8217;s prices</span></div>
+    <h3 id="rulesTitle">Every strategy on the same days</h3>
+    <div class="table-wrap rules"><table aria-labelledby="rulesTitle"><thead><tr><th>Profit, DKK</th><th>Last day</th><th>Last 7 days</th><th>All time</th><th>A day</th><th>Losing days</th><th>Largest drop</th></tr></thead><tbody id="ruleRows"></tbody></table></div>
     <p class="note" style="margin-top:12px;max-width:80ch">Each rule alone has the full battery. All five together share one. Fees are paid, wear on the battery is not counted.</p>
+    <h3 id="changesTitle">What has been changed</h3>
+    <div class="table-wrap changes"><table aria-labelledby="changesTitle"><thead><tr><th>From</th><th class="words">Strategy</th><th>Days</th><th>Profit, DKK</th><th class="words">Why</th></tr></thead><tbody id="changeRows"></tbody></table></div>
   </section>
 
   <section class="part band" id="options" aria-labelledby="options-title">
@@ -110,6 +122,7 @@
     <p>The trader is a battery with room for 100 MWh and a power of 25 MW. It loses 15% of the energy on the way in and out. It buys and sells in the day-ahead auction only, so every trade could have been made. The five rules are the ones in <a href="/#lab">the book on the front page</a>, with the same limits.</p>
     <p>The first two months, from 24 October to 24 December 2026, were worked out afterwards. The rules were set on prices up to March and the model was chosen on prices up to June, so neither had seen these days. The model was trained again every two weeks on earlier prices only. Started on 1 July instead, the five rules together end at 3.9 million DKK.</p>
     <p>From 25 December the orders are saved before each auction and never changed. The first few were made for a battery that loses 10%, before I changed it to a more realistic 15%. That part has its own colour, because only it can show whether the rules are profitable from here on.</p>
+    <p>I can change which strategy the battery follows. Orders already saved stand, so a change starts on the next day without orders, and the battery keeps the energy it holds. Every change is listed with its date and reason, and the earlier results stay as they were.</p>
     <p>A real battery would earn less. It would wear out, large orders move the price, and some days it would be out of service.</p>
   </div></details>
   <details class="more"><summary><b>How the reasons are found</b><span>For tomorrow&#8217;s price and for the misses</span></summary><div class="body">

@@ -8,6 +8,8 @@ Orders are saved in public/data/paper as one file per day, before 12:00 Danish t
 before them were worked out again once, when the battery's efficiency was lowered from 90% to 85%. The live orders made
 before that stand as they were, and so does what was in the battery when they began ("live_start" in replay.json). A day
 without orders earns nothing.
+
+Which strategy the battery follows is in strategy.json, a log of every change. scripts/change_strategy.py adds to it.
 """
 from __future__ import annotations
 
@@ -24,11 +26,11 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 
 from build_daily_test import HISTORY  # noqa: E402
 from collect_daily import read  # noqa: E402
-from intraday_power_quant.paper import BOOK, EFFICIENCY, TOGETHER, day_times, gas_known, orders, profit, summary, trade  # noqa: E402
+from intraday_power_quant.paper import BOOK, EFFICIENCY, TOGETHER, TRADED, day_times, follow, gas_known, lab_results, orders, profit, strategy_on, summary, trade  # noqa: E402
 from run_daily import AUCTION_CLOSES, FOLDER as FORECASTS, clock, saved, write  # noqa: E402
 
 FOLDER = ROOT / "public" / "data" / "paper"
-REPLAY, BOARD = FOLDER / "replay.json", FOLDER / "summary.json"
+REPLAY, BOARD, LOG, LAB = (FOLDER / f"{name}.json" for name in ("replay", "summary", "strategy", "lab"))
 FIRST_DAY, FIRST_LIVE = "2026-10-24", "2026-12-25"  # orders have been saved before the auction since FIRST_LIVE
 
 
@@ -53,6 +55,10 @@ def order_files() -> list[dict]:
     return [json.loads(path.read_text(encoding="utf-8")) for path in sorted(FOLDER.glob("20??-??-??.json"))]
 
 
+def changes() -> list[dict]:
+    return json.loads(LOG.read_text(encoding="utf-8"))["changes"]
+
+
 def place(now: pd.Timestamp, forecast: pd.Series, gas: pd.Series) -> None:
     """Tomorrow's orders, if there is a forecast, they are not written yet and the auction is still open."""
     day = f"{now.date() + timedelta(days=1)}"
@@ -61,32 +67,53 @@ def place(now: pd.Timestamp, forecast: pd.Series, gas: pd.Series) -> None:
         return
     files = order_files()
     stored = files[-1]["stored"] if files else json.loads(REPLAY.read_text(encoding="utf-8"))["live_start"]
+    battery = files[-1].get("battery", stored[TOGETHER]) if files else stored[TOGETHER]
+    strategy = strategy_on(day, changes())
     done, left = orders(day, forecast, float(gas[day]), stored)
+    trades, battery = follow(strategy, battery, day, forecast, float(gas[day]), stored)
     made = clock()
     if made.date() != now.date() or made.hour >= AUCTION_CLOSES:
         return
     write(path, {"day": day, "made": made.tz_convert("UTC").strftime("%Y-%m-%dT%H:%M:%SZ"), "unit": "MW, selling is positive", "efficiency": EFFICIENCY, "gas": round(float(gas[day]), 2),
-                 "orders": {name: [round(float(v), 3) for v in power] for name, power in done.items()}, "stored": {k: round(v, 4) for k, v in left.items()}})
-    print(f"Orders for {day}: {np.abs(done[TOGETHER]).sum() / 4:.0f} MWh bought and sold")
+                 "orders": {name: [round(float(v), 3) for v in power] for name, power in done.items()}, "stored": {k: round(v, 4) for k, v in left.items()},
+                 "strategy": strategy, "trades": [round(float(v), 3) for v in trades], "battery": round(battery, 4)})
+    print(f"Orders for {day}, {strategy}: {np.abs(trades).sum() / 4:.0f} MWh bought and sold")
+
+
+def lab(days: list[str], traded: dict, forecast: pd.Series, gas: pd.Series, price: pd.Series) -> dict:
+    """What each ready-made rule in the front page's lab has made up to now, for the note under it."""
+    own, imbalance = read("own"), read("imbalance")
+    found = lab_results(days, forecast, gas, price, None if own is None else own["wind"], None if imbalance is None else imbalance["imbalance"])
+    result = {"unit": "DKK", "first": days[0]}
+    for setup, daily in found.items():
+        if len(daily):
+            result[setup] = {"last": daily.index[-1], "days": len(daily), "rules": {name: {"total": round(float(daily[name].sum())), "losing_days": int((daily[name] < 0).sum())} for name in daily}}
+    for name, row in traded.items():  # the rules in the book have orders saved before the auction, so those count
+        result["battery"]["rules"][name] = {key: row[key] for key in ("total", "losing_days")}
+    return result
 
 
 def board(gas: pd.Series, price: pd.Series) -> dict:
-    past = json.loads(REPLAY.read_text(encoding="utf-8"))
+    past, log = json.loads(REPLAY.read_text(encoding="utf-8")), changes()
     daily = pd.DataFrame(past["days"], day_range(past["first"], past["last"]), dtype=float)
+    daily[TRADED] = daily[strategy_on(past["last"], log)]
     files = {file["day"]: file for file in order_files()}
     last = max(files, default=past["last"])
     for day in day_range(FIRST_LIVE, last) if files else []:
         real = price.reindex(day_times(day))
         if real.isna().any():
             break  # its auction has not been held yet
-        daily.loc[day] = {name: profit(files[day]["orders"][name], real) if day in files else 0.0 for name in daily}
+        file = files.get(day)
+        power = {**file["orders"], TRADED: file.get("trades", file["orders"][TOGETHER])} if file else {}
+        daily.loc[day] = {name: profit(power[name], real) if file else 0.0 for name in daily}
     days = list(daily.index)
-    # The same rules with a naive forecast, and with one that is always right, on the same days.
-    naive = trade(days, price.shift(1, freq="D"), gas, price)[0][TOGETHER]
-    right = trade(days, price, gas, price)[0][TOGETHER]
-    live = daily[TOGETHER][daily.index >= FIRST_LIVE]
-    return {"unit": "DKK", "first": days[0], "last": days[-1], "live_from": FIRST_LIVE, "book": [round(v) for v in daily[TOGETHER]],
-            "naive": [round(v) for v in naive], "together": summary(daily[TOGETHER]), "rules": {name: summary(daily[name]) for name in BOOK}, "yesterdays_prices": summary(naive), "perfect_forecast": summary(right),
+    # The same strategies with a naive forecast, and with one that is always right, on the same days.
+    naive = trade(days, price.shift(1, freq="D"), gas, price, changes=log)[0][TRADED]
+    right = trade(days, price, gas, price, changes=log)[0][TRADED]
+    live = daily[TRADED][daily.index >= FIRST_LIVE]
+    results = {name: {**summary(daily[name]), "last_day": round(float(daily[name].iloc[-1])), "last_week": round(float(daily[name].iloc[-7:].sum()))} for name in daily}
+    return {"unit": "DKK", "first": days[0], "last": days[-1], "live_from": FIRST_LIVE, "book": [round(v) for v in daily[TRADED]],
+            "naive": [round(v) for v in naive], "traded": results[TRADED], "together": results[TOGETHER], "rules": {name: results[name] for name in BOOK}, "yesterdays_prices": summary(naive), "perfect_forecast": summary(right),
             "live": {"days": len(live), "without_orders": sum(day not in files for day in live.index), "total": round(float(live.sum()))}, "latest_orders": max(files, default=None)}
 
 
@@ -100,6 +127,10 @@ def main() -> None:
     place(clock(), forecast, gas)
     result = board(gas, price)
     write(BOARD, result)
+    try:
+        write(LAB, lab(day_range(result["first"], result["last"]), result["rules"], forecast, gas, price))
+    except (KeyError, ValueError) as error:  # only a note in the lab, so the orders and accounts go on without it
+        print(f"::warning::the lab's results up to now were not updated: {error!r}")
     print(json.dumps({k: v for k, v in result.items() if k not in ("book", "naive")}))
 
 

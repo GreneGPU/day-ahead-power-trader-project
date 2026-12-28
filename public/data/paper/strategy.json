@@ -1,0 +1,4 @@
+{"changes": [
+ {"made": "2026-12-23T23:55:53Z", "first_day": "2026-12-25", "strategy": "All five", "note": "Live trading starts."},
+ {"made": "2026-12-26T15:04:13Z", "first_day": "2026-12-28", "strategy": "All five", "note": "Same strategy, but the battery now loses 15% of the energy instead of 10%, which is closer to a real one."}
+]}
