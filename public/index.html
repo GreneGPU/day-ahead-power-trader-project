@@ -30,6 +30,7 @@
   <script src="/intro-film.js" defer></script>
   <script src="/opening.js" defer></script>
   <script src="/story.js" defer></script>
+  <script src="/pages.js" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#lab">Skip to the strategy test</a>
@@ -346,6 +347,43 @@
     </details>
   </section>
   </form>
+
+  <section class="pages band" id="pages" aria-labelledby="pages-title">
+    <h2 id="pages-title">Six more pages</h2>
+    <p>This was only the front page. The others look closer at what moves the price, from tankers at sea to snow in Norway.</p>
+    <div class="pages-list">
+      <div data-page="ships">
+        <svg viewBox="0 0 300 64" preserveAspectRatio="none" aria-hidden="true"></svg><small hidden>Tankers a day through Hormuz since 2019</small>
+        <h3><a href="/ships.html">Where are the tankers?</a></h3>
+        <p>See the tankers in the Baltic Sea right now, and how many pass the straits that much of the world&#8217;s oil goes through.</p>
+      </div>
+      <div data-page="oil">
+        <svg viewBox="0 0 300 64" preserveAspectRatio="none" aria-hidden="true"></svg><small hidden>Oil stock at Cushing since 2018</small>
+        <h3><a href="/oil.html">How much oil is in the tanks?</a></h3>
+        <p>I measure the shadows inside oil tanks on free satellite images.</p>
+      </div>
+      <div data-page="blackouts">
+        <svg viewBox="0 0 300 64" preserveAspectRatio="none" aria-hidden="true"></svg><small hidden>Price change at each real failure</small>
+        <h3><a href="/blackouts.html">What if a cable or power plant fails?</a></h3>
+        <p>Pick a cable or a power plant, and see what losing it does to the price.</p>
+      </div>
+      <div data-page="reservoirs">
+        <svg viewBox="0 0 300 64" preserveAspectRatio="none" aria-hidden="true"></svg><small hidden>Energy behind the dams. Dashed: usual</small>
+        <h3><a href="/reservoirs.html">How much energy is in store?</a></h3>
+        <p>Norway&#8217;s dams hold more energy than any others in Europe, and Danish prices feel it.</p>
+      </div>
+      <div data-page="morning">
+        <svg viewBox="0 0 300 64" preserveAspectRatio="none" aria-hidden="true"></svg><small hidden>Paper profit, all five rules together</small>
+        <h3><a href="/morning.html">Why that price tomorrow?</a></h3>
+        <p>The model explains its forecast every morning, and trades on it on paper.</p>
+      </div>
+      <div data-page="benchmarks">
+        <svg viewBox="0 0 300 64" preserveAspectRatio="none" aria-hidden="true"></svg><small hidden>Profit of each rule for a battery</small>
+        <h3><a href="/benchmarks.html">Which strategy does best?</a></h3>
+        <p>Every strategy on the same days, with the same forecast.</p>
+      </div>
+    </div>
+  </section>
 </main>
 
 <footer class="site-footer"><div class="wrap"><p>Built by Jakob Grene with data from ENTSO-E, Energinet, weather records and the gas market. Research on historical prices, not financial advice.</p><p><a href="https://github.com/GreneGPU/day-ahead-power-trader-project">Code on GitHub</a></p></div></footer>

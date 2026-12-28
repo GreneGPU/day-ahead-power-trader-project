@@ -32,3 +32,19 @@
 .tomorrow canvas{display:block;width:100%;height:270px}.tomorrow h3{font-size:18px}.tomorrow .stages{margin-top:14px}
 @media (max-width:1000px){.tomorrow-grid{grid-template-columns:minmax(0,1fr)}.system-grid{grid-template-columns:minmax(0,1fr);gap:28px}#systemMap{max-height:520px}.outages ul{grid-template-columns:minmax(0,1fr)}.layer{grid-template-columns:minmax(0,1fr);gap:14px}}
 @media (prefers-reduced-motion:reduce){#systemMap .cable{animation:none!important}}
+
+/* The way on to the other pages, each with a small drawing of its own data */
+.pages{padding-block:44px 0}.pages h2+p{margin-top:14px;max-width:66ch}
+main.wrap:has(>.pages:last-child){padding-bottom:0}
+.pages-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;margin:30px calc(var(--pad)*-1) 0;border-top:1px solid var(--line);background:var(--line)}
+.pages-list>div{position:relative;padding:26px var(--pad) 32px;background:var(--bg)}
+.pages-list>div:hover{background:var(--soft)}
+.pages-list h3 a{text-decoration:none}.pages-list h3 a::after{content:"";position:absolute;inset:0}
+.pages-list>div:hover a{text-decoration:underline}
+.pages-list p{margin-top:8px;font-size:16px}
+.pages-list svg{display:block;width:100%;height:64px;overflow:visible}
+.pages-list path{fill:none;stroke:var(--c);stroke-width:1.5;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.pages-list .usual{stroke:var(--muted);stroke-dasharray:4 4}
+.pages-list small{display:block;margin:8px 0 18px;color:var(--muted);font-size:14px;line-height:1.4}
+@media (max-width:1000px){.pages-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.pages-list{grid-template-columns:minmax(0,1fr)}.pages-list>div{padding-block:22px 24px}.pages-list svg{height:48px}.pages-list small{margin-bottom:12px}}
