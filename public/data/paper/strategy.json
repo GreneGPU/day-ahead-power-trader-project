@@ -20,19 +20,6 @@
    "note": "Same strategy, but the battery now loses 15% of the energy instead of 10%, which is closer to a real one."
   },
   {
-   "made": "2026-12-28T04:23:36Z",
-   "first_day": "2026-12-30",
-   "strategy": "All five",
-   "rules": [
-    "Cheapest 20% / priciest 20%",
-    "Best plan for the forecast",
-    "Night long, evening short",
-    "Daily z-score reversion",
-    "Power vs gas"
-   ],
-   "note": "Forecast momentum lost money. Of the 18 rules, Best plan has made the most since January, worked out afterwards."
-  },
-  {
    "made": "2026-12-28T04:43:52Z",
    "first_day": "2026-12-30",
    "strategy": "All five",
@@ -44,7 +31,7 @@
     "Night long, evening short"
    ],
    "earlier": true,
-   "note": "To spread the risk over rules that differ more. The days before 25 December are now worked out with these five."
+   "note": "To spread the risk over rules that differ more."
   }
  ]
 }
