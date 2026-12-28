@@ -93,10 +93,11 @@ def lab(days: list[str], traded: dict, forecast: pd.Series, gas: pd.Series, pric
     return result
 
 
-def board(gas: pd.Series, price: pd.Series) -> dict:
-    past, log = json.loads(REPLAY.read_text(encoding="utf-8")), changes()
+def accounts(price: pd.Series) -> pd.DataFrame:
+    """DKK for each day whose prices are out, for every strategy and for the battery that trades."""
+    past = json.loads(REPLAY.read_text(encoding="utf-8"))
     daily = pd.DataFrame(past["days"], day_range(past["first"], past["last"]), dtype=float)
-    daily[TRADED] = daily[strategy_on(past["last"], log)]
+    daily[TRADED] = daily[strategy_on(past["last"], changes())]
     files = {file["day"]: file for file in order_files()}
     last = max(files, default=past["last"])
     for day in day_range(FIRST_LIVE, last) if files else []:
@@ -106,6 +107,12 @@ def board(gas: pd.Series, price: pd.Series) -> dict:
         file = files.get(day)
         power = {**file["orders"], TRADED: file.get("trades", file["orders"][TOGETHER])} if file else {}
         daily.loc[day] = {name: profit(power[name], real) if file else 0.0 for name in daily}
+    return daily
+
+
+def board(gas: pd.Series, price: pd.Series) -> dict:
+    daily, log = accounts(price), changes()
+    files = {file["day"] for file in order_files()}
     days = list(daily.index)
     # The same strategies with a naive forecast, and with one that is always right, on the same days.
     naive = trade(days, price.shift(1, freq="D"), gas, price, changes=log)[0][TRADED]
