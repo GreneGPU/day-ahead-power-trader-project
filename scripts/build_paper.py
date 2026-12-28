@@ -131,11 +131,24 @@ def others(days: list[str], gas: pd.Series, price: pd.Series) -> pd.DataFrame:
     return found
 
 
+def with_earlier_days(log: list[dict]) -> list[dict]:
+    """The log, with the strategy the days before the live ones are shown with: the last change marked "earlier".
+
+    Those days are worked out afterwards anyway. The live days always count as their saved orders say.
+    """
+    marked = [change for change in log if change.get("earlier")]
+    return [{**marked[-1], "first_day": FIRST_DAY}, *log] if marked else log
+
+
 def board(gas: pd.Series, price: pd.Series) -> dict:
     daily, log = accounts(price), changes()
     daily = daily.join(others(list(daily.index), gas, price))
     files = {file["day"] for file in order_files()}
     days = list(daily.index)
+    if with_earlier_days(log) != log:
+        log = with_earlier_days(log)
+        earlier = [day for day in days if day < FIRST_LIVE]
+        daily.loc[earlier, TRADED] = trade(earlier, forecasts(), gas, price, changes=log, inputs=inputs())[0][TRADED]
     # The same strategies with a naive forecast, and with one that is always right, on the same days.
     naive = trade(days, price.shift(1, freq="D"), gas, price, changes=log, inputs=inputs())[0][TRADED]
     right = trade(days, price, gas, price, changes=log, inputs=inputs())[0][TRADED]
