@@ -43,6 +43,9 @@ jobs:
       # Orders and the note follow from the forecast. If one of them fails, the forecast is still published.
       - run: python scripts/build_paper.py
         continue-on-error: true
+      # How each strategy did in different markets. Without the outage messages, yesterday's version stays.
+      - run: python scripts/collect_outages.py 2024 && python scripts/build_strategy_history.py
+        continue-on-error: true
       - run: python scripts/build_options.py
         continue-on-error: true
       - run: python scripts/build_note.py

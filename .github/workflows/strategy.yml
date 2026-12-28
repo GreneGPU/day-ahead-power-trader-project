@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       strategy:
-        description: "Trade with"
+        description: "Trade with (compare them first at greneportfolio.vercel.app/morning.html#compare)"
         type: choice
         required: true
         options:

@@ -27,6 +27,7 @@
     .figures{display:flex;flex-wrap:wrap;gap:14px 52px;margin:26px 0 0}.figures span{display:block;color:var(--muted);font-size:15px}.figures strong{display:block;color:var(--ink);font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}
     canvas{display:block;width:100%;height:280px;margin-top:22px}
     .keys{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:10px;color:var(--muted);font-size:15px}.keys span{display:inline-flex;align-items:center;gap:7px}.keys i{width:16px;border-top:2px solid var(--c)}.keys .box{height:11px;border:0;background:var(--c)}.keys .dash{border-top-style:dashed}
+    #compare{margin-top:34px}#compare h3{margin-top:30px}#compare .body>p{max-width:68ch}.compare{margin-top:12px}.compare th{white-space:normal;min-width:74px}.compare th:first-child{min-width:150px}.compare :is(th,td):first-child{position:sticky;left:0;background:var(--bg)}.compare td:first-child small{display:block;color:var(--muted);font-size:13px;white-space:normal;max-width:30ch}.compare .less{color:var(--sell)}.compare .best{color:var(--buy)}.compare .edge{padding-left:26px}
     .effects{max-width:680px;margin:16px 0 0;padding:0;list-style:none}.effects li{display:grid;grid-template-columns:150px 1fr 52px;gap:14px;align-items:center;padding:6px 0}.effects i{position:relative;height:16px}.effects i::before{content:"";position:absolute;inset:-6px auto -6px 50%;border-left:1px solid var(--edge)}.effects i::after{content:"";position:absolute;inset:0 var(--r) 0 var(--l);border-radius:2px;background:var(--c)}.effects strong{color:var(--ink);text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
     .rules{max-width:900px;margin-top:14px}.changes{max-width:900px;margin-top:14px}.changes .words{padding-left:28px;text-align:left}.changes td.words:last-child{min-width:260px;white-space:normal}.options{max-width:900px;margin-top:14px}.options .words{padding-left:28px;text-align:left}.rules .less,.changes .less,.figures .less,.options .less{color:var(--sell)}.body p+p{margin-top:12px}
     @media (max-width:640px){.page-head{padding-top:20px}canvas{height:250px}.figures{gap:12px 32px}.effects li{grid-template-columns:104px 1fr 40px;gap:10px}
@@ -99,6 +100,20 @@
     <p class="note" style="margin-top:12px;max-width:80ch">Each rule alone has the full battery. All five together share one. Fees are paid, wear on the battery is not counted.</p>
     <h3 id="changesTitle">What has been changed</h3>
     <div class="table-wrap changes"><table aria-labelledby="changesTitle"><thead><tr><th>From</th><th class="words">Strategy</th><th>Days</th><th>Profit, DKK</th><th class="words">Why</th></tr></thead><tbody id="changeRows"></tbody></table></div>
+    <details class="more" id="compare"><summary><b>Choosing a strategy</b><span>How each one has done over time, and in calm, expensive and troubled markets</span></summary><div class="body">
+      <p id="compareText" role="status"></p>
+      <canvas id="compareChart" role="img" aria-label="Profit over time of each strategy, in millions of kroner"></canvas>
+      <div class="keys" id="compareKeys"></div>
+      <p class="note" style="margin-top:6px">Profit in million DKK.</p>
+      <h3 id="kindsTitle">In different markets</h3>
+      <div class="table-wrap compare"><table aria-labelledby="kindsTitle"><thead id="kindHead"></thead><tbody id="kindRows"></tbody></table></div>
+      <p class="note" style="margin-top:12px;max-width:80ch">Average profit a day, in thousand DKK. The best profit in each row is green. High, low, large, small and much mean the fifth of the days that were most so. A day can be in several rows. Prices are in EUR/MWh.</p>
+      <h3 id="monthsTitle">Month by month</h3>
+      <div class="table-wrap compare"><table aria-labelledby="monthsTitle"><thead id="monthHead"></thead><tbody id="monthRows"></tbody></table></div>
+      <p class="note" style="margin-top:12px;max-width:80ch">Profit in thousand DKK. Swing is the average gap between a day&#8217;s highest and lowest price. Out of service is the average MW of cables and power plants that were known to be out before the auction. Failures are losses of at least 100 MW without warning. Those come after that day&#8217;s auction, so they can only change the prices of the days after. Real blackouts are too rare to compare.</p>
+      <p id="compareLimits" style="margin-top:14px"></p>
+      <p style="margin-top:14px"><a href="https://github.com/GreneGPU/day-ahead-power-trader-project/actions/workflows/strategy.yml">Change the strategy on GitHub</a>. Only I can do that.</p>
+    </div></details>
   </section>
 
   <section class="part band" id="options" aria-labelledby="options-title">

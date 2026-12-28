@@ -74,6 +74,35 @@
       if(book.length>split+1){path(c,book.slice(split).map((v,i)=>[x(split+i),y(v)]),'#5fbf88',2.5);c.fillStyle='#5fbf88';c.beginPath();c.arc(x(book.length-1),y(book.at(-1)),3.5,0,7);c.fill()}};
     draw();addEventListener('resize',draw);
   }
+  // Opened from the paper trading part: every strategy since January, next to what the market was like.
+  function showCompare(data){
+    const names=Object.keys(data.daily),colours=['#f3f3ef','#7aa7e8','#ee7d86','#dda04f','#5fbf88','#b79be0'],short=day=>dayName(day,{day:'numeric',month:'long'}),titled=name=>name==='All five'?'All five together':name,full=day=>dayName(day,{day:'numeric',month:'long',year:'numeric'}),years=data.first.slice(0,4)===data.last.slice(0,4)?{}:{year:'numeric'};
+    const cell=(text,kind,tag='td')=>{const item=document.createElement(tag);item.textContent=text;if(kind)item.className=kind;return item},row=cells=>{const line=document.createElement('tr');line.append(...cells);return line};
+    const profits=(found,edge)=>{const best=Math.max(...names.map(name=>found[name]));return names.map((name,i)=>cell(found[name]==null?'–':round(found[name]/1e3),[found[name]<0?'less':found[name]===best?'best':'',edge&&!i?'edge':''].join(' ').trim()))};
+    const head=(id,first,edge)=>$(id).replaceChildren(row([...first,...names.map(titled)].map((name,i)=>cell(name,edge&&i===first.length?'edge':'','th'))));
+    const recent=data.kinds.slice(1).filter(kind=>kind.recent).sort((a,b)=>b.recent-a.recent),level=(now,usual)=>now>usual*1.15?'above':now<usual*.85?'below':'close to';
+    $('compareText').textContent=`Every strategy with the same battery and the daily model’s forecasts, from ${full(data.first)} to ${full(data.last)}. In the last 7 days the price was ${data.week.price} EUR/MWh on average, ${level(data.week.price,data.usual.price)} the usual ${data.usual.price}. It moved ${data.week.swing} within a day, ${level(data.week.swing,data.usual.swing)} the usual ${data.usual.swing}.${recent.length?` Of those 7 days, ${recent.slice(0,3).map(kind=>`${kind.recent} had ${kind.name.toLowerCase()}`).join(', ')}.`:''}`;
+    head('kindHead',['Market','Days']);
+    $('kindRows').replaceChildren(...data.kinds.map(kind=>{const name=cell(kind.name);if(kind.means){const note=document.createElement('small');note.textContent=kind.means;name.append(note)}return row([name,cell(String(kind.days)),...profits(kind.profit)])}));
+    head('monthHead',['Month','Price','Swing','Highest price','Out of service','Failures'],true);
+    $('monthRows').replaceChildren(...data.months.map(m=>row([cell(dayName(`${m.month}-01`,{month:'long',...years})),cell(round(m.price)),cell(round(m.swing)),cell(round(m.top)),cell(round(m.out)),cell(String(m.failures)),...profits(m.profit,true)])).reverse());
+    $('compareLimits').textContent=`The rules’ limits were set on prices up to March and the model was chosen on prices up to June, so only the days from ${short(data.unseen_from)} are a fair test. A few extreme days can decide an average, and what worked in a kind of market before may not do so again.`;
+    $('compareKeys').replaceChildren(...names.map((name,i)=>{const key=document.createElement('span'),line=document.createElement('i');line.style.setProperty('--c',colours[i]);key.append(line,titled(name));return key}));
+    const lines=names.map(name=>{let total=0;return [0,...data.daily[name].map(v=>total+=v)]}),start=Date.parse(data.first);
+    return ()=>{const all=lines.flat(),step=nice(Math.max(...all)-Math.min(...all)),low=Math.floor(Math.min(...all)/step)*step,high=Math.ceil(Math.max(...all)/step)*step;
+      const {c,y,left,width,height}=frame('compareChart',{low,high,step,write:v=>round(v/1e6)}),count=lines[0].length-1,x=i=>left+i/count*(width-left-4);
+      c.fillStyle='#9fa0a3';for(let m=0;;m+=width<560?3:1){const at=(Date.UTC(new Date(start).getUTCFullYear(),m,1)-start)/864e5;if(at>=count-8)break;c.textAlign=m?'center':'left';c.fillText(new Date(start+at*864e5).toLocaleDateString('en-GB',{timeZone:'UTC',month:'short'}),x(at),height-5)}
+      lines.forEach((line,i)=>path(c,line.map((v,j)=>[x(j),y(v)]),colours[i],i?1.6:2.4))};
+  }
+  const above=[];  // the parts higher up the page, which move this one down when they load
+  const compare=$('compare');let drawCompare=null;
+  compare.addEventListener('toggle',()=>{
+    if(!compare.open)return;if(drawCompare){drawCompare();return}
+    $('compareText').textContent='Loading…';
+    get('/data/paper/history.json').then(data=>{drawCompare=showCompare(data);drawCompare();if(location.hash==='#compare')Promise.all(above).then(()=>compare.scrollIntoView())}).catch(()=>{$('compareText').textContent='The figures could not be loaded.'});
+  });
+  addEventListener('resize',()=>{if(compare.open&&drawCompare)drawCompare()});
+  if(location.hash==='#compare')compare.open=true;
   function showOptions(data,quote){
     const cell=(text,kind)=>{const td=document.createElement('td');td.textContent=text;if(kind)td.className=kind;return td},fill=(id,rows)=>$(id).replaceChildren(...rows.map(cells=>{const row=document.createElement('tr');row.append(...cells);return row}));
     const one=value=>value.toFixed(1),when={Cap:`the price is above ${quote.strike}`,Floor:`the price is below ${quote.strike}`,Straddle:`the price is far from ${quote.strike}, either way`,'Cable to Germany':'power costs more in Germany','Cable from Germany':'power costs less in Germany'};
@@ -86,11 +115,11 @@
   }
   get('/data/options/summary.json').then(async data=>showOptions(data,await get(`/data/options/${data.latest}.json`))).catch(()=>{$('optionsText').textContent='The figures could not be loaded.'});
   const misses=get('/data/notes/misses.json');
-  misses.then(async({latest_note:latest})=>{
+  above.push(misses.then(async({latest_note:latest})=>{
     if(!latest){$('dayText').textContent='The first note is written tomorrow morning.';return}
     const [day,note,score]=await Promise.all([get(`/data/daily/${latest}.json`),get(`/data/notes/${latest}.json`),get('/data/daily/score.json')]);
     showDay(day,note,score.days.find(row=>row.day===latest));
-  }).catch(()=>{$('dayText').textContent='The note could not be loaded. Reload the page to try again.'});
-  Promise.all([misses,get('/data/notes/test.json')]).then(([{days},test])=>{if(days.length)showMiss(days.at(-1),test)}).catch(()=>{$('missText').textContent='The figures could not be loaded.'});
-  Promise.all([get('/data/paper/summary.json'),get('/data/paper/strategy.json')]).then(([data,{changes}])=>showPaper(data,changes)).catch(()=>{$('paperText').textContent='The figures could not be loaded.'});
+  }).catch(()=>{$('dayText').textContent='The note could not be loaded. Reload the page to try again.'}));
+  above.push(Promise.all([misses,get('/data/notes/test.json')]).then(([{days},test])=>{if(days.length)showMiss(days.at(-1),test)}).catch(()=>{$('missText').textContent='The figures could not be loaded.'}));
+  above.push(Promise.all([get('/data/paper/summary.json'),get('/data/paper/strategy.json')]).then(([data,{changes}])=>showPaper(data,changes)).catch(()=>{$('paperText').textContent='The figures could not be loaded.'}));
 })();
