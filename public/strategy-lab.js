@@ -997,8 +997,8 @@
     editor.setRangeText(button.dataset.variable,editor.selectionStart,editor.selectionEnd,'end');
     editor.focus(); dirty();
   }));
-  function startReplay() {
-    pauseReplay();replayCursor=0;render();
+  function startReplay(from=0) {
+    pauseReplay();replayCursor=from;render();
     // Advance continuously: the chart is redrawn every frame, the heavier result panels a few times a second.
     replayFloat=replayCursor; let last=performance.now();
     const frame=now=>{
@@ -1032,7 +1032,21 @@
   window.addEventListener('pagehide',pauseReplay);
   // A detail section fills itself in when it is opened.
   ['robustDetails','riskDetails','numbersDetails','bookDetails'].forEach(id=>el(id).addEventListener('toggle',()=>{if(el(id).open&&result)render();}));
-  el('chartWindow').addEventListener('change',()=>{if(result)render();});
+  // The chosen period is shown at once: a replay that has not come that far yet skips ahead to where it is full.
+  el('chartWindow').addEventListener('change',()=>{
+    if(!result)return;
+    const total=result.intervals.length, needed=Math.min(total,spanOf(el('chartWindow').value));
+    if(replayCursor<needed){
+      if(needed===total)pauseReplay();
+      replayCursor=needed;replayFloat=Math.max(replayFloat,needed);
+    }
+    render();
+  });
+  // Choosing a speed also sets a chart that stands still going: from where it is, or from the start if it is at the
+  // end. That is the only way to see the replay for visitors who prefer reduced motion.
+  el('replaySpeed').addEventListener('change',()=>{
+    if(result&&!replayTimer)startReplay(replayCursor<result.intervals.length?replayCursor:0);
+  });
   document.querySelectorAll('[data-setup]').forEach(button=>button.addEventListener('click',()=>{
     if(busy||readingFile||el('labSetup').value===button.dataset.setup)return;
     el('labSetup').value=button.dataset.setup;updateFields();dirty();el('labForm').requestSubmit();
