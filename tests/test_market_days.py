@@ -54,5 +54,7 @@ def test_the_published_history_matches_the_paper_trading():
     start = days.index(replay["first"])
     assert list(history["daily"]) == STRATEGIES
     for name, daily in history["daily"].items():
-        assert len(daily) == len(days) and daily[start:start + len(replay["days"][name])] == replay["days"][name]
+        assert len(daily) == len(days)
+        if name in replay["days"]:
+            assert daily[start:start + len(replay["days"][name])] == replay["days"][name]
         assert abs(sum(daily) - sum(month["profit"][name] for month in history["months"])) <= len(days)

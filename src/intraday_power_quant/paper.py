@@ -1,4 +1,4 @@
-"""Paper trading of the five rules in the lab's book: a battery that trades in the day-ahead auction.
+"""Paper trading of the lab's rules: a battery that trades in the day-ahead auction.
 
 The orders for a day follow from the forecast made that morning and from what is in the battery, so they can be written
 down before the auction closes at 12:00. They take any price: the battery buys and sells what it ordered at whatever the
@@ -15,15 +15,17 @@ from datetime import date, timedelta
 import numpy as np
 import pandas as pd
 
-from .custom_strategy import prepare_custom_signals, run_custom_strategy
-from .lab_presets import load_presets, preset_request, presets_for_setup
+from .custom_strategy import prepare_custom_signals, run_custom_strategy, size_multipliers
+from .lab_presets import load_presets, preset_request
 from .prop_trading import PropConfig
 from .stages import DANISH
 from .trading import BatteryConfig, _simulate_battery_dispatch
 
 BOOK = ["Cheapest 20% / priciest 20%", "Forecast momentum", "Night long, evening short", "Daily z-score reversion", "Power vs gas"]
 TOGETHER = "All five"
-STRATEGIES = [TOGETHER, *BOOK]  # what the trading battery can be told to follow
+OTHERS = [preset["name"] for preset in load_presets() if preset["name"] not in BOOK]
+STRATEGIES = [TOGETHER, *BOOK, *OTHERS]  # what the trading battery can be told to follow
+LAB_DEMAND = 0.914  # the demand forecast the lab's limits were set on, against Energinet's settled consumption at the same hours
 TRADED = "Traded"
 EFFICIENCY = 0.85  # of a full round trip
 FIRST_EFFICIENCY = 0.90  # what live orders were made with before their files said so
@@ -48,6 +50,46 @@ def _run(actions, stored: float, times: pd.DatetimeIndex, power=None, efficiency
     return done["Dispatch_MW"].to_numpy(float), float(done["State_Of_Charge_MWh"].iloc[-1])
 
 
+def expected_demand(settled: pd.Series, hours: pd.DatetimeIndex) -> pd.Series:
+    """MW, for the rule that needs demand: the same hour three and four weeks earlier, on the level of the lab's forecast.
+
+    Settled consumption comes 9 to 15 days late, so newer weeks are not known in the morning.
+    """
+    return pd.concat([settled.shift(168 * weeks, freq="h").reindex(hours) for weeks in (3, 4)], axis=1).mean(axis=1) * LAB_DEMAND
+
+
+def _frame(times: pd.DatetimeIndex, price: np.ndarray, gas, inputs: pd.DataFrame | None = None) -> pd.DataFrame:
+    """What the rules may see: the forecast in DKK, never a real price. ``inputs`` holds wind, sun and demand by the hour.
+
+    The daily model has no separate hourly forecast. Its quarter-hours average to one, so that is the hourly baseline.
+    """
+    hourly = pd.Series(price).groupby(times.floor("h")).transform("mean").to_numpy()
+    frame = pd.DataFrame({"HourUTC": times, "Prediction_DKK": price, "Transfer_Residual_Prediction_DKK": price, "Hourly_Baseline_DKK": hourly, "Actual_Price_DKK": 0.0, "gas_price_lag_96": gas})
+    if inputs is not None:
+        known = inputs.reindex(times.floor("h"))
+        for name, column in {"wind": "Wind_Total_DayAhead_MW", "sun": "Solar_DayAhead_MW", "demand": "load_fc"}.items():
+            frame[column] = known[name].to_numpy(float)
+    return frame
+
+
+def _can_follow(preset: dict, frame: pd.DataFrame) -> bool:
+    needs = {"wind": "Wind_Total_DayAhead_MW", "solar": "Solar_DayAhead_MW", "demand": "load_fc"}
+    return all(column in frame and frame[column].notna().all() for name, column in needs.items() if name in preset.get("formula", ""))
+
+
+def _wishes(name: str, frame: pd.DataFrame) -> tuple[np.ndarray, np.ndarray | None]:
+    """Charge, discharge or hold for each quarter-hour, and the MW wanted if the rule has several sizes.
+
+    A battery cannot trade more than its power, so its largest size is full power and the usual size a half or a third.
+    """
+    preset = next(p for p in load_presets() if p["name"] == name)
+    if not _can_follow(preset, frame):
+        raise ValueError(f"Wind, sun or demand is missing for {name}.")
+    signals = prepare_custom_signals(frame, preset_request(preset, "battery"))
+    power = size_multipliers(signals["Custom_Signal"], preset_request(preset, "prop")).to_numpy() * BATTERY.power_mw / preset["maxSize"] if preset.get("sizing") else None
+    return signals["Requested_Action"].to_numpy(), power
+
+
 def orders(day: str, forecast: pd.Series, gas: float, stored: dict[str, float], efficiency: float = EFFICIENCY) -> tuple[dict[str, np.ndarray], dict[str, float]]:
     """MW for every quarter-hour of the day, for each rule alone and for all five sharing one battery.
 
@@ -58,19 +100,25 @@ def orders(day: str, forecast: pd.Series, gas: float, stored: dict[str, float], 
     price = forecast.reindex(before.append(times)).to_numpy(float) * DKK
     if not np.isfinite(price[4:]).all() or not np.isfinite(gas):
         raise ValueError(f"The forecast or the gas price for {day} is not complete.")
-    # Nothing here is a real price: the rules may only see the forecast.
-    frame = pd.DataFrame({"HourUTC": before.append(times), "Prediction_DKK": price, "Hourly_Baseline_DKK": price, "Actual_Price_DKK": 0.0, "gas_price_lag_96": gas})
-    presets, found, left = {p["name"]: p for p in load_presets()}, {}, {}
+    frame = _frame(before.append(times), price, gas)
+    found, left = {}, {}
     for name in BOOK:
-        wishes = prepare_custom_signals(frame, preset_request(presets[name], "battery"))["Requested_Action"].to_numpy()[4:]
+        wishes = _wishes(name, frame)[0][4:]
         found[name], left[name] = _run(wishes, stored[name], times, efficiency=efficiency)
     net = sum(found[name] for name in BOOK) / len(BOOK)
     found[TOGETHER], left[TOGETHER] = _run(np.where(net < 0, "charge", np.where(net > 0, "discharge", "hold")), stored[TOGETHER], times, np.abs(net), efficiency)
     return found, left
 
 
-def follow(strategy: str, battery: float, day: str, forecast: pd.Series, gas: float, stored: dict[str, float], efficiency: float = EFFICIENCY) -> tuple[np.ndarray, float]:
+def follow(strategy: str, battery: float, day: str, forecast: pd.Series, gas: float, stored: dict[str, float], efficiency: float = EFFICIENCY, inputs: pd.DataFrame | None = None) -> tuple[np.ndarray, float]:
     """MW for the battery that trades, which holds ``battery`` MWh when the day begins, and what is left in it."""
+    if strategy in OTHERS:
+        times = day_times(day)
+        price = forecast.reindex(times).to_numpy(float) * DKK
+        if not np.isfinite(price).all() or not np.isfinite(gas):
+            raise ValueError(f"The forecast or the gas price for {day} is not complete.")
+        wishes, power = _wishes(strategy, _frame(times, price, gas, inputs))
+        return _run(wishes, battery, times, power, efficiency)
     done, left = orders(day, forecast, gas, {**stored, strategy: battery}, efficiency)
     return done[strategy], left[strategy]
 
@@ -110,7 +158,7 @@ def gas_known(gas: pd.Series) -> pd.Series:
     return daily.set_axis(daily.index.strftime("%Y-%m-%d"))
 
 
-def trade(days: list[str], forecast: pd.Series, gas: pd.Series, price: pd.Series, stored: dict[str, float] | None = None, changes: list[dict] | None = None) -> tuple[pd.DataFrame, dict[str, float]]:
+def trade(days: list[str], forecast: pd.Series, gas: pd.Series, price: pd.Series, stored: dict[str, float] | None = None, changes: list[dict] | None = None, inputs: pd.DataFrame | None = None) -> tuple[pd.DataFrame, dict[str, float]]:
     """Profit in DKK per day and rule, one day after the other. ``gas`` is by delivery day, see ``gas_known``.
 
     With ``changes`` there is one more column, for the battery that trades and follows the strategy in use on each day.
@@ -122,31 +170,29 @@ def trade(days: list[str], forecast: pd.Series, gas: pd.Series, price: pd.Series
         done, left = orders(day, forecast, float(gas[day]), before)
         if changes:
             strategy = strategy_on(day, changes)
-            if battery == before[strategy]:  # it is in the same state as the rule on its own, so it does the same
+            if battery == before.get(strategy):  # it is in the same state as the rule on its own, so it does the same
                 done[TRADED], battery = done[strategy], left[strategy]
             else:
-                done[TRADED], battery = follow(strategy, battery, day, forecast, float(gas[day]), before)
+                done[TRADED], battery = follow(strategy, battery, day, forecast, float(gas[day]), before, inputs=inputs)
         real = price.reindex(day_times(day)).to_numpy(float)
         rows[day] = {name: profit(power, real) for name, power in done.items()}
     return pd.DataFrame.from_dict(rows, orient="index"), left
 
 
-def lab_results(days: list[str], forecast: pd.Series, gas: pd.Series, price: pd.Series, wind: pd.Series | None = None, imbalance: pd.Series | None = None) -> dict[str, pd.DataFrame]:
+def lab_results(days: list[str], forecast: pd.Series, gas: pd.Series, price: pd.Series, inputs: pd.DataFrame | None = None, imbalance: pd.Series | None = None) -> dict[str, pd.DataFrame]:
     """DKK per day for the lab's ready-made rules on the daily model's forecasts, with the lab's own settings.
 
     ``battery`` owns a battery. ``prop`` is the lab's trader, and needs ``imbalance``, the price that closes what is open
-    at the end of a day; it stops at the first day without one. Rules that need a demand forecast or the
-    transfer-learning model are left out, because the daily model has neither. Days without a forecast earn nothing.
+    at the end of a day; it stops at the first day without one. Rules that need wind, sun or demand are
+    left out where ``inputs`` lacks them. Days without a forecast earn nothing.
     """
     times = day_times(days[0]).append([day_times(day) for day in days[1:]])
     before = pd.date_range(times[0] - pd.Timedelta(hours=1), periods=4, freq="15min")
     every = before.append(times)
     local = every.tz_convert(DANISH).strftime("%Y-%m-%d")
     guess = forecast.reindex(every).to_numpy(float) * DKK
-    frame = pd.DataFrame({"HourUTC": every, "Prediction_DKK": guess, "Hourly_Baseline_DKK": guess, "Actual_Price_DKK": price.reindex(every).to_numpy(float) * DKK,
-                          "gas_price_lag_96": gas.reindex(local).to_numpy(float)})
-    if wind is not None:
-        frame["Wind_Total_DayAhead_MW"] = wind.reindex(every.floor("h")).to_numpy(float)
+    frame = _frame(every, guess, gas.reindex(local).to_numpy(float), inputs)
+    frame["Actual_Price_DKK"] = price.reindex(every).to_numpy(float) * DKK
     complete = pd.Series(np.isfinite(guess)).groupby(local).transform("all").to_numpy()
     use = complete & (every >= times[0])
     covered = {"battery": days, "prop": []}
@@ -160,12 +206,14 @@ def lab_results(days: list[str], forecast: pd.Series, gas: pd.Series, price: pd.
         rows = use & np.isin(local, covered[setup])
         if not rows.any():
             continue
-        for preset in presets_for_setup(setup):
-            needs = preset.get("formula", "")
-            if "demand" in needs or "forecast" in preset or ("wind" in needs and (wind is None or frame["Wind_Total_DayAhead_MW"][rows].isna().any())):
+        for preset in load_presets():
+            if not _can_follow(preset, frame[rows]):
                 continue
             request = preset_request(preset, setup)
-            signals = prepare_custom_signals(frame, request)[rows].reset_index(drop=True)
+            signals = prepare_custom_signals(frame, request)
+            if setup == "battery" and preset.get("sizing"):
+                signals["Requested_Power_MW"] = size_multipliers(signals["Custom_Signal"], preset_request(preset, "prop")) * BATTERY.power_mw / preset["maxSize"]
+            signals = signals[rows].reset_index(drop=True)
             done = run_custom_strategy(signals, request, battery=BATTERY, prop=PropConfig())[0]
             results[preset["name"]] = done["Cashflow"].groupby(local[rows]).sum().reindex(covered[setup], fill_value=0.0)
     return {setup: pd.DataFrame(results) for setup, results in found.items()}

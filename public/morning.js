@@ -4,6 +4,7 @@
   const get=url=>fetch(url).then(response=>{if(!response.ok)throw new Error(url);return response.json()});
   const dayName=(day,options={weekday:'long',day:'numeric',month:'long'})=>new Date(`${day}T00:00Z`).toLocaleDateString('en-GB',{timeZone:'UTC',...options});
   const signed=value=>`${value>0?'+':value<0?'−':''}${Math.abs(value).toFixed(0)}`,round=value=>whole.format(value).replace('-','−');
+  const titled=name=>name==='All five'?'Five rules together':name.replaceAll(' · ',', ');
   const million=value=>`${(value/1e6).toFixed(1).replace('-','−')} million`;
   function frame(id,{low,high,step,write,left=44}){
     const canvas=$(id),box=canvas.getBoundingClientRect(),scale=devicePixelRatio||1,c=canvas.getContext('2d'),bottom=box.height-24,top=10;
@@ -52,10 +53,10 @@
   }
   function showPaper(data,changes){
     const live=data.live,{traded,together,yesterdays_prices:naive,perfect_forecast:right}=data,dayAt=i=>new Date(Date.parse(data.first)+i*864e5).toISOString().slice(0,10);
-    const begun=changes.filter(change=>change.first_day<=data.last),inUse=(begun.at(-1)||changes[0]).strategy,next=changes.at(-1),titled=name=>name==='All five'?'All five together':name;
+    const begun=changes.filter(change=>change.first_day<=data.last),inUse=(begun.at(-1)||changes[0]).strategy,next=changes.at(-1);
     const short=day=>dayName(day,{day:'numeric',month:'long'}),best=Math.max(...data.book),bestDay=dayAt(data.book.indexOf(best));
     const result=value=>`${value<0?'a loss':'a profit'} of ${million(Math.abs(value))}`;
-    const named=name=>name==='All five'?'the five rules from the front page together':`the rule “${name}”`;
+    const named=name=>name==='All five'?'the five rules from the front page together':`the rule “${titled(name)}”`;
     $('paperText').textContent=`A battery trades on paper with the model’s forecasts. It now follows ${named(inUse)}${next.first_day>data.last&&next.strategy!==inUse?`, and from ${short(next.first_day)} it follows ${named(next.strategy)}`:''}. From ${short(data.first)} to ${short(data.last)} the result is ${result(traded.total)} DKK. The best single day, ${short(bestDay)}, gave ${million(best)} of it. With yesterday’s prices as the forecast the result would have been ${million(naive.total)}, and with a perfect forecast ${million(right.total)}. From ${short(data.live_from)} the orders are saved before each auction. The days before that were worked out afterwards, from forecasts that had not seen the prices.`;
     const figure=(id,label,value)=>{$(`${id}Name`).textContent=label;const strong=$(id);strong.textContent=`${round(value)} DKK`;strong.className=value<0?'less':''};
     figure('lastDay',`Last day, ${short(data.last)}`,traded.last_day);figure('lastWeek',live.days<7?`Last 7 days, ${live.days} of them live`:'Last 7 days',traded.last_week);
@@ -75,31 +76,38 @@
     draw();addEventListener('resize',draw);
   }
   // Opened from the paper trading part: every strategy since January, next to what the market was like.
-  function showCompare(data){
-    const names=Object.keys(data.daily),colours=['#f3f3ef','#7aa7e8','#ee7d86','#dda04f','#5fbf88','#b79be0'],short=day=>dayName(day,{day:'numeric',month:'long'}),titled=name=>name==='All five'?'All five together':name,full=day=>dayName(day,{day:'numeric',month:'long',year:'numeric'}),years=data.first.slice(0,4)===data.last.slice(0,4)?{}:{year:'numeric'};
+  function showCompare(data,changes){
+    const names=Object.keys(data.daily),short=day=>dayName(day,{day:'numeric',month:'long'}),full=day=>dayName(day,{day:'numeric',month:'long',year:'numeric'}),years=data.first.slice(0,4)===data.last.slice(0,4)?{}:{year:'numeric'};
+    const inUse=(changes.filter(change=>change.first_day<=data.last).at(-1)||changes[0]).strategy,every=data.kinds[0].profit,ranked=[...names].sort((a,b)=>every[b]-every[a]);
     const cell=(text,kind,tag='td')=>{const item=document.createElement(tag);item.textContent=text;if(kind)item.className=kind;return item},row=cells=>{const line=document.createElement('tr');line.append(...cells);return line};
-    const profits=(found,edge)=>{const best=Math.max(...names.map(name=>found[name]));return names.map((name,i)=>cell(found[name]==null?'–':round(found[name]/1e3),[found[name]<0?'less':found[name]===best?'best':'',edge&&!i?'edge':''].join(' ').trim()))};
-    const head=(id,first,edge)=>$(id).replaceChildren(row([...first,...names.map(titled)].map((name,i)=>cell(name,edge&&i===first.length?'edge':'','th'))));
     const recent=data.kinds.slice(1).filter(kind=>kind.recent).sort((a,b)=>b.recent-a.recent),level=(now,usual)=>now>usual*1.15?'above':now<usual*.85?'below':'close to';
-    $('compareText').textContent=`Every strategy with the same battery and the daily model’s forecasts, from ${full(data.first)} to ${full(data.last)}. In the last 7 days the price was ${data.week.price} EUR/MWh on average, ${level(data.week.price,data.usual.price)} the usual ${data.usual.price}. It moved ${data.week.swing} within a day, ${level(data.week.swing,data.usual.swing)} the usual ${data.usual.swing}.${recent.length?` Of those 7 days, ${recent.slice(0,3).map(kind=>`${kind.recent} had ${kind.name.toLowerCase()}`).join(', ')}.`:''}`;
-    head('kindHead',['Market','Days']);
-    $('kindRows').replaceChildren(...data.kinds.map(kind=>{const name=cell(kind.name);if(kind.means){const note=document.createElement('small');note.textContent=kind.means;name.append(note)}return row([name,cell(String(kind.days)),...profits(kind.profit)])}));
-    head('monthHead',['Month','Price','Swing','Highest price','Out of service','Failures'],true);
-    $('monthRows').replaceChildren(...data.months.map(m=>row([cell(dayName(`${m.month}-01`,{month:'long',...years})),cell(round(m.price)),cell(round(m.swing)),cell(round(m.top)),cell(round(m.out)),cell(String(m.failures)),...profits(m.profit,true)])).reverse());
+    $('compareText').textContent=`All ${names.length-1} rules, and five of them together, each with the same battery and the daily model’s forecasts, from ${full(data.first)} to ${full(data.last)}. In the last 7 days the price was ${data.week.price} EUR/MWh on average, ${level(data.week.price,data.usual.price)} the usual ${data.usual.price}. It moved ${data.week.swing} within a day, ${level(data.week.swing,data.usual.swing)} the usual ${data.usual.swing}.${recent.length?` Of those 7 days, ${recent.slice(0,3).map(kind=>`${kind.recent} had ${kind.name.toLowerCase()}`).join(', ')}.`:''}`;
+    // One table: a column for each kind of market or month, a row for each strategy. A press on a column sorts by it.
+    const table=(id,columns,facts,sorted)=>{
+      const best=columns.map(column=>Math.max(...names.map(name=>column.profit[name]??-Infinity)));
+      const draw=chosen=>{
+        $(`${id}Head`).replaceChildren(row([cell('Strategy','','th'),...columns.map((column,i)=>{const head=cell('','','th'),button=document.createElement('button');button.type='button';button.textContent=column.name;button.addEventListener('click',()=>{draw(i);$(`${id}Head`).querySelectorAll('button')[i].focus()});head.append(button);if(i===chosen)head.setAttribute('aria-sort','descending');if(column.means){const note=document.createElement('small');note.textContent=column.means;head.append(note)}return head})]));
+        $(`${id}Rows`).replaceChildren(...facts.map(([name,key])=>{const line=row([cell(name),...columns.map(column=>cell(round(column[key])))]);line.className='fact';return line}),
+          ...[...names].sort((a,b)=>(columns[chosen].profit[b]??-Infinity)-(columns[chosen].profit[a]??-Infinity)).map(name=>row([cell(`${titled(name)}${name===inUse?' (in use)':''}`),...columns.map((column,i)=>{const value=column.profit[name];return cell(value==null?'–':round(value/1e3),value<0?'less':value===best[i]?'best':'')})])));
+      };draw(sorted)};
+    table('kind',data.kinds,[['Days','days'],['Of the last 7 days','recent']],0);
+    const months=data.months.map(m=>({...m,name:dayName(`${m.month}-01`,{month:'short',...years})})).reverse();
+    table('month',months,[['Price','price'],['Swing','swing'],['Highest price','top'],['Out of service, MW','out'],['Failures','failures']],0);
     $('compareLimits').textContent=`The rules’ limits were set on prices up to March and the model was chosen on prices up to June, so only the days from ${short(data.unseen_from)} are a fair test. A few extreme days can decide an average, and what worked in a kind of market before may not do so again.`;
-    $('compareKeys').replaceChildren(...names.map((name,i)=>{const key=document.createElement('span'),line=document.createElement('i');line.style.setProperty('--c',colours[i]);key.append(line,titled(name));return key}));
-    const lines=names.map(name=>{let total=0;return [0,...data.daily[name].map(v=>total+=v)]}),start=Date.parse(data.first);
-    return ()=>{const all=lines.flat(),step=nice(Math.max(...all)-Math.min(...all)),low=Math.floor(Math.min(...all)/step)*step,high=Math.ceil(Math.max(...all)/step)*step;
-      const {c,y,left,width,height}=frame('compareChart',{low,high,step,write:v=>round(v/1e6)}),count=lines[0].length-1,x=i=>left+i/count*(width-left-4);
+    const pick=$('compareWith');pick.replaceChildren(...ranked.filter(name=>name!==inUse).map(name=>new Option(titled(name),name)));
+    const lines=Object.fromEntries(names.map(name=>{let total=0;return [name,[0,...data.daily[name].map(v=>total+=v)]]})),start=Date.parse(data.first);
+    const draw=()=>{const all=Object.values(lines).flat(),step=nice(Math.max(...all)-Math.min(...all)),low=Math.floor(Math.min(...all)/step)*step,high=Math.ceil(Math.max(...all)/step)*step;
+      const {c,y,left,width,height}=frame('compareChart',{low,high,step,write:v=>round(v/1e6)}),count=lines[inUse].length-1,x=i=>left+i/count*(width-left-4),line=(name,colour,size)=>path(c,lines[name].map((v,j)=>[x(j),y(v)]),colour,size);
       c.fillStyle='#9fa0a3';for(let m=0;;m+=width<560?3:1){const at=(Date.UTC(new Date(start).getUTCFullYear(),m,1)-start)/864e5;if(at>=count-8)break;c.textAlign=m?'center':'left';c.fillText(new Date(start+at*864e5).toLocaleDateString('en-GB',{timeZone:'UTC',month:'short'}),x(at),height-5)}
-      lines.forEach((line,i)=>path(c,line.map((v,j)=>[x(j),y(v)]),colours[i],i?1.6:2.4))};
+      names.forEach(name=>line(name,'#4a4f59',1));line(inUse,'#f3f3ef',2);line(pick.value,'#7aa7e8',2.4)};
+    $('compareInUse').textContent=`${titled(inUse)} (in use)`;pick.addEventListener('change',draw);return draw;
   }
   const above=[];  // the parts higher up the page, which move this one down when they load
   const compare=$('compare');let drawCompare=null;
   compare.addEventListener('toggle',()=>{
     if(!compare.open)return;if(drawCompare){drawCompare();return}
     $('compareText').textContent='Loading…';
-    get('/data/paper/history.json').then(data=>{drawCompare=showCompare(data);drawCompare();if(location.hash==='#compare')Promise.all(above).then(()=>compare.scrollIntoView())}).catch(()=>{$('compareText').textContent='The figures could not be loaded.'});
+    Promise.all([get('/data/paper/history.json'),get('/data/paper/strategy.json')]).then(([data,{changes}])=>{drawCompare=showCompare(data,changes);drawCompare();if(location.hash==='#compare')Promise.all(above).then(()=>compare.scrollIntoView())}).catch(()=>{$('compareText').textContent='The figures could not be loaded.'});
   });
   addEventListener('resize',()=>{if(compare.open&&drawCompare)drawCompare()});
   if(location.hash==='#compare')compare.open=true;

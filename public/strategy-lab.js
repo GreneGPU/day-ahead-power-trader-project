@@ -145,8 +145,7 @@
     const found=since[battery?'battery':'prop'];
     if(!preset||!found)return;
     const day=value=>dateOnly.format(new Date(`${value}T12:00Z`)), own=found.rules[preset.name];
-    if(own)note.textContent=`And up to now: from ${day(since.first)} to ${day(found.last)} it would have ${own.total<0?'lost':'made'} ${format(Math.abs(own.total))} DKK, losing money on ${own.losing_days} of ${found.days} days. That uses the simpler model behind the daily forecast, so the two results are not directly comparable.`;
-    else if(preset.forecast||/demand/.test(preset.formula))note.textContent=`There is no result up to now for this rule. It needs ${preset.forecast?'the transfer-learning model':'a demand forecast'}, which the simpler daily model does not have.`;
+    if(own)note.textContent=`And up to now: from ${day(since.first)} to ${day(found.last)} it would have ${own.total<0?'lost':'made'} ${format(Math.abs(own.total))} DKK, losing money on ${own.losing_days} of ${found.days} days. That uses the simpler model behind the daily forecast, so the two results are not directly comparable.${preset.forecast?' Here the rule compares that model’s quarter-hours with its own hourly average.':/demand/.test(preset.formula||'')?' It has no demand forecast, so demand is taken from the same hour three and four weeks earlier.':''}`;
     else return;
     note.hidden=false;
   }

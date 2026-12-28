@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "src")]
 
 from intraday_power_quant.note import REASONS, adjusted, day_rows, tomorrow, why, with_wind_and_sun  # noqa: E402
-from intraday_power_quant.paper import BATTERY, BOOK, DKK, EMPTY, FIRST_EFFICIENCY, STRATEGIES, TOGETHER, TRADED, change_strategy, day_times, follow, gas_known, lab_results, orders, profit, strategy_on, trade  # noqa: E402
+from intraday_power_quant.paper import BATTERY, BOOK, DKK, EMPTY, FIRST_EFFICIENCY, OTHERS, STRATEGIES, TOGETHER, TRADED, change_strategy, day_times, expected_demand, follow, gas_known, lab_results, orders, profit, strategy_on, trade  # noqa: E402
 from intraday_power_quant.stages import DANISH  # noqa: E402
 
 PAPER, NOTES = ROOT / "public" / "data" / "paper", ROOT / "public" / "data" / "notes"
@@ -84,8 +84,8 @@ def test_saved_orders_were_made_in_time_from_the_published_forecast(path):
     if "trades" in file:
         assert file["strategy"] == strategy_on(path.stem, LOG)
         start = earlier.get("battery", earlier["stored"][TOGETHER])
-        trades, battery = follow(file["strategy"], start, path.stem, forecasts(), file["gas"], earlier["stored"], file["efficiency"])
-        if file["strategy"] not in ("Power vs gas", TOGETHER):
+        if file["strategy"] not in ("Power vs gas", TOGETHER, "Wind fade", "Residual demand"):  # the wind and demand are not in the file
+            trades, battery = follow(file["strategy"], start, path.stem, forecasts(), file["gas"], earlier["stored"], file["efficiency"])
             np.testing.assert_allclose(file["trades"], trades, atol=2e-3)
             assert file["battery"] == pytest.approx(battery, abs=2e-3)
     else:  # files from before the strategy could be changed
@@ -107,21 +107,55 @@ def test_a_change_of_strategy_starts_on_its_day_and_keeps_the_energy_in_the_batt
     assert level.min() > -1e-6 and level.max() < BATTERY.capacity_mwh + 1e-6 and level[-1] == pytest.approx(battery, abs=1e-6)
 
 
+def hourly_inputs(price):
+    hours = price.index[::4]
+    rng = np.random.default_rng(3)
+    return pd.DataFrame({"wind": rng.uniform(0, 4000, len(hours)), "sun": 200.0, "demand": 3000.0}, hours)
+
+
+@pytest.mark.parametrize("name", OTHERS)
+def test_every_other_rule_can_be_traded_and_day_by_day_equals_its_result_in_one_run(name):
+    price, days = prices(), ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04"]
+    gas, inputs, battery, profits = pd.Series(28.0, days), hourly_inputs(price), 0.0, []
+    for day in days:
+        power, left = follow(name, battery, day, price, 28.0, dict(EMPTY), inputs=inputs)
+        level = battery + np.cumsum(np.where(power < 0, -power * BATTERY.charge_efficiency, -power / BATTERY.discharge_efficiency) / 4)
+        assert np.abs(power).max() <= BATTERY.power_mw + 1e-9 and level.min() > -1e-6 and level.max() < BATTERY.capacity_mwh + 1e-6
+        profits.append(profit(power, price.reindex(day_times(day))))
+        battery = left
+    np.testing.assert_allclose(lab_results(days, price, gas, price, inputs)["battery"][name], profits, atol=1e-6)
+
+
+def test_rules_with_sizes_use_full_power_only_at_the_extremes():
+    power, _ = follow("20% / 20% · 2× in the extreme 5%", 0.0, "2026-11-02", prices(), 28.0, dict(EMPTY))
+    assert {12.5, 25.0} <= set(np.abs(power).round(6))
+
+
+def test_a_rule_is_not_traded_without_what_it_looks_at_and_demand_uses_only_settled_weeks():
+    with pytest.raises(ValueError, match="missing"):
+        follow("Wind fade", 0.0, "2026-11-02", prices(), 28.0, dict(EMPTY))
+    settled = pd.Series(1000.0, pd.date_range("2026-10-01", "2026-10-20", freq="h", tz="UTC"))
+    hours = pd.date_range("2026-11-01", periods=24, freq="h", tz="UTC")
+    guess = expected_demand(settled, hours)
+    assert guess.notna().all() and guess.nunique() == 1 and guess.iloc[0] < 1000
+    assert (expected_demand(settled[settled.index < hours[0] - pd.Timedelta(days=20)], hours) == guess).all()
+
+
 def test_the_lab_results_match_the_paper_trading_and_the_trader_waits_for_the_imbalance_price():
     price, days = prices(), ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04"]
-    gas, wind = pd.Series(28.0, days), pd.Series(1500.0, price.index[::4])
+    gas, inputs = pd.Series(28.0, days), hourly_inputs(price)
     imbalance = price + 5
     imbalance[day_times("2026-11-03")[-1]] = np.nan  # not out yet
-    found = lab_results(days, price, gas, price, wind, imbalance)
+    found = lab_results(days, price, gas, price, inputs, imbalance)
     book = trade(days, price, gas, price)[0]
     for name in BOOK:
         np.testing.assert_allclose(found["battery"][name], book[name], atol=1e-6)
     assert list(found["battery"].index) == days and list(found["prop"].index) == days[:2]
-    assert "Wind fade" in found["prop"] and "Residual demand" not in found["prop"] and "Below the hourly baseline" not in found["prop"]
+    assert set(found["battery"]) == set(found["prop"]) == {*BOOK, *OTHERS}
     without = lab_results(days, price, gas, price)
-    assert "Wind fade" not in without["battery"] and without["prop"].empty
+    assert not {"Wind fade", "Residual demand"} & set(without["battery"]) and without["prop"].empty
     missing = price[~price.index.isin(day_times(days[1]))]  # a day without a forecast earns nothing
-    assert (lab_results(days, missing, gas, price, wind, imbalance)["prop"].loc[days[1]] == 0).all()
+    assert (lab_results(days, missing, gas, price, inputs, imbalance)["prop"].loc[days[1]] == 0).all()
 
 
 @pytest.mark.parametrize("clock, last_orders, first", [
@@ -154,7 +188,7 @@ def test_the_published_accounts_add_up():
     days = pd.date_range(board["first"], board["last"])
     assert board["first"] == replay["first"] and len(board["book"]) == len(board["naive"]) == len(days)
     assert board["book"][:len(replay["days"][TOGETHER])] == replay["days"][TOGETHER]
-    assert abs(sum(board["book"]) - board["traded"]["total"]) <= len(days) and set(board["rules"]) == set(BOOK)
+    assert abs(sum(board["book"]) - board["traded"]["total"]) <= len(days) and set(board["rules"]) == {*BOOK, *OTHERS}
     assert board["live"]["days"] == (days >= board["live_from"]).sum()
     assert board["perfect_forecast"]["total"] > board["traded"]["total"]
     assert board["traded"]["last_day"] == board["book"][-1] and abs(board["traded"]["last_week"] - sum(board["book"][-7:])) <= 7
