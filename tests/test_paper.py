@@ -215,15 +215,14 @@ def test_the_log_of_changes_is_in_order_and_the_menu_on_github_has_every_strateg
 
 
 def test_the_published_accounts_add_up():
-    replay, board = (json.loads((PAPER / f"{name}.json").read_text(encoding="utf-8")) for name in ("replay", "summary"))
+    history, board = (json.loads((PAPER / f"{name}.json").read_text(encoding="utf-8")) for name in ("history", "summary"))
     days = pd.date_range(board["first"], board["last"])
-    assert board["first"] == replay["first"] and len(board["book"]) == len(board["naive"]) == len(days)
-    before = len(replay["days"][TOGETHER])
-    assert (board["book"][:before] == replay["days"][TOGETHER]) != any(change.get("earlier") for change in LOG)
+    assert board["first"] == history["first"] == "2026-01-01" and len(board["book"]) == len(board["naive"]) == len(days)
+    before = (days < board["live_from"]).sum()
+    assert (board["book"][:before] == history["daily"][TOGETHER][:before]) != any(change.get("earlier") for change in LOG)
     for day, made in zip(days[before:], board["book"][before:]):  # live days count as their saved orders say, whatever comes before them
         file = PAPER / f"{day:%Y-%m-%d}.json"
         if day < pd.Timestamp("2026-12-28") and file.exists():
-            history = json.loads((PAPER / "history.json").read_text(encoding="utf-8"))
             assert made == history["daily"][TOGETHER][(day - pd.Timestamp(history["first"])).days]
     assert abs(sum(board["book"]) - board["traded"]["total"]) <= len(days) and set(board["rules"]) == {*BOOK, *OTHERS}
     assert board["live"]["days"] == (days >= board["live_from"]).sum()
@@ -232,17 +231,17 @@ def test_the_published_accounts_add_up():
 
 
 def test_only_the_days_before_the_live_ones_are_shown_with_a_later_choice():
-    from build_paper import FIRST_DAY, FIRST_LIVE, with_earlier_days
+    from build_paper import FIRST_LIVE, START, with_earlier_days
 
     log = [{"first_day": FIRST_LIVE, "strategy": TOGETHER, "rules": BOOK}, {"first_day": "2026-12-30", "strategy": "Wind fade", "earlier": True}]
     shown = with_earlier_days(log)
-    assert [strategy_on(day, shown) for day in (FIRST_DAY, "2026-12-24", FIRST_LIVE, "2026-12-29", "2026-12-30")] == ["Wind fade", "Wind fade", TOGETHER, TOGETHER, "Wind fade"]
+    assert [strategy_on(day, shown) for day in (START, "2026-12-24", FIRST_LIVE, "2026-12-29", "2026-12-30")] == ["Wind fade", "Wind fade", TOGETHER, TOGETHER, "Wind fade"]
     assert with_earlier_days(log[:1]) == log[:1]
 
 
 def test_the_lab_note_agrees_with_the_paper_trading():
     lab, board = (json.loads((PAPER / f"{name}.json").read_text(encoding="utf-8")) for name in ("lab", "summary"))
-    assert lab["first"] == board["first"] and lab["battery"]["last"] == board["last"] >= lab["prop"]["last"]
+    assert lab["first"] == "2026-10-24" and lab["battery"]["last"] == board["last"] >= lab["prop"]["last"]
     for name in BOOK:
         assert lab["battery"]["rules"][name]["total"] == board["rules"][name]["total"]
 
