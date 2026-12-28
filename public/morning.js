@@ -10,7 +10,7 @@
   const swaps=changes=>changes.filter(change=>change.rules),fiveOn=(day,changes)=>(swaps(changes).filter(change=>change.first_day<=day).at(-1)||swaps(changes)[0]).rules;
   const inUseOn=(day,changes)=>{const {strategy}=changes.filter(change=>change.first_day<=day).at(-1)||changes[0],all=swaps(changes);return strategy==='All five'&&all.length>1&&all.at(-1).first_day<=day?'Five now':strategy};
   const titledFive=(name,changes)=>{const all=swaps(changes);return all.length<2||!['All five','Five now'].includes(name)?titled(name):name==='All five'?`Five together, until ${shortDay(dayBefore(all[1].first_day))}`:`Five together, from ${shortDay(all.at(-1).first_day)}`};
-  const swapped=(change,changes)=>{const i=swaps(changes).indexOf(change);if(i<1)return null;const then=swaps(changes)[i-1].rules;return [change.rules.filter(rule=>!then.includes(rule)).map(titled).join(', '),then.filter(rule=>!change.rules.includes(rule)).map(titled).join(', ')]};
+  const swapped=(change,changes)=>{const i=swaps(changes).indexOf(change);if(i<1)return null;const then=swaps(changes)[i-1].rules;return [change.rules.filter(rule=>!then.includes(rule)).map(titled),then.filter(rule=>!change.rules.includes(rule)).map(titled)].map(names=>names.length<2?names.join(''):`${names.slice(0,-1).join('; ')} and ${names.at(-1)}`)};
   const million=value=>`${(value/1e6).toFixed(1).replace('-','−')} million`;
   function frame(id,{low,high,step,write,left=44}){
     const canvas=$(id),box=canvas.getBoundingClientRect(),scale=devicePixelRatio||1,c=canvas.getContext('2d'),bottom=box.height-24,top=10;
@@ -57,42 +57,64 @@
     const cut=1-test.with_both/test.miss,parts=Object.entries(test.parts).sort((a,b)=>b[1]-a[1]);
     $('missTest').textContent=`Since July 2026 the miss was ${test.miss.toFixed(1)} EUR/MWh on average, and largest in the ${parts[0][0]} (${parts[0][1].toFixed(1)}). With Energinet’s wind and sun it would have been ${test.with_both.toFixed(1)}. ${cut>.05?`So better weather forecasts could remove about ${Math.round(cut*100)}% of it, and the rest is about how the price reacts.`:'So most of the miss is about how the price reacts, not about the weather.'}`;
   }
-  function showPaper(data,changes){
-    const live=data.live,{traded,together,yesterdays_prices:naive,perfect_forecast:right}=data,dayAt=i=>new Date(Date.parse(data.first)+i*864e5).toISOString().slice(0,10);
-    const begun=changes.filter(change=>change.first_day<=data.last),following=(begun.at(-1)||changes[0]).strategy,inUse=inUseOn(data.last,changes),next=changes.at(-1),swap=swapped(next,changes);
-    const short=day=>dayName(day,{day:'numeric',month:'long'}),best=Math.max(...data.book),bestDay=dayAt(data.book.indexOf(best));
-    const result=value=>`${value<0?'a loss':'a profit'} of ${million(Math.abs(value))}`;
-    const named=name=>name==='All five'?'five rules together':`the rule “${titled(name)}”`;
-    $('paperText').textContent=`A battery trades on paper with the model’s forecasts. It now follows ${named(following)}${next.first_day>data.last?swap?`, and from ${short(next.first_day)} ${swap[0]} takes the place of ${swap[1]}`:next.strategy!==following?`, and from ${short(next.first_day)} it follows ${named(next.strategy)}`:'':''}. From ${short(data.first)} to ${short(data.last)} the result is ${result(traded.total)} DKK. The best single day, ${short(bestDay)}, gave ${million(best)} of it. With yesterday’s prices as the forecast the result would have been ${million(naive.total)}, and with a perfect forecast ${million(right.total)}. From ${short(data.live_from)} the orders are saved before each auction. The days before that were worked out afterwards, from forecasts that had not seen the prices.`;
-    const figure=(id,label,value)=>{$(`${id}Name`).textContent=label;const strong=$(id);strong.textContent=`${round(value)} DKK`;strong.className=value<0?'less':''};
-    figure('lastDay',`Last day, ${short(data.last)}`,traded.last_day);figure('lastWeek',live.days<7?`Last 7 days, ${live.days} of them live`:'Last 7 days',traded.last_week);
-    figure('allTime',`All time, since ${short(data.first)}`,traded.total);figure('live',`Live, since ${short(data.live_from)}`,live.total);$('paperFigures').hidden=false;
-    const cell=(text,kind)=>{const td=document.createElement('td');td.textContent=text;if(kind)td.className=kind;return td};
-    // The five that trade together today, and what is about to change.
-    const today=new Date().toLocaleDateString('en-CA',{timeZone:'Europe/Copenhagen'}),five=fiveOn(today,changes),coming=swaps(changes).at(-1),item=(name,when)=>{const li=document.createElement('li');li.textContent=titled(name);if(when){const small=document.createElement('small');small.textContent=when;li.append(small)}return li};
-    const soon=coming.first_day>today?coming.rules.filter(name=>!five.includes(name)):[];
-    $('five').replaceChildren(...five.map(name=>item(name,soon.length&&!coming.rules.includes(name)?`until ${short(dayBefore(coming.first_day))}`:'')),...soon.map(name=>item(name,`from ${short(coming.first_day)}`)));
-    const rules=Object.entries(data.rules),member=([name])=>five.includes(name);
-    $('ruleRows').replaceChildren(...[...(data.now?[['Five now',data.now]]:[]),['All five',together],...rules.filter(member),...rules.filter(rule=>!member(rule))].map(([name,r])=>{const row=document.createElement('tr'),money=value=>cell(round(value),value<0?'less':'');row.append(cell(`${titledFive(name,changes)}${name===inUse?' (in use)':''}`),money(r.last_day),money(r.last_week),money(r.total),cell(round(r.per_day),r.per_day<0?'less':''),cell(String(r.losing_days)),cell(round(r.largest_drop)));return row}));
-    // Each change counts from its first day until the next one begins. The newest is on top.
-    const at=day=>Math.round((Date.parse(day)-Date.parse(data.first))/864e5);
-    $('changeRows').replaceChildren(...changes.map((change,i)=>{const row=document.createElement('tr'),results=data.book.slice(at(change.first_day),changes[i+1]?at(changes[i+1].first_day):undefined),total=results.reduce((a,b)=>a+b,0),waiting=change.first_day>data.last&&!(changes[i+1]?.first_day<=change.first_day);
-      row.append(cell(short(change.first_day)),cell(titled(change.strategy),'words'),cell(results.length?String(results.length):'–',results.length?'days':''),cell(results.length?round(total):waiting?'Not started':'Never used',results.length?total<0?'sum less':'sum':''),cell([swapped(change,changes)&&`${swapped(change,changes)[0]} replaces ${swapped(change,changes)[1]}.`,change.note].filter(Boolean).join(' ')||'–','words'));return row}).reverse());
-    const sum=values=>{let total=0;return [0,...values.map(v=>total+=v)]},book=sum(data.book),other=sum(data.naive),start=Date.parse(data.first),split=Math.round((Date.parse(data.live_from)-start)/864e5);
-    const draw=()=>{const all=[...book,...other],step=nice(Math.max(...all)-Math.min(...all)),low=Math.floor(Math.min(...all)/step+.1)*step,high=Math.ceil(Math.max(...all)/step)*step;
-      const {c,y,left,width,height}=frame('paperChart',{low,high,step,write:v=>(v/1e6).toFixed(step<1e6?1:0).replace('-','−')}),x=i=>left+i/(book.length-1)*(width-left-4);
-      c.fillStyle='#9fa0a3';let free=left;const first=new Date(start);for(let m=0;;m++){const at=Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+m,1),i=(at-start)/864e5;if(i>=book.length-1)break;const label=new Date(at).toLocaleDateString('en-GB',{timeZone:'UTC',month:'short'}),half=c.measureText(label).width/2;if(x(i)-half>=free-half&&x(i)+half<width){c.textAlign=i?'center':'left';c.fillText(label,x(i),height-5);free=x(i)+half+24}}
-      path(c,other.map((v,i)=>[x(i),y(v)]),'#dda04f',1.5,[5,4]);path(c,book.slice(0,split+1).map((v,i)=>[x(i),y(v)]),'#9fa0a3');
-      if(book.length>split+1){path(c,book.slice(split).map((v,i)=>[x(split+i),y(v)]),'#5fbf88',2.5);c.fillStyle='#5fbf88';c.beginPath();c.arc(x(book.length-1),y(book.at(-1)),3.5,0,7);c.fill()}};
-    draw();addEventListener('resize',draw);
-  }
-  // Opened from the paper trading part: every strategy since January, next to what the market was like.
   // The yearly return on the battery's price: running costs are paid and it holds a little less every year until it is worn out.
   function yearlyReturn(profit,{price_dkk:price,life_years:life,running,fade}){
     const worth=rate=>{let sum=0;for(let year=1;year<=life;year++)sum+=(profit*(1-fade)**(year-1)-running*price)/(1+rate)**year;return sum-price};
     if(worth(0)<=0)return null;let low=0,high=5;for(let i=0;i<60;i++){const middle=(low+high)/2;if(worth(middle)>0)low=middle;else high=middle}return low;
   }
   function profitNeeded(rate,battery){let low=0,high=battery.price_dkk;for(let i=0;i<60;i++){const middle=(low+high)/2;if((yearlyReturn(middle,battery)??0)<rate)low=middle;else high=middle}return high}
+  const percent=value=>`${(value*100).toFixed(1).replace('-','−')}%`,inMillions=value=>(value/1e6).toFixed(1).replace('-','−');
+  // What the battery must make in a year to do as well as its price in shares: in an average year, and this year in kroner.
+  const toMatch=({battery,shares})=>({average:profitNeeded(shares.average,battery),year:profitNeeded(shares.kroner,battery)});
+  function fillMarket(id,strategies,market){
+    const {battery,shares}=market,needed=toMatch(market),since=`S&P 500 since ${dayName(market.profit_from,{month:'long',year:'numeric'})}`,cell=(text,kind)=>{const td=document.createElement('td');td.textContent=text;if(kind)td.className=kind;return td};
+    const rows=strategies.map(({name,profit})=>({name,profit,rate:yearlyReturn(profit,battery)}));
+    rows.push({name:`S&P 500, average of ${shares.average_years} years`,profit:needed.average,rate:shares.average,fact:true},{name:`${since}, in dollars`,rate:shares.dollars,fact:true},{name:`${since}, in kroner`,profit:needed.year,rate:shares.kroner,fact:true});
+    $(id).replaceChildren(...rows.sort((a,b)=>(b.rate??-1)-(a.rate??-1)||(b.profit??0)-(a.profit??0)).map(({name,profit,rate,fact})=>{const line=document.createElement('tr');if(fact)line.className='fact';line.append(cell(name),cell(rate==null?'Below 0':percent(rate),rate==null?'less':!fact&&rate>shares.average?'best':''),cell(profit==null?'–':inMillions(profit),profit<0?'less':''));return line}));
+    return rows.filter(({rate,fact})=>!fact&&rate>shares.average).length;
+  }
+  function showPaper(data,changes,market){
+    const live=data.live,{traded,together,yesterdays_prices:naive,perfect_forecast:right}=data,dayAt=i=>new Date(Date.parse(data.first)+i*864e5).toISOString().slice(0,10);
+    const begun=changes.filter(change=>change.first_day<=data.last),following=(begun.at(-1)||changes[0]).strategy,inUse=inUseOn(data.last,changes),next=changes.at(-1);
+    const short=day=>dayName(day,{day:'numeric',month:'long'}),best=Math.max(...data.book),bestDay=dayAt(data.book.indexOf(best));
+    const result=value=>`${value<0?'a loss':'a profit'} of ${million(Math.abs(value))}`;
+    const named=name=>name==='All five'?'five rules together':`the rule “${titled(name)}”`;
+    const mixed=changes.filter(change=>change.earlier).at(-1),needed=market&&toMatch(market);
+    $('paperText').textContent=`The trader here is a battery. It buys power when the model expects it to be cheap, and sells when it expects it to be expensive. It follows ${named(following)}${next.first_day>data.last&&next.strategy!==following?`, and from ${short(next.first_day)} ${named(next.strategy)}`:''}. From ${short(data.first)} to ${short(data.last)} the result is ${result(traded.total)} DKK. The best single day, ${short(bestDay)}, gave ${million(best)} of it. With yesterday’s prices as the forecast the result would have been ${million(naive.total)}, and with a perfect forecast ${million(right.total)}.`;
+    $('paperDays').textContent=`From ${short(data.live_from)} the orders are saved before each auction. The days before that were worked out afterwards, from forecasts that had not seen the prices.${mixed?' The rules were tested on the same days, so those days say less than the live ones.':''}`;
+    $('sharesPart').hidden=!market;for(const id of ['sharesKey','sharesYearKey'])$(id).hidden=!market;
+    if(market){
+      const {battery,shares}=market,days=data.book.length,now=data.now?'Five now':'All five',made=traded.total/days*365,mark=name=>`${titledFive(name,changes)}${name===inUse?' (in use)':''}`;
+      const [best]=Object.entries(market.profit_a_year).filter(([name])=>name!=='All five'&&name!=='Five now').sort((a,b)=>b[1]-a[1]),rate=yearlyReturn(market.profit_a_year[now],battery);
+      fillMarket('sharesRows',[...new Set([now,'All five',best[0]])].map(name=>({name:name===best[0]?`Best rule alone: ${titled(name)}`:mark(name),profit:market.profit_a_year[name]})),market);
+      $('sharesText').textContent=`A battery like this costs about ${Math.round(battery.price_dkk/1e6)} million DKK. The same money in the S&P 500 has grown ${percent(shares.average)} a year on average over ${shares.average_years} years, with dividends, and ${percent(shares.kroner)} this year in kroner. Over the whole of ${market.profit_from.slice(0,4)} so far, the five rules would have returned ${rate==null?'less than nothing':percent(rate)} a year. On the days in the graph, the battery made ${made>needed.average?'more':'less'} than it needs for an average year in shares: ${million(traded.total)} against ${million(needed.average/365*days)}.`;
+    }
+    const figure=(id,label,value)=>{$(`${id}Name`).textContent=label;const strong=$(id);strong.textContent=`${round(value)} DKK`;strong.className=value<0?'less':''};
+    figure('lastDay',`Last day, ${short(data.last)}`,traded.last_day);figure('lastWeek',live.days<7?`Last 7 days, ${live.days} of them live`:'Last 7 days',traded.last_week);
+    figure('allTime',`All time, since ${short(data.first)}`,traded.total);figure('live',`Live, since ${short(data.live_from)}`,live.total);$('paperFigures').hidden=false;
+    const cell=(text,kind)=>{const td=document.createElement('td');td.textContent=text;if(kind)td.className=kind;return td};
+    // The five that trade together today, and what is about to change.
+    const today=new Date().toLocaleDateString('en-CA',{timeZone:'Europe/Copenhagen'}),five=fiveOn(today,changes),coming=swaps(changes).at(-1),item=(name,when)=>{const li=document.createElement('li');li.textContent=titled(name);if(when){const small=document.createElement('small');small.textContent=when;li.append(small)}return li};
+    const waiting=coming.first_day>today;
+    $('fiveTitle').textContent=waiting?`The five in use from ${short(coming.first_day)}`:'The five in use now';
+    $('five').replaceChildren(...(waiting?coming.rules:five).map(name=>item(name)));
+    $('fiveBefore').textContent=waiting?`Until then: ${five.map(titled).join('; ')}.`:'';
+    const rules=Object.entries(data.rules),member=([name])=>five.includes(name);
+    $('ruleRows').replaceChildren(...[...(data.now?[['Five now',data.now]]:[]),['All five',together],...rules.filter(member),...rules.filter(rule=>!member(rule))].map(([name,r])=>{const row=document.createElement('tr'),money=value=>cell(round(value),value<0?'less':'');row.append(cell(`${titledFive(name,changes)}${name===inUse?' (in use)':''}`),money(r.last_day),money(r.last_week),money(r.total),cell(round(r.per_day),r.per_day<0?'less':''),cell(String(r.losing_days)),cell(round(r.largest_drop)));return row}));
+    // Each change counts from its first day until the next one begins. The newest is on top.
+    const at=day=>Math.round((Date.parse(day)-Date.parse(data.first))/864e5);
+    $('changeRows').replaceChildren(...changes.map((change,i)=>{const row=document.createElement('tr'),results=data.book.slice(at(change.first_day),changes[i+1]?at(changes[i+1].first_day):undefined),total=results.reduce((a,b)=>a+b,0),waiting=change.first_day>data.last&&!(changes[i+1]?.first_day<=change.first_day);
+      row.append(cell(short(change.first_day)),cell(titled(change.strategy),'words'),cell(results.length?String(results.length):'–',results.length?'days':''),cell(results.length?round(total):waiting?'Not started':'Never used',results.length?total<0?'sum less':'sum':''),cell([swapped(change,changes)&&`${swapped(change,changes)[0]} ${swapped(change,changes)[0].includes(' and ')?'replace':'replaces'} ${swapped(change,changes)[1]}.`,change.note].filter(Boolean).join(' ')||'–','words'));return row}).reverse());
+    const sum=values=>{let total=0;return [0,...values.map(v=>total+=v)]},book=sum(data.book),other=sum(data.naive),start=Date.parse(data.first),split=Math.round((Date.parse(data.live_from)-start)/864e5);
+    const draw=()=>{const all=[...book,...other,...(needed?[needed.average/365*(book.length-1),needed.year/365*(book.length-1)]:[])],step=nice(Math.max(...all)-Math.min(...all)),low=Math.floor(Math.min(...all)/step+.1)*step,high=Math.ceil(Math.max(...all)/step)*step;
+      const {c,y,left,width,height}=frame('paperChart',{low,high,step,write:v=>(v/1e6).toFixed(step<1e6?1:0).replace('-','−')}),x=i=>left+i/(book.length-1)*(width-left-4);
+      c.fillStyle='#9fa0a3';let free=left;const first=new Date(start);for(let m=0;;m++){const at=Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+m,1),i=(at-start)/864e5;if(i>=book.length-1)break;const label=new Date(at).toLocaleDateString('en-GB',{timeZone:'UTC',month:'short'}),half=c.measureText(label).width/2;if(x(i)-half>=free-half&&x(i)+half<width){c.textAlign=i?'center':'left';c.fillText(label,x(i),height-5);free=x(i)+half+24}}
+      if(needed){const end=book.length-1;path(c,[[x(0),y(0)],[x(end),y(needed.average/365*end)]],'#b79be0',1.5,[5,4]);path(c,[[x(0),y(0)],[x(end),y(needed.year/365*end)]],'#b79be0',1.5)}
+      path(c,other.map((v,i)=>[x(i),y(v)]),'#dda04f',1.5,[5,4]);path(c,book.slice(0,split+1).map((v,i)=>[x(i),y(v)]),'#9fa0a3');
+      if(book.length>split+1){path(c,book.slice(split).map((v,i)=>[x(split+i),y(v)]),'#5fbf88',2.5);c.fillStyle='#5fbf88';c.beginPath();c.arc(x(book.length-1),y(book.at(-1)),3.5,0,7);c.fill()}};
+    draw();addEventListener('resize',draw);
+  }
+  // Opened from the paper trading part: every strategy since January, next to what the market was like.
   function showCompare(data,changes,market){
     const names=Object.keys(data.daily),short=day=>dayName(day,{day:'numeric',month:'long'}),full=day=>dayName(day,{day:'numeric',month:'long',year:'numeric'}),years=data.first.slice(0,4)===data.last.slice(0,4)?{}:{year:'numeric'};
     const inUse=inUseOn(data.last,changes),every=data.kinds[0].profit,ranked=[...names].sort((a,b)=>every[b]-every[a]);
@@ -100,15 +122,10 @@
     const recent=data.kinds.slice(1).filter(kind=>kind.recent).sort((a,b)=>b.recent-a.recent),level=(now,usual)=>now>usual*1.15?'above':now<usual*.85?'below':'close to';
     $('compareText').textContent=`All ${names.filter(name=>name!=='All five'&&name!=='Five now').length} rules, and five of them together, each with the same battery and the daily model’s forecasts, from ${full(data.first)} to ${full(data.last)}. In the last 7 days the price was ${data.week.price} EUR/MWh on average, ${level(data.week.price,data.usual.price)} the usual ${data.usual.price}. It moved ${data.week.swing} within a day, ${level(data.week.swing,data.usual.swing)} the usual ${data.usual.swing}.${recent.length?` Of those 7 days, ${recent.slice(0,3).map(kind=>`${kind.recent} had ${kind.name.toLowerCase()}`).join(', ')}.`:''}`;
     // Would the same money have done better in shares?
-    let needed=null;$('marketPart').hidden=$('neededKey').hidden=!market;
+    const needed=market&&toMatch(market);$('marketPart').hidden=!market;for(const id of ['neededKey','neededYearKey'])$(id).hidden=!market;
     if(market){
-      const {battery,shares}=market,days=data.daily[names[0]].length,percent=value=>`${(value*100).toFixed(1).replace('-','−')}%`,inMillions=value=>(value/1e6).toFixed(1).replace('-','−');
-      needed=profitNeeded(shares.average,battery);
-      const rows=names.map(name=>{const profit=data.daily[name].reduce((a,b)=>a+b,0)/days*365;return {name:`${titledFive(name,changes)}${name===inUse?' (in use)':''}`,profit,rate:yearlyReturn(profit,battery)}});
-      const beat=rows.filter(({rate})=>rate>shares.average).length,sinceStart=`S&P 500 since ${dayName(data.first,{month:'long',year:'numeric'})}`;
-      rows.push({name:`S&P 500, average of ${shares.average_years} years`,profit:needed,rate:shares.average,shares:true},{name:`${sinceStart}, in dollars`,rate:shares.dollars,shares:true},{name:`${sinceStart}, in kroner`,rate:shares.kroner,shares:true});
-      $('marketText').textContent=`A battery like this costs about ${Math.round(battery.price_dkk/1e6)} million DKK. The same money in the S&P 500 has grown ${percent(shares.average)} a year on average over ${shares.average_years} years, with dividends. To match that, the battery must make about ${inMillions(needed)} million DKK in its first year. ${beat} of the ${rows.length-3} strategies did.`;
-      $('marketRows').replaceChildren(...rows.sort((a,b)=>(b.rate??-1)-(a.rate??-1)||(b.profit??0)-(a.profit??0)).map(({name,profit,rate,shares:fact})=>{const line=row([cell(name),cell(rate==null?'Below 0':percent(rate),rate==null?'less':!fact&&rate>shares.average?'best':''),cell(profit==null?'–':inMillions(profit),profit<0?'less':'')]);if(fact)line.className='fact';return line}));
+      const beat=fillMarket('marketRows',names.map(name=>({name:`${titledFive(name,changes)}${name===inUse?' (in use)':''}`,profit:data.daily[name].reduce((a,b)=>a+b,0)/data.daily[name].length*365})),market);
+      $('marketText').textContent=`To match the average year of the S&P 500, the battery must make about ${inMillions(needed.average)} million DKK in its first year. ${beat} of the ${names.length} strategies did.`;
     }
     // One table: a column for each kind of market or month, a row for each strategy. A press on a column sorts by it.
     const table=(id,columns,facts,sorted)=>{
@@ -121,13 +138,13 @@
     table('kind',data.kinds,[['Days','days'],['Of the last 7 days','recent']],0);
     const months=data.months.map(m=>({...m,name:dayName(`${m.month}-01`,{month:'short',...years})})).reverse();
     table('month',months,[['Price','price'],['Swing','swing'],['Highest price','top'],['Out of service, MW','out'],['Failures','failures']],0);
-    $('compareLimits').textContent=`The first 12 rules’ limits were set on prices up to March and the model was chosen on prices up to June, so only the days from ${short(data.unseen_from)} are a fair test. The other six were added on 28 December. Their limits come from January to June, but I picked them from about 100 versions after seeing how they did on all the days, so their results look a little better than they should. A few extreme days can decide an average, and what worked in a kind of market before may not do so again.`;
+    $('compareLimits').textContent=`The first 12 rules’ limits were set on prices up to March and the model was chosen on prices up to June, so only the days from ${short(data.unseen_from)} are a fair test. The other six were added on 28 December. Their limits come from January to June, but they were picked from about 100 versions by their results on all the days, so their results look a little better than they should. A few extreme days can decide an average, and what worked in a kind of market before may not do so again.`;
     const pick=$('compareWith');pick.replaceChildren(...ranked.filter(name=>name!==inUse).map(name=>new Option(titledFive(name,changes),name)));
     const lines=Object.fromEntries(names.map(name=>{let total=0;return [name,[0,...data.daily[name].map(v=>total+=v)]]})),start=Date.parse(data.first);
-    const draw=()=>{const all=Object.values(lines).flat(),step=nice(Math.max(...all)-Math.min(...all)),low=Math.floor(Math.min(...all)/step)*step,high=Math.ceil(Math.max(...all)/step)*step;
+    const draw=()=>{const all=[...Object.values(lines).flat(),...(needed?[needed.year/365*lines[inUse].length]:[])],step=nice(Math.max(...all)-Math.min(...all)),low=Math.floor(Math.min(...all)/step)*step,high=Math.ceil(Math.max(...all)/step)*step;
       const {c,y,left,width,height}=frame('compareChart',{low,high,step,write:v=>round(v/1e6)}),count=lines[inUse].length-1,x=i=>left+i/count*(width-left-4),line=(name,colour,size)=>path(c,lines[name].map((v,j)=>[x(j),y(v)]),colour,size);
       c.fillStyle='#9fa0a3';for(let m=0;;m+=width<560?3:1){const at=(Date.UTC(new Date(start).getUTCFullYear(),m,1)-start)/864e5;if(at>=count-8)break;c.textAlign=m?'center':'left';c.fillText(new Date(start+at*864e5).toLocaleDateString('en-GB',{timeZone:'UTC',month:'short'}),x(at),height-5)}
-      names.forEach(name=>line(name,'#4a4f59',1));line(inUse,'#f3f3ef',2);line(pick.value,'#7aa7e8',2.4);if(needed)path(c,[[x(0),y(0)],[x(count),y(needed/365*count)]],'#dda04f',1.5,[5,4])};
+      names.forEach(name=>line(name,'#4a4f59',1));line(inUse,'#f3f3ef',2);line(pick.value,'#7aa7e8',2.4);if(needed){path(c,[[x(0),y(0)],[x(count),y(needed.average/365*count)]],'#b79be0',1.5,[5,4]);path(c,[[x(0),y(0)],[x(count),y(needed.year/365*count)]],'#b79be0',1.5)}};
     $('compareInUse').textContent=`${titledFive(inUse,changes)} (in use)`;pick.addEventListener('change',draw);return draw;
   }
   const above=[];  // the parts higher up the page, which move this one down when they load
@@ -157,5 +174,5 @@
     showDay(day,note,score.days.find(row=>row.day===latest));
   }).catch(()=>{$('dayText').textContent='The note could not be loaded. Reload the page to try again.'}));
   above.push(Promise.all([misses,get('/data/notes/test.json')]).then(([{days},test])=>{if(days.length)showMiss(days.at(-1),test)}).catch(()=>{$('missText').textContent='The figures could not be loaded.'}));
-  above.push(Promise.all([get('/data/paper/summary.json'),get('/data/paper/strategy.json')]).then(([data,{changes}])=>showPaper(data,changes)).catch(()=>{$('paperText').textContent='The figures could not be loaded.'}));
+  above.push(Promise.all([get('/data/paper/summary.json'),get('/data/paper/strategy.json'),get('/data/paper/market.json').catch(()=>null)]).then(([data,{changes},market])=>showPaper(data,changes,market)).catch(()=>{$('paperText').textContent='The figures could not be loaded.'}));
 })();

@@ -218,11 +218,26 @@ def test_the_published_accounts_add_up():
     replay, board = (json.loads((PAPER / f"{name}.json").read_text(encoding="utf-8")) for name in ("replay", "summary"))
     days = pd.date_range(board["first"], board["last"])
     assert board["first"] == replay["first"] and len(board["book"]) == len(board["naive"]) == len(days)
-    assert board["book"][:len(replay["days"][TOGETHER])] == replay["days"][TOGETHER]
+    before = len(replay["days"][TOGETHER])
+    assert (board["book"][:before] == replay["days"][TOGETHER]) != any(change.get("earlier") for change in LOG)
+    for day, made in zip(days[before:], board["book"][before:]):  # live days count as their saved orders say, whatever comes before them
+        file = PAPER / f"{day:%Y-%m-%d}.json"
+        if day < pd.Timestamp("2026-12-28") and file.exists():
+            history = json.loads((PAPER / "history.json").read_text(encoding="utf-8"))
+            assert made == history["daily"][TOGETHER][(day - pd.Timestamp(history["first"])).days]
     assert abs(sum(board["book"]) - board["traded"]["total"]) <= len(days) and set(board["rules"]) == {*BOOK, *OTHERS}
     assert board["live"]["days"] == (days >= board["live_from"]).sum()
     assert board["perfect_forecast"]["total"] > board["traded"]["total"]
     assert board["traded"]["last_day"] == board["book"][-1] and abs(board["traded"]["last_week"] - sum(board["book"][-7:])) <= 7
+
+
+def test_only_the_days_before_the_live_ones_are_shown_with_a_later_choice():
+    from build_paper import FIRST_DAY, FIRST_LIVE, with_earlier_days
+
+    log = [{"first_day": FIRST_LIVE, "strategy": TOGETHER, "rules": BOOK}, {"first_day": "2026-12-30", "strategy": "Wind fade", "earlier": True}]
+    shown = with_earlier_days(log)
+    assert [strategy_on(day, shown) for day in (FIRST_DAY, "2026-12-24", FIRST_LIVE, "2026-12-29", "2026-12-30")] == ["Wind fade", "Wind fade", TOGETHER, TOGETHER, "Wind fade"]
+    assert with_earlier_days(log[:1]) == log[:1]
 
 
 def test_the_lab_note_agrees_with_the_paper_trading():

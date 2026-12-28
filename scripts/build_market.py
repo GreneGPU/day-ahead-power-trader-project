@@ -1,12 +1,14 @@
 """What the paper trading has to beat: the battery's price invested in the S&P 500 instead.
 
-    python scripts/build_market.py
+    python scripts/build_market.py    # after build_strategy_history.py
 
 Writes public/data/paper/market.json. The page works out each strategy's yearly return on the battery's price from it.
 Share prices and dividends are Robert Shiller's monthly figures (github.com/datasets/s-and-p-500), the dollar rate is the
 US central bank's (github.com/datasets/exchange-rates).
 """
 from __future__ import annotations
+
+import json
 
 import pandas as pd
 
@@ -45,7 +47,9 @@ def main() -> None:
     in_kroner = growth * dollar[last] / dollar[start]
     # Less than a year is given as it is, a longer time as an average year.
     show = (lambda value: yearly(value, months)) if months > 12 else (lambda value: value - 1)
+    history = json.loads((FOLDER / "history.json").read_text(encoding="utf-8"))
     write(FOLDER / "market.json", {
+        "profit_a_year": {name: round(sum(days) / len(days) * 365) for name, days in history["daily"].items()}, "profit_from": history["first"], "profit_to": history["last"],
         "battery": {"price_dkk": round(USD_PER_KWH * BATTERY.capacity_mwh * 1000 * dollar[PRICED_IN], -5), "life_years": LIFE_YEARS, "running": RUNNING, "fade": FADE},
         "shares": {"average": round(yearly(total_return(shares, f"{pd.Period(start, 'M') - 12 * AVERAGE_YEARS}", start), 12 * AVERAGE_YEARS), 4), "average_years": AVERAGE_YEARS,
                    "since": start, "last": last, "dollars": round(show(growth), 4), "kroner": round(show(in_kroner), 4)}})
