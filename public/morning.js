@@ -93,7 +93,7 @@
     table('kind',data.kinds,[['Days','days'],['Of the last 7 days','recent']],0);
     const months=data.months.map(m=>({...m,name:dayName(`${m.month}-01`,{month:'short',...years})})).reverse();
     table('month',months,[['Price','price'],['Swing','swing'],['Highest price','top'],['Out of service, MW','out'],['Failures','failures']],0);
-    $('compareLimits').textContent=`The rules’ limits were set on prices up to March and the model was chosen on prices up to June, so only the days from ${short(data.unseen_from)} are a fair test. A few extreme days can decide an average, and what worked in a kind of market before may not do so again.`;
+    $('compareLimits').textContent=`The first 12 rules’ limits were set on prices up to March and the model was chosen on prices up to June, so only the days from ${short(data.unseen_from)} are a fair test. The other six were added on 28 December. Their limits come from January to June, but I picked them from about 100 versions after seeing how they did on all the days, so their results look a little better than they should. A few extreme days can decide an average, and what worked in a kind of market before may not do so again.`;
     const pick=$('compareWith');pick.replaceChildren(...ranked.filter(name=>name!==inUse).map(name=>new Option(titled(name),name)));
     const lines=Object.fromEntries(names.map(name=>{let total=0;return [name,[0,...data.daily[name].map(v=>total+=v)]]})),start=Date.parse(data.first);
     const draw=()=>{const all=Object.values(lines).flat(),step=nice(Math.max(...all)-Math.min(...all)),low=Math.floor(Math.min(...all)/step)*step,high=Math.ceil(Math.max(...all)/step)*step;
