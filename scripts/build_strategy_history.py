@@ -24,7 +24,7 @@ def main() -> None:
     price, gas = read("prices")["DK1"], gas_known(read("gas")["gas"])
     daily = whole_year(gas, price).drop(columns=TRADED)
     if set(daily) - {NOW} != set(STRATEGIES) or daily.isna().any().any():
-        raise SystemExit("Wind, sun or demand is missing, so not every strategy can be followed.")
+        raise SystemExit("Wind, sun, demand or reserve prices are missing, so not every strategy can be followed.")
     daily = daily[[*STRATEGIES, *([NOW] if NOW in daily else [])]]
     daily = daily[daily.index < f"{clock():%Y-%m-%d}"]  # failures are only known when the day is over
     messages = load_messages()

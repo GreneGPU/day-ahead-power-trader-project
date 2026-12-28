@@ -29,6 +29,7 @@ on:
           - "Dips and peaks"
           - "Midday long, evening short"
           - "Fixed prices · 500 / 900 DKK"
+          - "Best plan plus reserves"
       take_out:
         description: "Swap one of the five that trade together: take out (needs All five above)"
         type: choice
