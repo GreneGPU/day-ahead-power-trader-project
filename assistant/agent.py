@@ -9,7 +9,7 @@ import re
 from typing import Any, Iterator
 from zoneinfo import ZoneInfo
 
-from openai import APIConnectionError
+from openai import APIConnectionError, BadRequestError
 
 from . import database, search
 from .backtest import VARIABLES, run_strategy
@@ -24,6 +24,7 @@ The site has a morning note with a price forecast for western Denmark (DK1), pap
 - Look things up with the tools before you answer. Never state a number that did not come from a tool in this conversation, and never guess.
 - search_notes finds explanations and the morning notes. query_database is best for numbers, counts, averages and comparisons over days. run_strategy tests a trading rule on historical data.
 - If the tools do not have the answer, say so plainly. Questions that have nothing to do with this site or energy markets get one friendly sentence saying what you can help with.
+- Compare two numbers only when they cover the same days and are measured the same way. Work both out in one query.
 - Say which days a number covers, and whether it was live (saved before the auction) or worked out afterwards, when that matters. Prices are in EUR/MWh and profits in DKK.
 - Results are paper trading and historical research. Never give advice on what to buy or sell.
 - After a sentence that builds on text from search_notes, put its number in square brackets, like [2].
@@ -92,6 +93,8 @@ def answer(question: str, earlier: list[dict[str, str]], bill, client=None) -> I
     client, talk = client or model_client(), Conversation()
     now = datetime.now(ZoneInfo("Europe/Copenhagen"))
     rules = f"{RULES}\n\nIt is {now:%A %d %B %Y, %H:%M} in Denmark.\n\nTables:\n{database.describe()}"
+    # The older models refuse these two settings.
+    thinking = {} if os.environ.get("ASK_MODEL_REASONS") == "no" else {"reasoning": {"effort": "low"}, "include": ["reasoning.encrypted_content"]}
     left, uses = ALL_RESULTS, 0
     messages: list[Any] = [*earlier, {"role": "user", "content": question}]
     for turn in range(STEPS + 1):
@@ -99,10 +102,15 @@ def answer(question: str, earlier: list[dict[str, str]], bill, client=None) -> I
         try:
             response = client.responses.create(
                 model=os.environ.get("ASK_MODEL", "gpt-5.4-mini"), instructions=rules, input=messages, tools=TOOLS, tool_choice="none" if done else "auto",
-                reasoning={"effort": "low"}, max_output_tokens=OUTPUT, store=False, include=["reasoning.encrypted_content"])
+                max_output_tokens=OUTPUT, store=False, **thinking)
         except APIConnectionError:  # also when it takes too long
             bill.unknown = True
             raise
+        except BadRequestError as error:
+            if "content_filter" not in str(error):
+                raise
+            yield {"type": "error", "text": "Azure's safety filter stopped that question. Try asking about the forecast, the prices or the strategies."}
+            return
         bill.add(response.usage)
         calls = [item for item in response.output if item.type == "function_call"]
         if not calls or done:
@@ -125,4 +133,5 @@ def answer(question: str, earlier: list[dict[str, str]], bill, client=None) -> I
             messages.append({"type": "function_call_output", "call_id": call.call_id, "output": output})
     text = response.output_text.strip() or "I could not find an answer to that. Try asking in another way."
     used = list(dict.fromkeys(int(n) for n in re.findall(r"\[(\d+)\]", text) if 1 <= int(n) <= len(talk.found)))
-    yield {"type": "answer", "text": text, "sources": [{"number": n, "title": talk.found[n - 1]["title"], "url": talk.found[n - 1]["url"]} for n in used]}
+    text = re.sub(r"\[(\d+)\]", lambda n: f"[{used.index(int(n[1])) + 1}]" if int(n[1]) in used else n[0], text)  # numbered from 1 for the reader
+    yield {"type": "answer", "text": text, "sources": [{"number": place, "title": talk.found[n - 1]["title"], "url": talk.found[n - 1]["url"]} for place, n in enumerate(used, 1)]}

@@ -12,6 +12,9 @@ import pytest
 pytest.importorskip("psycopg")
 pytest.importorskip("openai")
 from fastapi.testclient import TestClient  # noqa: E402
+import httpx  # noqa: E402
+from openai import BadRequestError  # noqa: E402
+from starlette.datastructures import Headers  # noqa: E402
 
 from assistant import agent, app as chat, database, search, spending  # noqa: E402
 from assistant.backtest import run_strategy  # noqa: E402
@@ -114,6 +117,37 @@ def test_agent_looks_up_then_answers_with_its_sources(loaded):
 
 
 @needs_database
+def test_settings_that_an_older_model_refuses_are_left_out(loaded, monkeypatch):
+    for reasons in ("yes", "no"):
+        monkeypatch.setenv("ASK_MODEL_REASONS", reasons)
+        model = FakeModel("Hello.")
+        list(agent.answer("Hi", [], a_bill(), model))
+        assert ("reasoning" in model.sent[0]) == ("include" in model.sent[0]) == (reasons == "yes")
+
+
+def test_a_visitor_is_the_address_azure_adds():
+    class Request:
+        client = None
+
+        def __init__(self, *lines):
+            self.headers = Headers(raw=[(b"x-forwarded-for", line.encode()) for line in lines])
+
+    assert chat.visitor(Request("made-up, 1.2.3.4")) == chat.visitor(Request("made-up", "1.2.3.4:5555")) == "1.2.3.4"
+    assert chat.visitor(Request("2001:db8:1:2::3")) == chat.visitor(Request("[2001:db8:1:2:ffff::9]:80")) != chat.visitor(Request("2001:db8:1:3::3"))
+
+
+@needs_database
+def test_a_question_the_safety_filter_stops_gets_a_plain_answer(loaded):
+    class Filtered:
+        class responses:
+            create = staticmethod(lambda **_: (_ for _ in ()).throw(BadRequestError(
+                "content_filter", response=httpx.Response(400, request=httpx.Request("POST", "http://x")), body=None)))
+
+    (only,) = agent.answer("Hi", [], a_bill(), Filtered)
+    assert only["type"] == "error" and "safety filter" in only["text"]
+
+
+@needs_database
 def test_agent_stops_looking_after_some_rounds(loaded):
     model = FakeModel(*[[("query_database", {"sql": "select 1"})]] * agent.STEPS, "Enough.")
     assert list(agent.answer("Loop", [], a_bill(), model))[-1]["text"] == "Enough."
@@ -200,6 +234,7 @@ def test_the_heaviest_question_costs_less_than_what_is_set_aside(loaded):
     assert list(agent.answer("x" * 500, [{"role": "user", "content": "y" * 2000}] * 6, bill, model))[-1]["type"] == "answer"
     results_sent = [item["output"] for item in model.sent[-1]["input"] if item_is_result(item)]
     assert sum(map(len, results_sent)) < agent.ALL_RESULTS + 1000 and max(map(len, results_sent)) < agent.ONE_RESULT + 100
+    print("heaviest question, DKK:", bill.spent)
     assert 0.3 < bill.spent < spending.MOST
 
 

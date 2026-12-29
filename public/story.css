@@ -38,6 +38,7 @@
 main.wrap:has(>.pages:last-child){padding-bottom:0}
 .pages-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;margin:30px calc(var(--pad)*-1) 0;border-top:1px solid var(--line);background:var(--line)}
 .pages-list>div{position:relative;padding:26px var(--pad) 32px;background:var(--bg)}
+.pages-list>[data-page=ask]{grid-column:1/-1}
 .pages-list>div:hover{background:var(--soft)}
 .pages-list h3 a{text-decoration:none}.pages-list h3 a::after{content:"";position:absolute;inset:0}
 .pages-list>div:hover a{text-decoration:underline}

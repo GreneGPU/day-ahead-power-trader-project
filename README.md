@@ -100,7 +100,7 @@ Run it on your own computer, with the database, at http://localhost:8000:
 docker compose up --build
 ```
 
-Without a model it loads the data but cannot write answers; `compose.yaml` says which settings to give. To set it up on Azure, see `azure/setup.sh`. `.github/workflows/ask.yml` tests it against a real Postgres, builds the image, and puts new versions from `main` on Azure once the three `AZURE_...` repository variables are set.
+Without a model it loads the data but cannot write answers; `compose.yaml` says which settings to give. To set it up on Azure, see `azure/setup.sh`. `.github/workflows/ask.yml` tests it against a real Postgres, builds the image, and puts new versions from `main` on Azure.
 
 ## Project Structure
 
