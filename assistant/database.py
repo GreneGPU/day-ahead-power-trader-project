@@ -200,6 +200,13 @@ def describe() -> str:
     return "\n".join(lines)
 
 
+def newest_note() -> list[dict]:
+    """The text that most questions are about, so the model has it from the start. Empty if there is none."""
+    with connect() as db:
+        found = db.execute("select id, title, url, body from documents where title like 'Morning note for %' order by day desc limit 1")
+        return [dict(zip(("id", "title", "url", "body"), row)) for row in found]
+
+
 def query(text: str) -> dict:
     """Run one SELECT that a visitor's question led to.
 

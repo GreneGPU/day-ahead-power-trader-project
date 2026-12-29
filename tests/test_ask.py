@@ -114,14 +114,17 @@ def test_queries_are_cut_off(loaded):
 @needs_database
 def test_agent_looks_up_then_answers_with_its_sources(loaded):
     model = FakeModel([("search_notes", {"question": "how does the paper trading work"}), ("query_database", {"sql": "select nothing from nowhere"})],
-                      [("query_database", {"sql": "select max(day) as day from notes"})], "It is a battery [1]. Not a source [99].")
+                      [("query_database", {"sql": "select max(day) as day from notes"})], "It is a battery [2]. Not a source [99].")
     *steps, last = agent.answer("How does it work?", [{"role": "user", "content": "Hi"}], a_bill(), model)
     assert [step["tool"] for step in steps if step["type"] == "step"] == ["search_notes", "query_database", "query_database"]
     assert [step["type"] for step in steps][:5] == ["thinking", "step", "step", "looked", "thinking"]  # told while it happens
-    assert "".join(step["text"] for step in steps if step["type"] == "text") == "Itisabattery[1].Notasource[99]."
+    assert "".join(step["text"] for step in steps if step["type"] == "text") == "Itisabattery[2].Notasource[99]."
     assert [source["number"] for source in last["sources"]] == [1] and last["sources"][0]["url"].startswith("/")
     found, failed, worked = results(model.sent[-1])
-    assert found[0]["number"] == 1 and "nowhere" in failed["error"] and "day" in worked["rows"][0]
+    assert found[0]["number"] == 2 and "nowhere" in failed["error"] and "day" in worked["rows"][0]
+    with database.connect() as db:
+        newest = db.execute("select max(day) from notes").fetchone()[0]
+    assert f"text [1]:\nMorning note for {newest:%A} {newest.day} {newest:%B %Y} (the newest)" in model.sent[0]["instructions"]
     assert "paper_trading(" in model.sent[0]["instructions"] and model.sent[0]["store"] is False
 
 
