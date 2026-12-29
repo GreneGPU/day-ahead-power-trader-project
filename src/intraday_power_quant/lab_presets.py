@@ -28,8 +28,18 @@ LAB_NOTE = (
 
 
 @lru_cache(maxsize=1)
-def load_presets() -> tuple[dict[str, Any], ...]:
+def _all_presets() -> tuple[dict[str, Any], ...]:
     return tuple(json.loads(PRESETS_PATH.read_text(encoding="utf-8")))
+
+
+def load_presets() -> tuple[dict[str, Any], ...]:
+    """The rules that only trade, so anyone can follow them."""
+    return tuple(preset for preset in _all_presets() if not preset.get("reserves"))
+
+
+def reserve_presets() -> tuple[dict[str, Any], ...]:
+    """The rules that plan their trades around standing ready as a reserve, which takes a battery."""
+    return tuple(preset for preset in _all_presets() if preset.get("reserves"))
 
 
 def preset_request(preset: dict[str, Any], trading_setup: str, forecast_col: str = "Prediction") -> CustomStrategyRequest:
@@ -46,6 +56,7 @@ def preset_request(preset: dict[str, Any], trading_setup: str, forecast_col: str
         upper=preset["upper"],
         forecast_col=preset.get("forecast", forecast_col),
         evaluation="full",
+        reserves=bool(preset.get("reserves")) and trading_setup == "battery",
         sizing=preset["sizing"] if sized else "fixed",
         **({"outer_lower": preset["outerLower"], "outer_upper": preset["outerUpper"],
             "max_multiplier": preset["maxSize"]} if sized else {}),
@@ -103,8 +114,11 @@ def run_presets(
     battery: BatteryConfig,
     prop: PropConfig,
     forecast_col: str = "Prediction",
+    reserves: bool = False,
 ) -> dict[str, tuple[dict[str, Any], pd.DataFrame, pd.DataFrame]]:
     """{name: (preset, with costs, without costs)} for every preset that applies to the setup.
+
+    With ``reserves`` the rules that plan around the reserves are there too.
 
     Presets without a forecast of their own use ``forecast_col``, the benchmark's forecast selector.
     """
@@ -116,5 +130,5 @@ def run_presets(
             run_preset(history, preset, trading_setup, battery, prop, forecast_col),
             run_preset(history, preset, trading_setup, no_fee_battery, no_fee_prop, forecast_col, plan_for=battery),
         )
-        for preset in presets_for_setup(trading_setup)
+        for preset in [*presets_for_setup(trading_setup), *(reserve_presets() if reserves and trading_setup == "battery" else ())]
     }

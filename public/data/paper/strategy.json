@@ -32,6 +32,13 @@
    ],
    "earlier": true,
    "note": "To spread the risk over rules that differ more."
+  },
+  {
+   "made": "2026-12-29T18:00:00Z",
+   "first_day": "2026-12-31",
+   "strategy": "All five",
+   "reserves": true,
+   "note": "The battery also stands in as a reserve when its trades leave room for it. The trades stay the same."
   }
  ]
 }

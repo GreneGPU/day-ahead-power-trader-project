@@ -73,15 +73,30 @@
     $(id).replaceChildren(...rows.sort((a,b)=>(b.rate??-1)-(a.rate??-1)||(b.profit??0)-(a.profit??0)).map(({name,profit,rate,fact})=>{const line=document.createElement('tr');if(fact)line.className='fact';line.append(cell(name),cell(rate==null?'Below 0':percent(rate),rate==null?'less':!fact&&rate>shares.average?'best':''),cell(profit==null?'–':inMillions(profit),profit<0?'less':''));return line}));
     return rows.filter(({rate,fact})=>!fact&&rate>shares.average).length;
   }
+  // Every figure is there twice: from trading only, and with the pay for standing in as a reserve.
+  let reserves=true;
+  const picked=data=>reserves&&data?.with_reserves?{...data,...data.with_reserves}:data;
+  const blockHours=['00–04','04–08','08–12','12–16','16–20','20–24'],reserveName={fcr:'frequency reserve',mfrr:'manual reserve'};
+  function showReady(data,changes){
+    const days=reserves&&data.with_reserves?.ready;$('readyPart').hidden=!days?.length;if(!days?.length)return;
+    const short=day=>dayName(day,{weekday:'short',day:'numeric',month:'short'}),all=days.flatMap(day=>day.blocks),held=all.filter(kind=>kind!=='none').length,first=changes.find(change=>change.reserves)?.first_day,paid=days.filter(day=>day.pay),sum=values=>values.reduce((a,b)=>a+b,0);
+    const cell=(text,kind)=>{const td=document.createElement('td');td.textContent=text;if(kind)td.className=kind;return td};
+    $('readyText').textContent=`In the ${days.length} days below the battery stands ready in ${held} of ${all.length} blocks and is paid ${round(sum(paid.map(day=>sum(day.pay))))} DKK.${first?` From ${shortDay(first)} the offers are saved with the orders. The days before that show what the five in use would have left free.`:''}`;
+    $('readyRows').replaceChildren(...[...days].reverse().map(day=>{const row=document.createElement('tr'),name=cell(short(day.day));if(day.live){const small=document.createElement('small');small.textContent='Live';name.append(small)}
+      row.append(name,...day.blocks.map((kind,i)=>{const td=cell(kind==='none'?'–':day.pay?round(day.pay[i]):'?',kind==='none'?'':kind);td.title=`${blockHours[i]}: ${kind==='none'?'only trading':reserveName[kind]}`;return td}),cell(day.pay?round(sum(day.pay)):'?'));return row}));
+  }
+  let drawPaper=null;addEventListener('resize',()=>drawPaper?.());
   function showPaper(data,changes,market){
+    showReady(data,changes);data=picked(data);market=picked(market);
     const live=data.live,{traded,together,yesterdays_prices:naive,perfect_forecast:right}=data,dayAt=i=>new Date(Date.parse(data.first)+i*864e5).toISOString().slice(0,10);
     const begun=changes.filter(change=>change.first_day<=data.last),following=(begun.at(-1)||changes[0]).strategy,inUse=inUseOn(data.last,changes),next=changes.at(-1);
     const short=day=>dayName(day,{day:'numeric',month:'long'}),best=Math.max(...data.book),bestDay=dayAt(data.book.indexOf(best));
     const result=value=>`${value<0?'a loss':'a profit'} of ${million(Math.abs(value))}`;
     const named=name=>name==='All five'?'five rules together':`the rule “${titled(name)}”`;
-    const needed=market&&toMatch(market);
-    $('paperText').textContent=`The trader here is a battery. It buys power when the model expects it to be cheap, and sells when it expects it to be expensive. It follows ${named(following)}${next.first_day>data.last&&next.strategy!==following?`, and from ${short(next.first_day)} ${named(next.strategy)}`:''}. From ${short(data.first)} to ${short(data.last)} the result is ${result(traded.total)} DKK. The best single day, ${short(bestDay)}, gave ${million(best)} of it. With yesterday’s prices as the forecast the result would have been ${million(naive.total)}, and with a perfect forecast ${million(right.total)}.`;
-    $('paperDays').textContent=`From ${short(data.live_from)} the orders are saved before each auction. The days before that were worked out afterwards, from forecasts that had not seen the prices.`;
+    const needed=market&&toMatch(market),reserveStart=changes.find(change=>change.reserves)?.first_day;
+    $('paperText').textContent=`The trader here is a battery. It buys power when the model expects it to be cheap, and sells when it expects it to be expensive. It follows ${named(following)}${next.first_day>data.last&&next.strategy!==following?`, and from ${short(next.first_day)} ${named(next.strategy)}`:''}. From ${short(data.first)} to ${short(data.last)} the result is ${result(traded.total)} DKK${traded.reserve?`, and ${million(traded.reserve)} of that is pay for standing in as a reserve`:''}. The best single day, ${short(bestDay)}, gave ${million(best)} of it. With yesterday’s prices as the forecast the result would have been ${million(naive.total)}, and with a perfect forecast ${million(right.total)}.`;
+    $('paperDays').textContent=`From ${short(data.live_from)} the orders are saved before each auction. The days before that were worked out afterwards, from forecasts that had not seen the prices.${reserves&&reserveStart?` The battery also offers itself as a reserve from ${short(reserveStart)}, so live days before that have no such pay.`:''}`;
+    $('sharesReserves').textContent=reserves&&traded.reserve!=null?'Pay for standing in as a reserve is counted, as if every bid had been accepted.':'Only “Best plan plus reserves” counts pay for standing in as a reserve.';$('reserveHead').hidden=traded.reserve==null;
     $('sharesPart').hidden=!market;$('sharesKey').hidden=!market;
     if(market){
       const {battery,shares}=market,days=data.book.length,now=data.now?'Five now':'All five',made=traded.total/days*365,mark=name=>`${titledFive(name,changes)}${name===inUse?' (in use)':''}`;
@@ -100,7 +115,7 @@
     $('fiveTitle').textContent=waiting?`The five in use from ${short(coming.first_day)}`:'The five in use now';
     $('five').replaceChildren(...(waiting?coming.rules:five).map(name=>item(name)));
     const rules=Object.entries(data.rules),member=([name])=>five.includes(name);
-    $('ruleRows').replaceChildren(...[...(data.now?[['Five now',data.now]]:[]),['All five',together],...rules.filter(member),...rules.filter(rule=>!member(rule))].map(([name,r])=>{const row=document.createElement('tr'),money=value=>cell(round(value),value<0?'less':'');row.append(cell(`${titledFive(name,changes)}${name===inUse?' (in use)':''}`),money(r.last_day),money(r.last_week),money(r.total),cell(round(r.per_day),r.per_day<0?'less':''),cell(String(r.losing_days)),cell(round(r.largest_drop)));return row}));
+    $('ruleRows').replaceChildren(...[...(data.now?[['Five now',data.now]]:[]),['All five',together],...rules.filter(member),...rules.filter(rule=>!member(rule))].map(([name,r])=>{const row=document.createElement('tr'),money=value=>cell(round(value),value<0?'less':'');row.append(cell(`${titledFive(name,changes)}${name===inUse?' (in use)':''}`),money(r.last_day),money(r.last_week),money(r.total),...(r.reserve==null?[]:[cell(round(r.reserve))]),cell(round(r.per_day),r.per_day<0?'less':''),cell(String(r.losing_days)),cell(round(r.largest_drop)));return row}));
     // Each change counts from its first day until the next one begins. The newest is on top.
     const at=day=>Math.round((Date.parse(day)-Date.parse(data.first))/864e5);
     $('changeRows').replaceChildren(...changes.map((change,i)=>{const row=document.createElement('tr'),results=data.book.slice(at(change.first_day),changes[i+1]?at(changes[i+1].first_day):undefined),total=results.reduce((a,b)=>a+b,0),waiting=change.first_day>data.last&&!(changes[i+1]?.first_day<=change.first_day);
@@ -115,10 +130,11 @@
       if(needed)path(c,[[x(begin),y(rate*begin)],[x(end),y(rate*end)]],'#b79be0',1.5,[5,4]);
       path(c,other.slice(begin).map((v,i)=>[x(begin+i),y(v)]),'#dda04f',1.5,[5,4]);path(c,book.slice(begin,split+1).map((v,i)=>[x(begin+i),y(v)]),'#9fa0a3');
       if(book.length>split+1){path(c,book.slice(split).map((v,i)=>[x(split+i),y(v)]),'#5fbf88',2.5);c.fillStyle='#5fbf88';c.beginPath();c.arc(x(book.length-1),y(book.at(-1)),3.5,0,7);c.fill()}};
-    draw();addEventListener('resize',draw);
+    draw();drawPaper=draw;
   }
   // Opened from the paper trading part: every strategy since January, next to what the market was like.
   function showCompare(data,changes,market){
+    data=picked(data);market=picked(market);const chosenBefore=$('compareWith').value;
     const names=Object.keys(data.daily),short=day=>dayName(day,{day:'numeric',month:'long'}),full=day=>dayName(day,{day:'numeric',month:'long',year:'numeric'}),years=data.first.slice(0,4)===data.last.slice(0,4)?{}:{year:'numeric'};
     const inUse=inUseOn(data.last,changes),every=data.kinds[0].profit,ranked=[...names].sort((a,b)=>every[b]-every[a]);
     const cell=(text,kind,tag='td')=>{const item=document.createElement(tag);item.textContent=text;if(kind)item.className=kind;return item},row=cells=>{const line=document.createElement('tr');line.append(...cells);return line};
@@ -142,20 +158,25 @@
     const months=data.months.map(m=>({...m,name:dayName(`${m.month}-01`,{month:'short',...years})})).reverse();
     table('month',months,[['Price','price'],['Swing','swing'],['Highest price','top'],['Out of service, MW','out'],['Failures','failures']],0);
     $('compareLimits').textContent=`The first 12 rules’ limits were set on prices up to March and the model was chosen on prices up to June, so only the days from ${short(data.unseen_from)} are a fair test. Six more were added on 28 December. Their limits come from January to June, but they were picked from about 100 versions by their results on all the days, so their results look a little better than they should. A few extreme days can decide an average, and what worked in a kind of market before may not do so again.`;
-    const pick=$('compareWith');pick.replaceChildren(...ranked.filter(name=>name!==inUse).map(name=>new Option(titledFive(name,changes),name)));
+    const pick=$('compareWith');pick.replaceChildren(...ranked.filter(name=>name!==inUse).map(name=>new Option(titledFive(name,changes),name)));if(names.includes(chosenBefore)&&chosenBefore!==inUse)pick.value=chosenBefore;
     const lines=Object.fromEntries(names.map(name=>{let total=0;return [name,[0,...data.daily[name].map(v=>total+=v)]]})),start=Date.parse(data.first);
     const draw=()=>{const all=[...Object.values(lines).flat(),...(needed?[needed/365*lines[inUse].length]:[])],step=nice(Math.max(...all)-Math.min(...all)),low=Math.floor(Math.min(...all)/step)*step,high=Math.ceil(Math.max(...all)/step)*step;
       const {c,y,left,width,height}=frame('compareChart',{low,high,step,write:v=>round(v/1e6)}),count=lines[inUse].length-1,x=i=>left+i/count*(width-left-4),line=(name,colour,size)=>path(c,lines[name].map((v,j)=>[x(j),y(v)]),colour,size);
       c.fillStyle='#9fa0a3';for(let m=0;;m+=width<560?3:1){const at=(Date.UTC(new Date(start).getUTCFullYear(),m,1)-start)/864e5;if(at>=count-8)break;c.textAlign=m?'center':'left';c.fillText(new Date(start+at*864e5).toLocaleDateString('en-GB',{timeZone:'UTC',month:'short'}),x(at),height-5)}
       names.forEach(name=>line(name,'#4a4f59',1));line(inUse,'#f3f3ef',2);line(pick.value,'#7aa7e8',2.4);if(needed){path(c,[[x(0),y(0)],[x(count),y(needed/365*count)]],'#b79be0',1.5,[5,4])}};
-    $('compareInUse').textContent=`${titledFive(inUse,changes)} (in use)`;pick.addEventListener('change',draw);return draw;
+    $('compareInUse').textContent=`${titledFive(inUse,changes)} (in use)`;pick.onchange=draw;return draw;
   }
   const above=[];  // the parts higher up the page, which move this one down when they load
-  const compare=$('compare');let drawCompare=null;
+  const compare=$('compare');let drawCompare=null,redoCompare=null,redoPaper=null;
+  document.querySelectorAll('[data-reserves]').forEach(button=>button.addEventListener('click',()=>{
+    reserves=button.dataset.reserves==='on';
+    document.querySelectorAll('[data-reserves]').forEach(other=>other.setAttribute('aria-pressed',String(other===button)));
+    redoPaper?.();redoCompare?.();
+  }));
   compare.addEventListener('toggle',()=>{
     if(!compare.open)return;if(drawCompare){drawCompare();return}
     $('compareText').textContent='Loading…';
-    Promise.all([get('/data/paper/history.json'),get('/data/paper/strategy.json'),get('/data/paper/market.json').catch(()=>null)]).then(([data,{changes},market])=>{drawCompare=showCompare(data,changes,market);drawCompare();if(location.hash==='#compare')Promise.all(above).then(()=>compare.scrollIntoView())}).catch(()=>{$('compareText').textContent='The figures could not be loaded.'});
+    Promise.all([get('/data/paper/history.json'),get('/data/paper/strategy.json'),get('/data/paper/market.json').catch(()=>null)]).then(([data,{changes},market])=>{redoCompare=()=>{drawCompare=showCompare(data,changes,market);if(compare.open)drawCompare()};redoCompare();if(location.hash==='#compare')Promise.all(above).then(()=>compare.scrollIntoView())}).catch(()=>{$('compareText').textContent='The figures could not be loaded.'});
   });
   addEventListener('resize',()=>{if(compare.open&&drawCompare)drawCompare()});
   if(location.hash==='#compare')compare.open=true;
@@ -177,5 +198,5 @@
     showDay(day,note,score.days.find(row=>row.day===latest));
   }).catch(()=>{$('dayText').textContent='The note could not be loaded. Reload the page to try again.'}));
   above.push(Promise.all([misses,get('/data/notes/test.json')]).then(([{days},test])=>{if(days.length)showMiss(days.at(-1),test)}).catch(()=>{$('missText').textContent='The figures could not be loaded.'}));
-  above.push(Promise.all([get('/data/paper/summary.json'),get('/data/paper/strategy.json'),get('/data/paper/market.json').catch(()=>null)]).then(([data,{changes},market])=>showPaper(data,changes,market)).catch(()=>{$('paperText').textContent='The figures could not be loaded.'}));
+  above.push(Promise.all([get('/data/paper/summary.json'),get('/data/paper/strategy.json'),get('/data/paper/market.json').catch(()=>null)]).then(([data,{changes},market])=>{$('reserveSwitch').hidden=!data.with_reserves;redoPaper=()=>showPaper(data,changes,market);redoPaper()}).catch(()=>{$('paperText').textContent='The figures could not be loaded.'}));
 })();

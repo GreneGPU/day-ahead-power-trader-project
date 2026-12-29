@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from api.index import _load_deployment_results, app
 from intraday_power_quant.custom_strategy import prepare_custom_signals, run_custom_strategy
-from intraday_power_quant.lab_presets import load_presets, preset_request, presets_for_setup, run_preset
+from intraday_power_quant.lab_presets import load_presets, preset_request, presets_for_setup, reserve_presets, run_preset
 from intraday_power_quant.prop_trading import PropConfig
 from intraday_power_quant.trading import BatteryConfig
 
@@ -79,3 +79,24 @@ def test_page_scripts_do_not_define_a_function_twice():
     for path in (ROOT / "public").glob("*.js"):
         names = re.findall(r"^  (?:async )?function (\w+)", path.read_text(encoding="utf-8"), re.M)
         assert len(names) == len(set(names)), f"{path.name}: {sorted({n for n in names if names.count(n) > 1})}"
+
+
+def test_reserves_add_pay_and_leave_the_trades_as_they_are():
+    preset = next(p for p in load_presets() if p["name"].startswith("Cheapest 20%"))
+    request = preset_request(preset, "battery").model_dump() | {"evaluation": "last_10_days"}
+    alone, both = (client.post("/api/custom-strategy", json=request | {"reserves": on}).json() for on in (False, True))
+    assert [row["Dispatch_MW"] for row in alone["intervals"]] == [row["Dispatch_MW"] for row in both["intervals"]]
+    paid = both["summary"]["reserve_pay"]
+    assert paid > 0 and sum(row["Reserve_Pay"] for row in both["intervals"]) == pytest.approx(paid, rel=1e-3)
+    assert both["intervals"][-1]["Cumulative_Cashflow"] == pytest.approx(alone["intervals"][-1]["Cumulative_Cashflow"] + paid, rel=1e-3)
+    assert {row["Reserve"] for row in both["intervals"]} > {"none"}
+
+
+def test_only_a_battery_can_stand_in_as_a_reserve():
+    preset = load_presets()[0]
+    request = preset_request(preset, "prop").model_dump() | {"reserves": True}
+    refused = client.post("/api/custom-strategy", json=request)
+    assert refused.status_code == 422 and "reserve" in refused.text
+    assert client.post("/api/compare", json={"trading_setup": "prop", "days": 6, "reserves": True}).status_code == 422
+    names = [row["Strategy"] for row in client.post("/api/compare", json={"trading_setup": "battery", "days": 6, "reserves": True}).json()["strategies"]]
+    assert {p["name"] for p in reserve_presets()} == {"Best plan plus reserves"} <= set(names)

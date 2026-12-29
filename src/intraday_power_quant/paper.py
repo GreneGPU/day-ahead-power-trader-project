@@ -19,7 +19,7 @@ import pandas as pd
 from .custom_strategy import prepare_custom_signals, run_custom_strategy, size_multipliers
 from .lab_presets import load_presets, preset_request
 from .prop_trading import PropConfig
-from .reserves import block_pay, earned, plan
+from .reserves import BLOCKS, KINDS, RESERVE_COLUMNS, block_pay, earned, plan, reserve_prices, stand_ready
 from .stages import DANISH
 from .trading import BatteryConfig, _simulate_battery_dispatch
 
@@ -154,17 +154,41 @@ def with_reserves(day: str, forecast: pd.Series, capacity: pd.DataFrame, battery
     return plan(price, times.tz_convert(DANISH).hour.to_numpy() // 4, pay, battery, replace(BATTERY, charge_efficiency=efficiency**0.5, discharge_efficiency=efficiency**0.5))
 
 
+def offers(days: list[str], capacity: pd.DataFrame) -> pd.DataFrame:
+    """The reserve prices in DKK/MW for every quarter-hour of the days, next to those of the day before."""
+    times = day_times(days[0]).append([day_times(day) for day in days[1:]])
+    return reserve_prices(capacity, times, DKK)[RESERVE_COLUMNS]
+
+
+def spare(day: str, power: np.ndarray, battery: float, prices: pd.DataFrame, efficiency: float = EFFICIENCY, offered: tuple[str, ...] = KINDS[1:]) -> tuple[list[str], float]:
+    """What each four-hour block can be kept ready for next to a day's orders, which stay as they are, and the pay in DKK.
+
+    ``battery`` is the MWh it holds when the day begins, and ``prices`` comes from ``offers``.
+    """
+    times, power = day_times(day), np.asarray(power, float)
+    level = battery + np.cumsum(np.where(power < 0, -power * efficiency**0.5, -power / efficiency**0.5)) / 4
+    config = replace(BATTERY, charge_efficiency=efficiency**0.5, discharge_efficiency=efficiency**0.5)
+    kind, pay = stand_ready(times, power, level, prices.reindex(times), config, offered, start=battery)
+    chosen = ["none"] * BLOCKS
+    for block, name in zip(times.tz_convert(DANISH).hour // 4, kind):
+        chosen[block] = str(name)
+    return chosen, float(pay.sum())
+
+
 def reserve_pay(day: str, chosen: list[str], capacity: pd.DataFrame) -> float:
     """DKK for the reserves kept ready on a day, at the prices that were set for it."""
     return earned(chosen, block_pay(capacity, day_times(day))) * DKK
 
 
-def reserve_results(days: list[str], forecast: pd.Series, capacity: pd.DataFrame, price: pd.Series) -> pd.Series:
-    """DKK for each day of following RESERVES on a battery of its own that begins empty."""
+def reserve_results(days: list[str], forecast: pd.Series, capacity: pd.DataFrame, price: pd.Series, paid: dict | None = None) -> pd.Series:
+    """DKK for each day of following RESERVES on a battery of its own that begins empty. ``paid`` gets the part that is reserve pay."""
     battery, found = 0.0, {}
     for day in days:
         power, chosen, battery = with_reserves(day, forecast, capacity, battery)
-        found[day] = profit(power, price.reindex(day_times(day)).to_numpy(float)) + reserve_pay(day, chosen, capacity)
+        extra = reserve_pay(day, chosen, capacity)
+        found[day] = profit(power, price.reindex(day_times(day)).to_numpy(float)) + extra
+        if paid is not None:
+            paid.setdefault(day, {})[RESERVES] = extra
     return pd.Series(found)
 
 
@@ -180,6 +204,11 @@ def strategy_on(day: str, changes: list[dict]) -> str:
 def rules_on(day: str, changes: list[dict]) -> list[str]:
     """The five that trade together on a day: those of the last change by then that names them."""
     return next((change["rules"] for change in reversed(changes) if change["first_day"] <= day and "rules" in change), BOOK)
+
+
+def reserves_on(day: str, changes: list[dict]) -> bool:
+    """Whether the battery offers what its trades leave free as a reserve on a day, whatever strategy it follows."""
+    return next((change["reserves"] for change in reversed(changes) if change["first_day"] <= day and "reserves" in change), False)
 
 
 def change_strategy(changes: list[dict], strategy: str, note: str, now: pd.Timestamp, last_orders: str, out: str = "", into: str = "") -> list[dict]:
@@ -221,21 +250,25 @@ def gas_known(gas: pd.Series) -> pd.Series:
     return daily.set_axis(daily.index.strftime("%Y-%m-%d"))
 
 
-def trade(days: list[str], forecast: pd.Series, gas: pd.Series, price: pd.Series, stored: dict[str, float] | None = None, changes: list[dict] | None = None, inputs: pd.DataFrame | None = None, capacity: pd.DataFrame | None = None) -> tuple[pd.DataFrame, dict[str, float]]:
+def trade(days: list[str], forecast: pd.Series, gas: pd.Series, price: pd.Series, stored: dict[str, float] | None = None, changes: list[dict] | None = None, inputs: pd.DataFrame | None = None, capacity: pd.DataFrame | None = None, paid: dict | None = None, ready: dict | None = None) -> tuple[pd.DataFrame, dict[str, float]]:
     """Profit in DKK per day and rule, one day after the other. ``gas`` is by delivery day, see ``gas_known``.
 
     With ``changes`` there is one more column, for the battery that trades and follows the strategy in use on each day.
     ``capacity`` is needed on days when that is RESERVES.
+
+    ``paid`` gets what each battery could earn on top by standing ready with what its trades leave free, by day and rule,
+    and ``ready`` what the trading battery is kept ready for in each block. For RESERVES that pay is already in the profit.
     """
+    prices = offers(days, capacity) if paid is not None else None
     left, rows = dict(stored or EMPTY), {}
     battery = left[TOGETHER]
     for day in days:
         before = left
         rules = rules_on(day, changes or [])
         done, left = orders(day, forecast, float(gas[day]), before, rules=rules, inputs=inputs)
-        extra = 0.0
+        extra, held = 0.0, battery
+        strategy = strategy_on(day, changes) if changes else None
         if changes:
-            strategy = strategy_on(day, changes)
             if strategy == RESERVES:
                 if capacity is None:
                     raise ValueError("The reserve prices are missing.")
@@ -251,15 +284,24 @@ def trade(days: list[str], forecast: pd.Series, gas: pd.Series, price: pd.Series
         rows[day] = {name: profit(power, real) for name, power in done.items() if name in EMPTY or name == TRADED}
         if changes:
             rows[day][TRADED] += extra
+        if paid is not None:
+            found = {name: spare(day, done[name], held if name == TRADED else before.get(name, 0.0), prices) for name in rows[day] if name != TRADED or strategy != RESERVES}
+            if strategy == RESERVES:
+                found[TRADED] = chosen, extra
+            paid[day] = {name: pay for name, (_, pay) in found.items()}
+            if ready is not None and changes:
+                ready[day] = found[TRADED][0]
     return pd.DataFrame.from_dict(rows, orient="index"), left
 
 
-def lab_results(days: list[str], forecast: pd.Series, gas: pd.Series, price: pd.Series, inputs: pd.DataFrame | None = None, imbalance: pd.Series | None = None) -> dict[str, pd.DataFrame]:
+def lab_results(days: list[str], forecast: pd.Series, gas: pd.Series, price: pd.Series, inputs: pd.DataFrame | None = None, imbalance: pd.Series | None = None, capacity: pd.DataFrame | None = None) -> dict[str, pd.DataFrame]:
     """DKK per day for the lab's ready-made rules on the daily model's forecasts, with the lab's own settings.
 
     ``battery`` owns a battery. ``prop`` is the lab's trader, and needs ``imbalance``, the price that closes what is open
     at the end of a day; it stops at the first day without one. Rules that need wind, sun or demand are
     left out where ``inputs`` lacks them. Days without a forecast earn nothing.
+
+    With ``capacity`` there is also ``paid``: what each battery could earn on top by standing ready with what it leaves free.
     """
     times = day_times(days[0]).append([day_times(day) for day in days[1:]])
     before = pd.date_range(times[0] - pd.Timedelta(hours=1), periods=4, freq="15min")
@@ -276,7 +318,7 @@ def lab_results(days: list[str], forecast: pd.Series, gas: pd.Series, price: pd.
         frame["Imbalance_Price_DKK"] = closing.to_numpy()
         closing = closing[~closing.index.duplicated(keep="last")]  # the last quarter-hour of each day
         covered["prop"] = [day for day in days if closing[:day].iloc[1:].notna().all()]
-    found = {"battery": {}, "prop": {}}
+    found, paid = {"battery": {}, "prop": {}}, {}
     for setup, results in found.items():
         rows = use & np.isin(local, covered[setup])
         if not rows.any():
@@ -291,6 +333,11 @@ def lab_results(days: list[str], forecast: pd.Series, gas: pd.Series, price: pd.
             signals = signals[rows].reset_index(drop=True)
             done = run_custom_strategy(signals, request, battery=BATTERY, prop=PropConfig())[0]
             results[preset["name"]] = done["Cashflow"].groupby(local[rows]).sum().reindex(covered[setup], fill_value=0.0)
+            if setup == "battery" and capacity is not None:
+                pay = stand_ready(every[rows], done["Dispatch_MW"], done["State_Of_Charge_MWh"], reserve_prices(capacity, every[rows], DKK), BATTERY)[1]
+                paid[preset["name"]] = pd.Series(pay).groupby(local[rows]).sum().reindex(days, fill_value=0.0)
+    if capacity is not None:
+        found["paid"] = paid
     return {setup: pd.DataFrame(results) for setup, results in found.items()}
 
 

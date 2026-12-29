@@ -44,7 +44,8 @@ def build_snapshot(trading_setup: str) -> dict[str, object]:
             # Matches the dashboard's default "History used" window: 40 days = 2 walk-forward blocks of 10 test
             # days, each tuned on the 20 days before it; keeps live re-optimization within the time limit.
             days=SNAPSHOT_HISTORY_DAYS,
-            trading_setup=trading_setup,
+            trading_setup=trading_setup.removesuffix("_reserves"),
+            reserves=trading_setup.endswith("_reserves"),
             battery=DEFAULT_BATTERY,
             prop=DEFAULT_PROP,
         )
@@ -57,7 +58,7 @@ def build_snapshot(trading_setup: str) -> dict[str, object]:
 def main() -> None:
     output_dir = PROJECT_ROOT / "deployment_data"
     output_dir.mkdir(parents=True, exist_ok=True)
-    available = ("battery", "prop", "imbalance")
+    available = ("battery", "battery_reserves", "prop", "imbalance")
     requested = tuple(sys.argv[1:]) or available
     unknown = [setup for setup in requested if setup not in available]
     if unknown:

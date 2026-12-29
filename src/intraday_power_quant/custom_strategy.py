@@ -15,6 +15,7 @@ from .trading import BatteryConfig, _simulate_battery_dispatch
 from .prop_trading import PropConfig, simulate_prop_positions_with_eod_imbalance
 from .formulas import THESIS_FEATURES, evaluate_formula
 from .range_trading import plan_battery_day
+from .reserves import KINDS, RESERVE_COLUMNS, plan as plan_with_reserves, reserve_mw, stand_ready
 
 
 class StrictModel(BaseModel):
@@ -85,6 +86,8 @@ class CustomStrategyRequest(StrictModel):
     lookback: int = Field(default=4, ge=1, le=672)
     evaluation: Literal["full", "last_10_days", "last_30_days"] = "last_10_days"
     battery: CustomBattery = Field(default_factory=CustomBattery)
+    # Battery only: whatever the trades leave free is offered as a reserve, and the pay is added to the profit.
+    reserves: bool = False
     prop: CustomProp = Field(default_factory=CustomProp)
     signal_records: list[SignalRecord] | None = Field(default=None, max_length=20000)
     # Dynamic sizing (Prop only): beyond the entry thresholds, size grows towards max_multiplier at the
@@ -105,6 +108,10 @@ class CustomStrategyRequest(StrictModel):
                 raise ValueError("Dynamic sizing needs outer lower and upper thresholds.")
             if not (self.outer_lower < self.lower and self.upper < self.outer_upper):
                 raise ValueError("Outer thresholds must lie beyond the entry thresholds: outer lower < lower and outer upper > upper.")
+        if self.trading_setup != "battery" and self.reserves:
+            raise ValueError("Only a battery can stand ready as a reserve.")
+        if not self.reserves and self.signal == "formula" and re.search(r"\bbest_plan_reserves\b", self.formula):
+            raise ValueError("best_plan_reserves needs a battery that also stands ready as a reserve.")
         if self.signal == "csv" and not self.signal_records:
             raise ValueError("Upload a CSV with HourUTC and Signal columns first.")
         if self.signal != "csv" and self.signal_records is not None:
@@ -168,6 +175,34 @@ def best_plan(times: pd.Series, forecast: pd.Series, battery: BatteryConfig) -> 
     return plan
 
 
+@lru_cache(maxsize=4096)
+def _plan_reserve_day(prices: tuple[float, ...], block: tuple[int, ...], pay: tuple[tuple[str, tuple[float, ...]], ...],
+                      stored: float, battery: BatteryConfig) -> tuple[tuple[float, ...], float]:
+    power, _, left = plan_with_reserves(np.array(prices), np.array(block), {kind: np.array(blocks) for kind, blocks in pay}, stored, battery)
+    return tuple(power.tolist()), left
+
+
+def best_plan_reserves(frame: pd.DataFrame, forecast: pd.Series, battery: BatteryConfig) -> pd.Series:
+    """Like ``best_plan``, but made together with which blocks to keep ready as a reserve. In MW, selling is positive.
+
+    The energy left at the end of a day is carried to the next. Days with a gap in the forecast are left out.
+    """
+    local = pd.to_datetime(frame["HourUTC"], utc=True).dt.tz_convert(MARKET_TIMEZONE)
+    block, ready, stored = local.dt.hour // 4, reserve_mw(battery), battery.initial_soc_mwh
+    # A day cannot fill more than a day's charging, so a very large battery is planned as a smaller one.
+    charge = battery.power_mw * 0.25 * battery.charge_efficiency
+    battery = replace(battery, capacity_mwh=min(battery.capacity_mwh, charge * 96))
+    plan = pd.Series(0.0, index=forecast.index)
+    for _, prices in forecast.groupby(local.dt.date):
+        if not np.isfinite(prices).all():
+            continue
+        day = block[prices.index]
+        pay = tuple((kind, tuple(np.bincount(day, frame.loc[prices.index, f"{kind}_before"].fillna(0) * ready / 4, 6).tolist())) for kind in KINDS[1:])
+        power, stored = _plan_reserve_day(tuple(prices), tuple(day), pay, stored, battery)
+        plan[prices.index] = power
+    return plan
+
+
 def size_multipliers(signal: pd.Series, request: CustomStrategyRequest) -> pd.Series:
     """Position-size multiplier per interval: 1 at the entry threshold, max_multiplier at or beyond the outer one."""
     if request.sizing == "fixed":
@@ -197,6 +232,12 @@ def prepare_custom_signals(history: pd.DataFrame, request: CustomStrategyRequest
                 inputs[name] = frame[column]
         if re.search(r"\bbest_plan\b", request.formula):
             inputs["best_plan"] = best_plan(frame["HourUTC"], forecast, BatteryConfig(**request.battery.model_dump()))
+        if re.search(r"\bbest_plan_reserves\b", request.formula):
+            _needs_reserve_prices(frame)
+            battery = BatteryConfig(**request.battery.model_dump())
+            power = best_plan_reserves(frame, forecast, battery)
+            inputs["best_plan_reserves"] = np.sign(power)
+            frame["Requested_Power_MW"] = power.abs().where(power != 0, battery.power_mw)
         if request.fundamental_records:
             records = pd.DataFrame([row.model_dump() for row in request.fundamental_records])
             records["HourUTC"] = pd.to_datetime(records["HourUTC"], utc=True)
@@ -227,6 +268,27 @@ def prepare_custom_signals(history: pd.DataFrame, request: CustomStrategyRequest
     return frame
 
 
+def _needs_reserve_prices(frame: pd.DataFrame) -> None:
+    if not set(RESERVE_COLUMNS) <= set(frame):
+        raise ValueError("There are no reserve prices for these days.")
+
+
+def add_reserve_pay(intervals: pd.DataFrame, prices: pd.DataFrame, battery: BatteryConfig) -> pd.DataFrame:
+    """A battery's result with the pay for standing ready added. Its trades stay as they are.
+
+    ``prices`` has ``HourUTC`` and the columns of ``reserve_prices`` in DKK.
+    """
+    _needs_reserve_prices(prices)
+    first, level = float(intervals["Dispatch_MW"].iloc[0]) / 4, float(intervals["State_Of_Charge_MWh"].iloc[0])
+    start = level + (first * battery.charge_efficiency if first < 0 else first / battery.discharge_efficiency)
+    known = prices.set_index("HourUTC")[RESERVE_COLUMNS].reindex(intervals["HourUTC"])
+    found = intervals.copy()
+    found["Reserve"], found["Reserve_Pay"] = stand_ready(pd.DatetimeIndex(intervals["HourUTC"]), intervals["Dispatch_MW"], intervals["State_Of_Charge_MWh"], known, battery, start=start)
+    found["Cashflow"] = found["Cashflow"] + found["Reserve_Pay"]
+    found["Cumulative_Cashflow"] = found["Cashflow"].cumsum()
+    return found
+
+
 def requested_actions(signal: pd.Series, request: CustomStrategyRequest) -> np.ndarray:
     """Thresholds -> charge (long) / discharge (short) / hold for each interval."""
     buy = signal <= request.lower if request.direction == "buy_low" else signal >= request.upper
@@ -246,6 +308,10 @@ def run_custom_strategy(frame: pd.DataFrame, request: CustomStrategyRequest,
             frame, battery or BatteryConfig(**request.battery.model_dump()),
             "HourUTC", "Actual_Price", "Requested_Action",
         )
+        if request.reserves:
+            intervals = add_reserve_pay(intervals, frame, battery or BatteryConfig(**request.battery.model_dump()))
+            summary["trading_cashflow"], summary["reserve_pay"] = summary["total_cashflow"], float(intervals["Reserve_Pay"].sum())
+            summary["total_cashflow"] = float(intervals["Cashflow"].sum())
     else:
         frame = frame.copy()
         frame["Signal_Action"] = frame["Requested_Action"]

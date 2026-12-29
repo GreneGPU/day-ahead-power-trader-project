@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from intraday_power_quant.paper import BATTERY, DKK, day_times, profit, reserve_pay, reserve_results, with_reserves
-from intraday_power_quant.reserves import RESERVE_MW, block_pay, blocks, plan, still_open
+from intraday_power_quant.reserves import RESERVE_MW, block_numbers, block_pay, blocks, plan, reserve_prices, stand_ready, still_open
 from intraday_power_quant.stages import DANISH
 
 DAYS = ["2026-10-24", "2026-10-25", "2026-10-26"]  # the middle one has 25 hours
@@ -79,3 +79,39 @@ def test_the_battery_carries_its_energy_from_day_to_day():
     for day in DAYS[1:]:
         power, chosen, battery = with_reserves(day, price, capacity, battery)
         assert found[day] == pytest.approx(profit(power, price.reindex(day_times(day))) + reserve_pay(day, chosen, capacity))
+
+
+def standing(power, stored=50.0, fcr=20.0, mfrr=10.0, offered=("fcr", "mfrr")):
+    """What a battery with these trades on the last day is kept ready for, with fixed prices the day before."""
+    times = day_times(DAYS[2])
+    change = np.where(power < 0, -power * BATTERY.charge_efficiency, -power / BATTERY.discharge_efficiency) / 4
+    hours = day_times(DAYS[1]).append(times)[::4]
+    capacity = pd.DataFrame({"fcr": fcr, "mfrr": mfrr}, hours)
+    return stand_ready(times, power, stored + np.cumsum(change), reserve_prices(capacity, times), BATTERY, offered, stored)
+
+
+def test_a_battery_stands_ready_only_in_the_blocks_its_trades_leave_free():
+    power = np.zeros(96)
+    kind, pay = standing(power)
+    assert set(kind) == {"fcr"} and pay.sum() == pytest.approx(24 * 20 * RESERVE_MW)
+    power[16:18] = -25.0  # charging at full power from 04:00 leaves no room for the frequency reserve, but does for the manual one
+    power[32:34] = 20.0  # selling 20 of 25 MW from 08:00 leaves room for neither
+    kind, _ = standing(power)
+    assert [set(block) for block in kind.reshape(6, 16)] == [{"fcr"}, {"mfrr"}, {"none"}, {"fcr"}, {"fcr"}, {"fcr"}]
+    assert set(standing(np.zeros(96), stored=0.0)[0]) == {"none"} and set(standing(np.zeros(96), stored=100.0)[0]) == {"mfrr"}
+    assert set(standing(np.zeros(96), offered=("mfrr",))[0]) == {"mfrr"}  # the other auction has closed
+    assert set(standing(np.zeros(96), fcr=np.nan, mfrr=np.nan)[0]) == {"none"}
+
+
+def test_standing_ready_is_chosen_from_yesterday_and_paid_at_the_days_own_price():
+    times, (_, capacity) = day_times(DAYS[2]), market()
+    later = capacity.copy()
+    later.loc[later.index >= times[0]] *= 3
+    (kind, pay), (again, more) = (stand_ready(times, np.zeros(96), np.full(96, 50.0), reserve_prices(table, times), BATTERY, start=50.0) for table in (capacity, later))
+    assert kind.tolist() == again.tolist() and more.sum() == pytest.approx(3 * pay.sum()) and pay.sum() > 0
+
+
+def test_a_block_that_is_only_partly_there_is_not_offered():
+    times = day_times(DAYS[1])  # 25 hours
+    assert (np.bincount(block_numbers(times)) == [20, 16, 16, 16, 16, 16]).all()
+    assert block_numbers(times[4:-4]).min() == -1 and (block_numbers(times[4:-4]) == -1).sum() == 16 + 12

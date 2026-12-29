@@ -31,6 +31,7 @@ from intraday_power_quant.custom_strategy import (
     CustomStrategyRequest,
     prepare_custom_signals,
     requested_actions,
+    add_reserve_pay,
     run_custom_strategy,
 )
 from intraday_power_quant.forecast_risk import daily_risk
@@ -43,6 +44,7 @@ from intraday_power_quant.mcp_server import RateLimit, handle
 from intraday_power_quant.price_range import QUANTILES
 from intraday_power_quant.portfolio import book_period_summary, rolling_weights, simulate_battery_book, simulate_book
 from intraday_power_quant.lab_presets import LAB_NOTE, preset_request, preset_rule_text, presets_for_setup, run_presets
+from intraday_power_quant.reserves import RESERVE_COLUMNS, block_numbers, reserve_mw, reserve_prices
 from intraday_power_quant.significance import significance_tests
 from intraday_power_quant.tuning import (
     DailyPnlCapture,
@@ -140,6 +142,7 @@ PROP_STRATEGIES = {
 
 SAVED_COMPARISON_FILES = {
     "battery": "default_battery_comparison.json.gz",
+    "battery_reserves": "default_battery_reserves_comparison.json.gz",
     "prop": "default_prop_comparison.json.gz",
     "imbalance": "default_imbalance_comparison.json.gz",
 }
@@ -168,6 +171,7 @@ class StrategyComparisonRequest(BaseModel):
     battery: dict[str, Any] = Field(default_factory=dict)
     trading_setup: str = "battery"
     prop: dict[str, Any] = Field(default_factory=dict)
+    reserves: bool = False  # battery only: add the pay for standing ready with what the trades leave free
 
 
 def _json_records(frame: pd.DataFrame) -> list[dict[str, Any]]:
@@ -210,6 +214,8 @@ def _load_deployment_results() -> tuple[pd.DataFrame, list[dict[str, Any]], dict
         raise ValueError("Price ranges do not match the predictions. Run scripts/build_price_ranges.py.")
     forecasts = forecasts.merge(ranges.add_prefix("Range_").rename(columns={"Range_HourUTC": "HourUTC"}),
                                 on="HourUTC", how="left", validate="one_to_one")
+    reserves = pd.read_csv(data_dir / "reserve_prices.csv.gz", index_col="HourUTC", parse_dates=["HourUTC"])
+    forecasts[RESERVE_COLUMNS] = reserve_prices(reserves, pd.DatetimeIndex(forecasts["HourUTC"]), forecasts["FX_DKK_per_EUR"].to_numpy())[RESERVE_COLUMNS].to_numpy()
     for column in RANGE_COLUMNS:  # empty for the first days, before there are enough earlier errors
         forecasts[f"{column}_DKK"] = forecasts[column] * forecasts["FX_DKK_per_EUR"]
     for column in ["Actual_Price", *FORECAST_COLUMNS]:
@@ -358,7 +364,7 @@ def results(days: int | None = None) -> dict[str, Any]:
     }
 
 
-@lru_cache(maxsize=3)
+@lru_cache(maxsize=4)
 def _load_saved_comparison(trading_setup: str) -> dict[str, Any]:
     path = PROJECT_ROOT / "deployment_data" / SAVED_COMPARISON_FILES[trading_setup]
     if not path.exists():
@@ -578,6 +584,8 @@ def custom_strategy(payload: CustomStrategyRequest) -> dict[str, Any]:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     columns = ["HourUTC", "Custom_Signal", "Signal_Action", "Action", "Actual_Price",
                "Dispatch_MW", "State_Of_Charge_MWh", "Cashflow", "Cumulative_Cashflow"]
+    if payload.reserves:
+        columns += ["Reserve", "Reserve_Pay"]
     if payload.trading_setup == "prop":
         # Imbalance spread and day-end flags let the browser re-simulate a netted portfolio of runs.
         columns += ["Position", "Position_MWh", "Size_Multiplier", "Position_After_Settlement",
@@ -589,8 +597,13 @@ def custom_strategy(payload: CustomStrategyRequest) -> dict[str, Any]:
                       "gas": "gas_price_lag_96", "rank": "Forecast_Daily_Rank"}
     if payload.forecast_col == "Prediction":  # the range belongs to the main forecast only
         factor_columns |= {"low": "Range_P10_DKK", "high": "Range_P90_DKK"}
+    if payload.reserves:  # lets the browser work out what several rules on one battery leave free
+        factor_columns |= {column: column for column in RESERVE_COLUMNS}
     by_time = frame.set_index("HourUTC").reindex(intervals["HourUTC"])
     factors = {name: by_time[column].tolist() for name, column in factor_columns.items() if column in by_time}
+    if payload.reserves:
+        factors["block"] = block_numbers(pd.DatetimeIndex(intervals["HourUTC"])).tolist()
+        summary["reserve_mw"] = reserve_mw(BatteryConfig(**payload.battery.model_dump()))
     return _clean_json({
         "name": payload.name, "trading_setup": payload.trading_setup,
         "currency": "DKK", "summary": summary,
@@ -605,12 +618,13 @@ def custom_strategy(payload: CustomStrategyRequest) -> dict[str, Any]:
 def _period_summary(frame: pd.DataFrame, intervals: pd.DataFrame, summary: dict[str, Any]) -> dict[str, Any]:
     days = pd.to_datetime(frame["HourUTC"], utc=True).dt.tz_convert("Europe/Copenhagen").dt.date.nunique()
     active = intervals["Dispatch_MW"].abs() > 0
+    trading = intervals["Cashflow"] - intervals.get("Reserve_Pay", 0.0)
     return {
         "start": frame["HourUTC"].min().isoformat(), "end": frame["HourUTC"].max().isoformat(),
         "days": int(days), "rows": len(frame),
         "total_cashflow": summary["total_cashflow"], "pnl_per_day": summary["total_cashflow"] / max(days, 1),
         "max_drawdown": summary["max_drawdown"], "active_intervals": int(active.sum()),
-        "win_rate": float((intervals.loc[active, "Cashflow"] > 0).mean()) if active.any() else None,
+        "win_rate": float((trading[active] > 0).mean()) if active.any() else None,
     }
 
 
@@ -723,6 +737,9 @@ def portfolio_robustness(payload: PortfolioRobustnessRequest) -> dict[str, Any]:
     setup = payload.runs[0].trading_setup
     if any(run.trading_setup != setup for run in payload.runs):
         raise HTTPException(status_code=422, detail="A book combines runs of one trading setup: all Prop proxy or all Battery.")
+    reserves = payload.runs[0].reserves
+    if any(run.reserves != reserves for run in payload.runs):
+        raise HTTPException(status_code=422, detail="Either all of the runs stand ready as a reserve, or none.")
     history, _, _ = _load_deployment_results()
     per_period: dict[str, list[pd.DataFrame]] = {"earlier": [], "test": []}
     labels: list[str] = []
@@ -745,7 +762,8 @@ def portfolio_robustness(payload: PortfolioRobustnessRequest) -> dict[str, Any]:
 
     def simulate(frames: list[pd.DataFrame], weights: Any) -> pd.DataFrame:
         if setup == "battery":  # one shared battery; cap_mwh is read as a power cap in MW
-            return simulate_battery_book(frames, weights, battery, payload.cap_mwh, payload.daily_loss_limit_dkk)
+            book = simulate_battery_book(frames, weights, battery, payload.cap_mwh, payload.daily_loss_limit_dkk)
+            return add_reserve_pay(book, history, battery) if reserves else book
         return simulate_book(frames, weights, cost_rate, imbalance_rate, payload.cap_mwh, payload.daily_loss_limit_dkk)
 
     for (name, frames), label in zip(per_period.items(), labels):
@@ -879,6 +897,8 @@ def compare_strategies(payload: StrategyComparisonRequest) -> dict[str, Any]:
     is_prop = trading_setup == "prop"
     is_imbalance = trading_setup == "imbalance"
     is_directional = is_prop or is_imbalance
+    if payload.reserves and is_directional:
+        raise HTTPException(status_code=422, detail="Only a battery can stand ready as a reserve.")
     if (is_directional and payload.strategy is not None and payload.strategy not in PROP_STRATEGIES
             and payload.strategy not in lab_names):
         raise HTTPException(
@@ -1097,7 +1117,7 @@ def compare_strategies(payload: StrategyComparisonRequest) -> dict[str, Any]:
         # state of charge carry over as for the other strategies) and scored on the same days.
         lab_descriptions: dict[str, str] = {}
         for name, (preset, simulation, no_fee_simulation) in run_presets(
-            history, trading_setup, battery, prop, payload.forecast_col
+            history, trading_setup, battery, prop, payload.forecast_col, payload.reserves
         ).items():
             forecast_col = preset.get("forecast", payload.forecast_col)
             simulation = simulation.merge(
@@ -1120,6 +1140,13 @@ def compare_strategies(payload: StrategyComparisonRequest) -> dict[str, Any]:
                 "No_Fee_Potential_Settings": rule, "No_Fee_Potential_Settings_JSON": rule_json,
                 "Evaluations": 1,
             }
+        if payload.reserves:  # after the settings are chosen, so those are still judged on trading alone
+            for name, (simulation, summary) in suite.items():
+                if "Reserve_Pay" not in simulation:
+                    simulation = add_reserve_pay(simulation, history, battery)
+                cumulative = simulation["Cashflow"].cumsum()
+                suite[name] = (simulation, {**summary, "total_cashflow": float(simulation["Cashflow"].sum()), "reserve_pay": float(simulation["Reserve_Pay"].sum()),
+                                            "max_drawdown": float((cumulative.cummax() - cumulative).max())})
     except (KeyError, TypeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -1153,6 +1180,7 @@ def compare_strategies(payload: StrategyComparisonRequest) -> dict[str, Any]:
                 "Source": "Strategy Lab" if name in lab_descriptions else "Benchmark",
                 "Description": description,
                 "Cashflow": float(summary["total_cashflow"]),
+                "Reserve_Pay": summary.get("reserve_pay"),
                 "Max_Drawdown": float(summary["max_drawdown"]),
                 "Risk_Adjusted_Score": float(risk["risk_adjusted_score"]),
                 "Daily_Sharpe": float(risk["daily_sharpe"]),
@@ -1214,6 +1242,8 @@ def compare_strategies(payload: StrategyComparisonRequest) -> dict[str, Any]:
         "State_Of_Charge_MWh",
         "Cashflow",
         "Cumulative_Cashflow",
+        "Reserve",
+        "Reserve_Pay",
         "Position",
         "Position_MWh",
         "Position_After_Settlement",
@@ -1276,6 +1306,7 @@ def compare_strategies(payload: StrategyComparisonRequest) -> dict[str, Any]:
                 "optimize": payload.optimize,
                 "test_days": payload.test_days,
                 "tune_days": payload.tune_days,
+                "reserves": payload.reserves,
             },
             "battery": asdict(battery),
             "prop": asdict(prop),
