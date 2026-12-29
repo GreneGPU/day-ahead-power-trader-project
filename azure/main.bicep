@@ -17,6 +17,8 @@ param modelKind string
 param embeddingKind string
 param site string = 'https://greneportfolio.vercel.app'
 param repository string = 'GreneGPU/day-ahead-power-trader-project'
+@description('The same with the numbers GitHub gives the owner and the repository, which is how its workflows sign in.')
+param repositoryWithNumbers string = 'GreneGPU@320299991/day-ahead-power-trader-project@1344166225'
 param questionsADay int = 20
 param questionsEach int = 5
 @description('The app stops answering when the model has cost this much in a month, in DKK with VAT.')
@@ -144,7 +146,7 @@ resource deployer 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' 
   location: location
   resource github 'federatedIdentityCredentials' = {
     name: 'main'
-    properties: { issuer: 'https://token.actions.githubusercontent.com', subject: 'repo:${repository}:ref:refs/heads/main', audiences: ['api://AzureADTokenExchange'] }
+    properties: { issuer: 'https://token.actions.githubusercontent.com', subject: 'repo:${repositoryWithNumbers}:ref:refs/heads/main', audiences: ['api://AzureADTokenExchange'] }
   }
 }
 resource mayDeploy 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
