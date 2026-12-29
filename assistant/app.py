@@ -88,13 +88,17 @@ def ask(body: Question, request: Request) -> StreamingResponse:
         raise HTTPException(403, "Ask from the site.")
     if not state["ready"]:
         raise HTTPException(503, "Still starting. Try again in a moment.")
-    reached = database.count_question(visitor(request), EACH, A_DAY)
+    who = visitor(request)
+    reached = database.count_question(who, EACH, A_DAY, agent.SECONDS + 15)
+    if reached == "busy":
+        raise HTTPException(429, "One question at a time, please. Wait for the first answer.")
     if reached == "visitor":
         raise HTTPException(429, f"That was {EACH} questions, which is the most for one day. Come back tomorrow.")
     if reached:
         raise HTTPException(429, "The chat has answered as many questions as it can today. Come back tomorrow.")
     bill = spending.open_bill()
     if not bill:
+        database.answered(who)
         raise HTTPException(429, "The chat has used up its money for this month. It is back on the first of the next.")
     refresh_if_old()
 
@@ -107,5 +111,6 @@ def ask(body: Question, request: Request) -> StreamingResponse:
             yield json.dumps({"type": "error", "text": "Something went wrong, so there is no answer this time. Try again in a moment."}) + "\n"
         finally:
             bill.settle()
+            database.answered(who)
 
     return StreamingResponse(lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})

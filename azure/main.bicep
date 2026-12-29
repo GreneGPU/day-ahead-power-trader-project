@@ -21,8 +21,8 @@ param repository string = 'GreneGPU/day-ahead-power-trader-project'
 param repositoryWithNumbers string = 'GreneGPU@320299991/day-ahead-power-trader-project@1344166225'
 param questionsADay int = 20
 param questionsEach int = 5
-@description('The app stops answering when the model has cost this much in a month, in DKK with VAT.')
-param dkkAMonth int = 200
+@description('The app stops answering when the model has cost this much in a month, in DKK with VAT. The database costs 150 to 180 on top.')
+param dkkAMonth int = 15
 @description('Azure writes to this address when a month passes half of the budget, and when it is spent. It does not stop anything by itself.')
 param email string
 @description('For a month, in the currency of the Azure account.')

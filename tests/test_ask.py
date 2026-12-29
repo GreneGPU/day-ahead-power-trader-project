@@ -3,6 +3,7 @@
     docker compose up -d database
     ASK_DATABASE_URL=postgresql://ask:only-on-this-computer@localhost:5433/ask python -m pytest tests/test_ask.py
 """
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from types import SimpleNamespace as Item
@@ -13,7 +14,7 @@ pytest.importorskip("psycopg")
 pytest.importorskip("openai")
 from fastapi.testclient import TestClient  # noqa: E402
 import httpx  # noqa: E402
-from openai import BadRequestError  # noqa: E402
+from openai import APITimeoutError, BadRequestError  # noqa: E402
 from starlette.datastructures import Headers  # noqa: E402
 
 from assistant import agent, app as chat, database, search, spending  # noqa: E402
@@ -148,6 +149,42 @@ def test_a_question_the_safety_filter_stops_gets_a_plain_answer(loaded):
 
 
 @needs_database
+def test_a_question_cannot_go_on_for_ever(loaded, monkeypatch):
+    def ask(seconds, *turns):  # with this long between two looks at the clock
+        clock = iter(range(0, 1000, seconds))
+        monkeypatch.setattr(agent, "time", Item(monotonic=lambda: next(clock)))
+        model = FakeModel(*turns)
+        return list(agent.answer("Slow", [], a_bill(), model))[-1], model
+
+    look = [("query_database", {"sql": "select 1"})]
+    assert "too long" in ask(30, look)[0]["text"]
+    last, model = ask(20, look, "Enough.")
+    assert last["text"] == "Enough."
+    assert [sent["tool_choice"] for sent in model.sent] == ["auto", "none"] and model.sent[1]["timeout"] == 20
+
+    class Silent:
+        class responses:
+            create = staticmethod(lambda **_: (_ for _ in ()).throw(APITimeoutError(httpx.Request("POST", "http://x"))))
+
+    monkeypatch.undo()
+    bill = a_bill()
+    assert "too long" in list(agent.answer("Slow", [], bill, Silent))[-1]["text"] and bill.unknown
+
+
+@needs_database
+def test_many_questions_at_once_stay_within_the_limits(loaded, monkeypatch):
+    monkeypatch.setattr(spending, "LIMIT", 15.0)
+    with database.connect() as db:
+        db.execute("truncate app.usage, app.visitors, app.spending")
+    with ThreadPoolExecutor(20) as pool:
+        same = list(pool.map(lambda _: database.count_question("7.7.7.7", 5, 20, 60), range(20)))
+        others = list(pool.map(lambda n: database.count_question(f"7.7.8.{n}", 5, 20, 60), range(40)))
+        bills = list(pool.map(lambda _: spending.open_bill(), range(40)))
+    assert same.count(None) == 1 and same.count("busy") == 19 and others.count(None) == 19
+    assert sum(bill is not None for bill in bills) == 10 and spent() == 15
+
+
+@needs_database
 def test_agent_stops_looking_after_some_rounds(loaded):
     model = FakeModel(*[[("query_database", {"sql": "select 1"})]] * agent.STEPS, "Enough.")
     assert list(agent.answer("Loop", [], a_bill(), model))[-1]["text"] == "Enough."
@@ -171,6 +208,13 @@ def test_web_address_streams_and_limits(loaded, monkeypatch):
     with database.connect() as db:  # refused questions are not counted, and the address is not kept
         assert db.execute("select questions from app.usage").fetchall() == [(2,)]
         assert "1.2.3.4" not in str(db.execute("select * from app.visitors").fetchall())
+    with database.connect() as db:
+        assert db.execute("select busy_until from app.visitors").fetchall() == [(None,)]  # the turn is given back
+        db.execute("truncate app.usage, app.visitors")
+    count = lambda address, seconds=60: database.count_question(address, 2, 20, seconds)
+    assert [count("9.9.9.9"), count("9.9.9.9"), count("8.8.8.8")] == [None, "busy", None]  # another tab, and another visitor
+    database.answered("9.9.9.9")
+    assert [count("9.9.9.9", 0), count("9.9.9.9")] == [None, "visitor"]
     monkeypatch.setattr(chat, "A_DAY", 2)
     assert "today" in ask("5.6.7.8").json()["detail"]
 

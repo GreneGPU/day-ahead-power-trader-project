@@ -11,9 +11,10 @@ from zoneinfo import ZoneInfo
 
 from .database import connect
 
-LIMIT = float(os.environ.get("ASK_DKK_A_MONTH", 200))
+LIMIT = float(os.environ.get("ASK_DKK_A_MONTH", 15))
 # Dollars per million tokens, for the most expensive model azure/setup.sh can choose, with 10% more for staying in the EU. Cheaper repeated input is ignored.
 INPUT, OUTPUT = float(os.environ.get("ASK_DOLLARS_INPUT", 0.825)), float(os.environ.get("ASK_DOLLARS_OUTPUT", 4.95))
+EMBEDDING = 0.022
 DKK = 7.5 * 1.25  # a high exchange rate, and Danish VAT
 MOST = 1.5  # DKK for one question; the limits in agent.py keep it below this, and a test checks that
 
@@ -31,6 +32,9 @@ class Bill:
     def add(self, usage) -> None:
         self.spent += cost(usage.input_tokens, usage.output_tokens)
 
+    def guess(self, *sent) -> None:
+        self.spent += cost(sum(len(str(part)) for part in sent) // 2, 0)  # two characters a token is more than it is
+
     def settle(self) -> None:
         # If a call got no reply it may still be charged, so then all that was set aside is kept.
         final = max(self.spent, MOST) if self.unknown else self.spent
@@ -38,9 +42,19 @@ class Bill:
             db.execute("update app.spending set dkk = dkk + %s where month = %s", [final - MOST, self.month])
 
 
+def add_embedding(tokens: int) -> None:
+    """Text turned into vectors. It costs next to nothing, but it counts too."""
+    with connect() as db:
+        db.execute("insert into app.spending as s values (%s, %s) on conflict (month) do update set dkk = s.dkk + excluded.dkk", [this_month(), tokens * EMBEDDING / 1e6 * DKK])
+
+
+def this_month() -> date:
+    return datetime.now(ZoneInfo("Europe/Copenhagen")).date().replace(day=1)
+
+
 def open_bill() -> Bill | None:
     """Set money aside for one question. None when the month's amount is used up."""
-    month = datetime.now(ZoneInfo("Europe/Copenhagen")).date().replace(day=1)
+    month = this_month()
     with connect() as db:
         db.execute("insert into app.spending values (%s, 0) on conflict do nothing", [month])
         ok = db.execute("update app.spending set dkk = dkk + %s where month = %s and dkk + %s <= %s returning 1", [MOST, month, MOST, LIMIT]).fetchone()

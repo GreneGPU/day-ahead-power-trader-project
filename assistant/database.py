@@ -179,23 +179,37 @@ def query(text: str) -> dict:
     return {"rows": [row for row, in rows[:ROWS]], "more_rows_left_out": len(rows) > ROWS}
 
 
-def count_question(address: str, each: int, everyone: int) -> str | None:
-    """Count one question today. Returns which limit was reached, "visitor" or "everyone", and then counts nothing.
+def visitor_code(address: str) -> tuple[date, str]:
+    today = datetime.now(ZoneInfo(DANISH)).date()
+    return today, hmac.new(os.environ["ASK_READER_PASSWORD"].encode(), f"{today} {address}".encode(), hashlib.sha256).hexdigest()
+
+
+def count_question(address: str, each: int, everyone: int, seconds: int) -> str | None:
+    """Count one question today, and hold the visitor's turn until it is answered or the seconds have passed.
+
+    Returns what is in the way, "busy", "visitor" or "everyone", and then counts nothing.
 
     Kept in the database, because the app forgets everything each time it goes to sleep.
     """
-    today = datetime.now(ZoneInfo(DANISH)).date()
-    code = hmac.new(os.environ["ASK_READER_PASSWORD"].encode(), f"{today} {address}".encode(), hashlib.sha256).hexdigest()
+    today, code = visitor_code(address)
     with connect() as db:
         db.execute("delete from app.visitors where day < %s", [today])
-        if not db.execute("insert into app.visitors as v values (%s, %s, 1) on conflict (day, visitor) do update set questions = v.questions + 1 "
-                          "where v.questions < %s returning 1", [today, code, each]).fetchone():
-            return "visitor"
+        if not db.execute("insert into app.visitors as v values (%s, %s, 1, now() + make_interval(secs => %s)) on conflict (day, visitor) "
+                          "do update set questions = v.questions + 1, busy_until = excluded.busy_until "
+                          "where v.questions < %s and (v.busy_until is null or v.busy_until < now()) returning 1", [today, code, seconds, each]).fetchone():
+            asked = db.execute("select questions from app.visitors where day = %s and visitor = %s", [today, code]).fetchone()
+            return "visitor" if asked and asked[0] >= each else "busy"
         if not db.execute("insert into app.usage as u values (%s, 1) on conflict (day) do update set questions = u.questions + 1 "
                           "where u.questions < %s returning 1", [today, everyone]).fetchone():
             db.rollback()
             return "everyone"
     return None
+
+
+def answered(address: str) -> None:
+    """Give the visitor's turn back."""
+    with connect() as db:
+        db.execute("update app.visitors set busy_until = null where visitor = %s", [visitor_code(address)[1]])
 
 
 if __name__ == "__main__":
