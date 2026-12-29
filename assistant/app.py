@@ -14,15 +14,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from intraday_power_quant.mcp_server import RateLimit
-
-from . import agent, database, search
+from . import agent, database, search, spending
 
 log = logging.getLogger("uvicorn.error")
 SITE = os.environ.get("ASK_SITE", "https://greneportfolio.vercel.app")
-A_DAY, EACH = int(os.environ.get("ASK_QUESTIONS_A_DAY", 100)), int(os.environ.get("ASK_QUESTIONS_EACH", 15))
+A_DAY, EACH = int(os.environ.get("ASK_QUESTIONS_A_DAY", 20)), int(os.environ.get("ASK_QUESTIONS_EACH", 5))
 FRESH = 1800  # seconds between looking for a new note
-each_visitor, loading, state = RateLimit(EACH, 86_400), threading.Lock(), {"loaded": 0.0, "ready": False}
+loading, state = threading.Lock(), {"loaded": 0.0, "ready": False}
 
 
 def refresh() -> None:
@@ -57,7 +55,7 @@ app.add_middleware(CORSMiddleware, allow_origins=[SITE], allow_methods=["GET", "
 
 class Message(BaseModel):
     role: Literal["user", "assistant"]
-    content: str = Field(min_length=1, max_length=4000)
+    content: str = Field(min_length=1, max_length=2000)
 
 
 class Question(BaseModel):
@@ -82,18 +80,24 @@ def ask(body: Question, request: Request) -> StreamingResponse:
         raise HTTPException(403, "Ask from the site.")
     if not state["ready"]:
         raise HTTPException(503, "Still starting. Try again in a moment.")
-    if not each_visitor.allow(visitor(request)):
+    reached = database.count_question(visitor(request), EACH, A_DAY)
+    if reached == "visitor":
         raise HTTPException(429, f"That was {EACH} questions, which is the most for one day. Come back tomorrow.")
-    if not database.count_question(A_DAY):
+    if reached:
         raise HTTPException(429, "The chat has answered as many questions as it can today. Come back tomorrow.")
+    bill = spending.open_bill()
+    if not bill:
+        raise HTTPException(429, "The chat has used up its money for this month. It is back on the first of the next.")
     refresh_if_old()
 
     def lines() -> Iterator[str]:
         try:
-            for event in agent.answer(body.question, [message.model_dump() for message in body.earlier]):
+            for event in agent.answer(body.question, [message.model_dump() for message in body.earlier], bill):
                 yield json.dumps(event, ensure_ascii=False) + "\n"
         except Exception:
             log.exception("No answer")
             yield json.dumps({"type": "error", "text": "Something went wrong, so there is no answer this time. Try again in a moment."}) + "\n"
+        finally:
+            bill.settle()
 
     return StreamingResponse(lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})

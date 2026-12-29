@@ -13,10 +13,9 @@ pytest.importorskip("psycopg")
 pytest.importorskip("openai")
 from fastapi.testclient import TestClient  # noqa: E402
 
-from assistant import agent, app as chat, database, search  # noqa: E402
+from assistant import agent, app as chat, database, search, spending  # noqa: E402
 from assistant.backtest import run_strategy  # noqa: E402
 from assistant.documents import LONGEST, page_documents  # noqa: E402
-from intraday_power_quant.mcp_server import RateLimit  # noqa: E402
 
 needs_database = pytest.mark.skipif(not os.environ.get("ASK_DATABASE_URL"), reason="no database")
 
@@ -36,10 +35,15 @@ class FakeModel:
 
     def create(self, **request):
         self.sent.append({**request, "input": list(request["input"])})
+        usage = Item(input_tokens=1000, output_tokens=100)
         turn = self.turns.pop(0)
         if isinstance(turn, str):
-            return Item(output=[Item(type="message")], output_text=turn)
-        return Item(output=[Item(type="function_call", name=name, arguments=json.dumps(arguments), call_id=f"call-{i}") for i, (name, arguments) in enumerate(turn)], output_text="")
+            return Item(output=[Item(type="message")], output_text=turn, usage=usage)
+        return Item(output=[Item(type="function_call", name=name, arguments=json.dumps(arguments), call_id=f"call-{i}") for i, (name, arguments) in enumerate(turn)], output_text="", usage=usage)
+
+
+def a_bill():
+    return spending.Bill(None)
 
 
 def results(request):
@@ -101,7 +105,7 @@ def test_queries_are_cut_off(loaded):
 def test_agent_looks_up_then_answers_with_its_sources(loaded):
     model = FakeModel([("search_notes", {"question": "how does the paper trading work"}), ("query_database", {"sql": "select nothing from nowhere"})],
                       [("query_database", {"sql": "select max(day) as day from notes"})], "It is a battery [1]. Not a source [99].")
-    *steps, last = agent.answer("How does it work?", [{"role": "user", "content": "Hi"}], model)
+    *steps, last = agent.answer("How does it work?", [{"role": "user", "content": "Hi"}], a_bill(), model)
     assert [step["tool"] for step in steps] == ["search_notes", "query_database", "query_database"]
     assert [source["number"] for source in last["sources"]] == [1] and last["sources"][0]["url"].startswith("/")
     found, failed, worked = results(model.sent[-1])
@@ -112,7 +116,7 @@ def test_agent_looks_up_then_answers_with_its_sources(loaded):
 @needs_database
 def test_agent_stops_looking_after_some_rounds(loaded):
     model = FakeModel(*[[("query_database", {"sql": "select 1"})]] * agent.STEPS, "Enough.")
-    assert list(agent.answer("Loop", [], model))[-1]["text"] == "Enough."
+    assert list(agent.answer("Loop", [], a_bill(), model))[-1]["text"] == "Enough."
     assert model.sent[-1]["tool_choice"] == "none"
 
 
@@ -120,7 +124,9 @@ def test_agent_stops_looking_after_some_rounds(loaded):
 def test_web_address_streams_and_limits(loaded, monkeypatch):
     monkeypatch.setitem(chat.state, "ready", True)
     monkeypatch.setitem(chat.state, "loaded", float("inf"))
-    monkeypatch.setattr(chat, "each_visitor", RateLimit(2, 86_400))
+    monkeypatch.setattr(chat, "EACH", 2)
+    with database.connect() as db:
+        db.execute("truncate app.usage, app.visitors, app.spending")
     monkeypatch.setattr(agent, "model_client", lambda: FakeModel([("query_database", {"sql": "select 1"})], "One."))
     client = TestClient(chat.app)  # without "with", so nothing is loaded in the background
     ask = lambda address="1.2.3.4", **headers: client.post("/ask", json={"question": "How much?"}, headers={"x-forwarded-for": f"made-up, {address}", **headers})
@@ -128,7 +134,10 @@ def test_web_address_streams_and_limits(loaded, monkeypatch):
     assert client.post("/ask", json={"question": "x" * 501}).status_code == 422
     assert ask(origin="https://elsewhere.example").status_code == 403
     assert ask().status_code == 200 and ask().status_code == 429
-    monkeypatch.setattr(chat, "A_DAY", 1)
+    with database.connect() as db:  # refused questions are not counted, and the address is not kept
+        assert db.execute("select questions from app.usage").fetchall() == [(2,)]
+        assert "1.2.3.4" not in str(db.execute("select * from app.visitors").fetchall())
+    monkeypatch.setattr(chat, "A_DAY", 2)
     assert "today" in ask("5.6.7.8").json()["detail"]
 
 
@@ -136,7 +145,6 @@ def test_web_address_streams_and_limits(loaded, monkeypatch):
 def test_a_failed_answer_is_told_and_hides_the_reason(loaded, monkeypatch):
     monkeypatch.setitem(chat.state, "ready", True)
     monkeypatch.setitem(chat.state, "loaded", float("inf"))
-    monkeypatch.setattr(chat, "each_visitor", RateLimit(9, 86_400))
     monkeypatch.setattr(agent, "model_client", lambda: FakeModel())
     said = json.loads(TestClient(chat.app).post("/ask", json={"question": "How much?"}).text)
     assert said["type"] == "error" and "pop" not in said["text"]
@@ -146,3 +154,54 @@ def test_a_failed_answer_is_told_and_hides_the_reason(loaded, monkeypatch):
 def test_search_finds_the_note_and_the_method(loaded):
     assert "Oil from space" in search.search("How do you measure the oil in the tanks?")[0]["title"]
     assert any("28 December" in item["title"] for item in search.search("morning note 28 December"))
+
+
+def spent():
+    with database.connect() as db:
+        return db.execute("select dkk from app.spending").fetchone()[0]
+
+
+@needs_database
+def test_chat_stops_when_the_money_for_the_month_is_used(loaded, monkeypatch):
+    monkeypatch.setattr(spending, "LIMIT", 2.0)
+    with database.connect() as db:
+        db.execute("truncate app.spending")
+    first = spending.open_bill()
+    assert spent() == spending.MOST and spending.open_bill() is None  # two at once cannot both use the last of it
+    first.add(Item(input_tokens=10_000, output_tokens=1000))
+    first.settle()
+    assert spent() == pytest.approx(spending.cost(10_000, 1000))
+    lost = spending.open_bill()
+    lost.unknown = True
+    lost.settle()
+    assert spent() > spending.MOST
+
+    monkeypatch.setitem(chat.state, "ready", True)
+    monkeypatch.setitem(chat.state, "loaded", float("inf"))
+    monkeypatch.setattr(agent, "model_client", lambda: pytest.fail("the model was used"))
+    monkeypatch.setattr(database, "count_question", lambda *_: None)
+    refused = TestClient(chat.app).post("/ask", json={"question": "How much?"})
+    assert refused.status_code == 429 and "month" in refused.json()["detail"]
+
+
+@needs_database
+def test_the_heaviest_question_costs_less_than_what_is_set_aside(loaded):
+    class Greedy(FakeModel):
+        def create(self, **request):
+            answer = super().create(**request)
+            sent = len(request["instructions"]) + len(json.dumps(request["tools"])) + len(json.dumps(request["input"], default=str))
+            # Two characters a token is a lot for text and numbers. Its own earlier output comes back as input.
+            answer.usage = Item(input_tokens=sent // 2 + (len(self.sent) - 1) * agent.OUTPUT, output_tokens=agent.OUTPUT)
+            return answer
+
+    big = ("query_database", {"sql": "select p.*, repeat('x', 1500) as x from prices p"})
+    model, bill = Greedy(*[[big] * 3] * agent.STEPS, "Done."), a_bill()
+    model.turns += ["Done."]
+    assert list(agent.answer("x" * 500, [{"role": "user", "content": "y" * 2000}] * 6, bill, model))[-1]["type"] == "answer"
+    results_sent = [item["output"] for item in model.sent[-1]["input"] if item_is_result(item)]
+    assert sum(map(len, results_sent)) < agent.ALL_RESULTS + 1000 and max(map(len, results_sent)) < agent.ONE_RESULT + 100
+    assert 0.3 < bill.spent < spending.MOST
+
+
+def item_is_result(item):
+    return isinstance(item, dict) and item.get("type") == "function_call_output"
