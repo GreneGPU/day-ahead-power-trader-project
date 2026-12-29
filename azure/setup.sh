@@ -56,20 +56,61 @@ read -r MODEL version kind limit <<<"$found"
 read -r embeddingKind embeddingLimit <<<"$embedding"
 smaller() { (($1 < 60)) && echo "$1" || echo 60; }
 
-# Not every region lets a new account make a database.
-if [[ -z ${DATABASE_REGION:-} ]]; then
-  for DATABASE_REGION in "$REGION" northeurope norwayeast westeurope germanywestcentral; do
-    [[ -n $(az postgres flexible-server list-skus -l "$DATABASE_REGION" --query "[0].supportedServerEditions[?name=='Burstable'].name | [0]" -o tsv 2>/dev/null) ]] && break
+echo "Model: $MODEL ($version, $kind) in $AI_REGION. App in $REGION. The database comes first, and then the rest. This takes 10 to 20 minutes."
+az group create -n "$GROUP" -l "$REGION" -o none
+databasePassword=$(openssl rand -hex 24)
+
+# The database. A region can be full or closed to new accounts, and Azure says so only when it tries, so go on to the next.
+make_database() { # name, region
+  az deployment group create -g "$GROUP" -n ask-database -f database.bicep -o none --only-show-errors \
+    -p name="$1" location="$2" password="$databasePassword" 2>"$log"
+}
+remove_failed() { # name. Only for a server that could not be made, or that no app has used, so there is nothing in it.
+  echo "Removing the empty database server $1, which Azure could not make."
+  az postgres flexible-server delete -g "$GROUP" -n "$1" --yes -o none --only-show-errors 2>/dev/null || echo "Azure would not remove $1. Tell Claude."
+}
+log=$(mktemp)
+servers=$(az resource list -g "$GROUP" --resource-type Microsoft.DBforPostgreSQL/flexibleServers --query "[?starts_with(name, 'ask-database-')].[name, location]" -o tsv)
+apps=$(az resource list -g "$GROUP" --resource-type Microsoft.App/containerApps --query "[?name=='ask'].name" -o tsv)
+database= full=
+while read -r name region; do
+  [[ -n $name ]] || continue
+  if [[ -n $apps || $(az postgres flexible-server show -g "$GROUP" -n "$name" --query state -o tsv 2>/dev/null) == Ready ]]; then
+    echo "Using the database that is already in $region."
+    make_database "$name" "$region" || { cat "$log"; exit 1; }
+    database=$name
+    break
+  fi
+  remove_failed "$name" </dev/null
+  full+=" $region"
+done <<<"$servers"
+if [[ -z $database ]]; then
+  regions= later=
+  for region in ${DATABASE_REGION:-$REGION northeurope germanywestcentral francecentral norwayeast polandcentral italynorth westeurope uksouth spaincentral}; do
+    [[ " $full " == *" $region "* ]] && later+=" $region" || regions+=" $region"
+  done
+  for region in $regions $later; do
+    echo "Making the database in $region. This can take 5 to 10 minutes."
+    name=ask-database-$(printf '%s' "$(az group show -n "$GROUP" --query id -o tsv)$region" | sha256sum | cut -c1-13)
+    if make_database "$name" "$region"; then
+      database=$name
+      break
+    fi
+    echo "Not possible in $region: $(grep -oE '"message": ?"[^"]*"' "$log" | tail -1 | cut -d'"' -f4 | grep . || head -c 600 "$log")"
+    [[ -z $(az resource list -g "$GROUP" --resource-type Microsoft.DBforPostgreSQL/flexibleServers --query "[?name=='$name'].name" -o tsv) ]] || remove_failed "$name"
   done
 fi
+if [[ -z $database ]]; then
+  echo "No region could make the database. Send all of this to Claude."
+  exit 1
+fi
 
-echo "Model: $MODEL ($version, $kind) in $AI_REGION. App in $REGION, database in $DATABASE_REGION. This takes about 10 to 15 minutes."
-az group create -n "$GROUP" -l "$REGION" -o none
+echo "The database is ready. Now the model, the search and the app."
 az deployment group create -g "$GROUP" -n ask -f main.bicep -o none -p \
   image="$IMAGE" model="$MODEL" modelVersion="$version" modelKind="$kind" modelCapacity="$(smaller "$limit")" \
   embeddingKind="$embeddingKind" embeddingCapacity="$(smaller "$embeddingLimit")" aiLocation="$AI_REGION" \
-  databaseLocation="$DATABASE_REGION" email="$EMAIL" budget="$BUDGET" dkkAMonth="$LIMIT" \
-  databasePassword="$(openssl rand -hex 24)" readerPassword="$(openssl rand -hex 24)"
+  databaseHost="$(az deployment group show -g "$GROUP" -n ask-database --query properties.outputs.host.value -o tsv)" \
+  email="$EMAIL" budget="$BUDGET" dkkAMonth="$LIMIT" databasePassword="$databasePassword" readerPassword="$(openssl rand -hex 24)"
 
 result() { az deployment group show -g "$GROUP" -n ask --query "properties.outputs.$1.value" -o tsv; }
 echo

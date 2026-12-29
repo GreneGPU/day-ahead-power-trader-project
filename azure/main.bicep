@@ -1,9 +1,9 @@
 // Everything "Ask the morning note" needs on Azure. Run it with azure/setup.sh.
 // The app signs in to the model and the search as itself, so there are no keys for those anywhere.
 param location string = resourceGroup().location
-@description('New accounts cannot create a database in every region, so it can be placed in another one.')
-param databaseLocation string = location
-@description('New accounts cannot use the models from every region either.')
+@description('The address of the Postgres server from database.bicep.')
+param databaseHost string
+@description('New accounts cannot use the models from every region.')
 param aiLocation string = location
 param image string
 param model string
@@ -83,23 +83,6 @@ resource mayUseSearch 'Microsoft.Authorization/roleAssignments@2022-04-01' = [fo
   properties: { principalId: appIdentity.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', role) }
 }]
 
-resource database 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
-  name: 'ask-database-${suffix}'
-  location: databaseLocation
-  sku: { name: 'Standard_B1ms', tier: 'Burstable' }
-  properties: {
-    version: '17'
-    administratorLogin: 'ask'
-    administratorLoginPassword: databasePassword
-    storage: { storageSizeGB: 32, autoGrow: 'Disabled' }
-    backup: { backupRetentionDays: 7, geoRedundantBackup: 'Disabled' }
-    highAvailability: { mode: 'Disabled' }
-  }
-  resource content 'databases' = { name: 'ask' }
-  // Only addresses inside Azure can connect, and then they need the password.
-  resource fromAzure 'firewallRules' = { name: 'azure', properties: { startIpAddress: '0.0.0.0', endIpAddress: '0.0.0.0' } }
-}
-
 resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   name: 'ask-logs'
   location: location
@@ -119,7 +102,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
     configuration: {
       ingress: { external: true, targetPort: 8000, allowInsecure: false }
       secrets: [
-        { name: 'database-url', value: 'postgresql://ask:${databasePassword}@${database.properties.fullyQualifiedDomainName}/ask?sslmode=require' }
+        { name: 'database-url', value: 'postgresql://ask:${databasePassword}@${databaseHost}/ask?sslmode=require' }
         { name: 'reader-password', value: readerPassword }
       ]
     }
@@ -152,7 +135,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
       scale: { minReplicas: 0, maxReplicas: 1 } // asleep when nobody asks, which costs nothing
     }
   }
-  dependsOn: [mayUseModel, mayUseSearch, database::content, database::fromAzure]
+  dependsOn: [mayUseModel, mayUseSearch]
 }
 
 // GitHub may put a new version of the app here, but only from the main branch, and without a stored password.

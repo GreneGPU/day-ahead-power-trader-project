@@ -37,6 +37,7 @@ jobs:
       - run: pip install -r assistant/requirements.txt pytest httpx ruff
       - run: ruff check --select E9,F assistant tests/test_ask.py
       - run: az bicep build --file azure/main.bicep --stdout > /dev/null
+      - run: az bicep build --file azure/database.bicep --stdout > /dev/null
       - run: docker compose up -d --wait database
       - run: python -m pytest -q tests/test_ask.py
         env:
