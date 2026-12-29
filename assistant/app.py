@@ -14,15 +14,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from intraday_power_quant.mcp_server import RateLimit
-
 from . import agent, database, search
 
 log = logging.getLogger("uvicorn.error")
 SITE = os.environ.get("ASK_SITE", "https://greneportfolio.vercel.app")
 A_DAY, EACH = int(os.environ.get("ASK_QUESTIONS_A_DAY", 100)), int(os.environ.get("ASK_QUESTIONS_EACH", 15))
 FRESH = 1800  # seconds between looking for a new note
-each_visitor, loading, state = RateLimit(EACH, 86_400), threading.Lock(), {"loaded": 0.0, "ready": False}
+loading, state = threading.Lock(), {"loaded": 0.0, "ready": False}
 
 
 def refresh() -> None:
@@ -82,9 +80,10 @@ def ask(body: Question, request: Request) -> StreamingResponse:
         raise HTTPException(403, "Ask from the site.")
     if not state["ready"]:
         raise HTTPException(503, "Still starting. Try again in a moment.")
-    if not each_visitor.allow(visitor(request)):
+    reached = database.count_question(visitor(request), EACH, A_DAY)
+    if reached == "visitor":
         raise HTTPException(429, f"That was {EACH} questions, which is the most for one day. Come back tomorrow.")
-    if not database.count_question(A_DAY):
+    if reached:
         raise HTTPException(429, "The chat has answered as many questions as it can today. Come back tomorrow.")
     refresh_if_old()
 

@@ -16,7 +16,6 @@ from fastapi.testclient import TestClient  # noqa: E402
 from assistant import agent, app as chat, database, search  # noqa: E402
 from assistant.backtest import run_strategy  # noqa: E402
 from assistant.documents import LONGEST, page_documents  # noqa: E402
-from intraday_power_quant.mcp_server import RateLimit  # noqa: E402
 
 needs_database = pytest.mark.skipif(not os.environ.get("ASK_DATABASE_URL"), reason="no database")
 
@@ -120,7 +119,9 @@ def test_agent_stops_looking_after_some_rounds(loaded):
 def test_web_address_streams_and_limits(loaded, monkeypatch):
     monkeypatch.setitem(chat.state, "ready", True)
     monkeypatch.setitem(chat.state, "loaded", float("inf"))
-    monkeypatch.setattr(chat, "each_visitor", RateLimit(2, 86_400))
+    monkeypatch.setattr(chat, "EACH", 2)
+    with database.connect() as db:
+        db.execute("truncate app.usage, app.visitors")
     monkeypatch.setattr(agent, "model_client", lambda: FakeModel([("query_database", {"sql": "select 1"})], "One."))
     client = TestClient(chat.app)  # without "with", so nothing is loaded in the background
     ask = lambda address="1.2.3.4", **headers: client.post("/ask", json={"question": "How much?"}, headers={"x-forwarded-for": f"made-up, {address}", **headers})
@@ -128,7 +129,10 @@ def test_web_address_streams_and_limits(loaded, monkeypatch):
     assert client.post("/ask", json={"question": "x" * 501}).status_code == 422
     assert ask(origin="https://elsewhere.example").status_code == 403
     assert ask().status_code == 200 and ask().status_code == 429
-    monkeypatch.setattr(chat, "A_DAY", 1)
+    with database.connect() as db:  # refused questions are not counted, and the address is not kept
+        assert db.execute("select questions from app.usage").fetchall() == [(2,)]
+        assert "1.2.3.4" not in str(db.execute("select * from app.visitors").fetchall())
+    monkeypatch.setattr(chat, "A_DAY", 2)
     assert "today" in ask("5.6.7.8").json()["detail"]
 
 
@@ -136,7 +140,6 @@ def test_web_address_streams_and_limits(loaded, monkeypatch):
 def test_a_failed_answer_is_told_and_hides_the_reason(loaded, monkeypatch):
     monkeypatch.setitem(chat.state, "ready", True)
     monkeypatch.setitem(chat.state, "loaded", float("inf"))
-    monkeypatch.setattr(chat, "each_visitor", RateLimit(9, 86_400))
     monkeypatch.setattr(agent, "model_client", lambda: FakeModel())
     said = json.loads(TestClient(chat.app).post("/ask", json={"question": "How much?"}).text)
     assert said["type"] == "error" and "pop" not in said["text"]

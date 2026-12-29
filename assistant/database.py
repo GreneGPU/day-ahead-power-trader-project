@@ -4,14 +4,17 @@
 """
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 import gzip
+import hashlib
+import hmac
 import io
 import json
 import os
 from pathlib import Path
 import urllib.error
 import urllib.request
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import psycopg
@@ -176,11 +179,23 @@ def query(text: str) -> dict:
     return {"rows": [row for row, in rows[:ROWS]], "more_rows_left_out": len(rows) > ROWS}
 
 
-def count_question(limit: int) -> bool:
-    """Count one question today. False when the day's limit has been reached."""
+def count_question(address: str, each: int, everyone: int) -> str | None:
+    """Count one question today. Returns which limit was reached, "visitor" or "everyone", and then counts nothing.
+
+    Kept in the database, because the app forgets everything each time it goes to sleep.
+    """
+    today = datetime.now(ZoneInfo(DANISH)).date()
+    code = hmac.new(os.environ["ASK_READER_PASSWORD"].encode(), f"{today} {address}".encode(), hashlib.sha256).hexdigest()
     with connect() as db:
-        return db.execute("insert into app.usage as u values ((now() at time zone 'Europe/Copenhagen')::date, 1) on conflict (day) do update "
-                          "set questions = u.questions + 1 where u.questions < %s returning questions", [limit]).fetchone() is not None
+        db.execute("delete from app.visitors where day < %s", [today])
+        if not db.execute("insert into app.visitors as v values (%s, %s, 1) on conflict (day, visitor) do update set questions = v.questions + 1 "
+                          "where v.questions < %s returning 1", [today, code, each]).fetchone():
+            return "visitor"
+        if not db.execute("insert into app.usage as u values (%s, 1) on conflict (day) do update set questions = u.questions + 1 "
+                          "where u.questions < %s returning 1", [today, everyone]).fetchone():
+            db.rollback()
+            return "everyone"
+    return None
 
 
 if __name__ == "__main__":

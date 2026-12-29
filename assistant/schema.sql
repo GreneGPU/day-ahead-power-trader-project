@@ -50,4 +50,6 @@ comment on table documents is 'Text for the search. Use search_notes instead of 
 
 create schema if not exists app;
 create table if not exists app.usage (day date primary key, questions integer not null);
+-- visitor is a code made from the address and the day. It cannot be turned back into the address, and is deleted the next day.
+create table if not exists app.visitors (day date, visitor text, questions integer not null, primary key (day, visitor));
 create table if not exists app.indexed (id text primary key);

@@ -9,6 +9,7 @@ param modelVersion string
 param site string = 'https://greneportfolio.vercel.app'
 param repository string = 'GreneGPU/day-ahead-power-trader-project'
 param questionsADay int = 100
+param questionsEach int = 15
 @description('Azure writes to this address when a month passes half of the budget, and when it is spent. It does not stop anything by itself.')
 param email string
 @description('For a month, in the currency of the Azure account.')
@@ -123,6 +124,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'ASK_SOURCE', value: 'https://raw.githubusercontent.com/${repository}/main' }
             { name: 'ASK_SITE', value: site }
             { name: 'ASK_QUESTIONS_A_DAY', value: string(questionsADay) }
+            { name: 'ASK_QUESTIONS_EACH', value: string(questionsEach) }
             { name: 'ASK_MODEL_URL', value: 'https://${ai.properties.customSubDomainName}.openai.azure.com/openai/v1/' }
             { name: 'ASK_MODEL', value: chatModel.name }
             { name: 'ASK_EMBEDDING_MODEL', value: embeddingModel.name }
