@@ -12,6 +12,9 @@ import pytest
 pytest.importorskip("psycopg")
 pytest.importorskip("openai")
 from fastapi.testclient import TestClient  # noqa: E402
+import httpx  # noqa: E402
+from openai import BadRequestError  # noqa: E402
+from starlette.datastructures import Headers  # noqa: E402
 
 from assistant import agent, app as chat, database, search, spending  # noqa: E402
 from assistant.backtest import run_strategy  # noqa: E402
@@ -120,6 +123,28 @@ def test_settings_that_an_older_model_refuses_are_left_out(loaded, monkeypatch):
         model = FakeModel("Hello.")
         list(agent.answer("Hi", [], a_bill(), model))
         assert ("reasoning" in model.sent[0]) == ("include" in model.sent[0]) == (reasons == "yes")
+
+
+def test_a_visitor_is_the_address_azure_adds():
+    class Request:
+        client = None
+
+        def __init__(self, *lines):
+            self.headers = Headers(raw=[(b"x-forwarded-for", line.encode()) for line in lines])
+
+    assert chat.visitor(Request("made-up, 1.2.3.4")) == chat.visitor(Request("made-up", "1.2.3.4:5555")) == "1.2.3.4"
+    assert chat.visitor(Request("2001:db8:1:2::3")) == chat.visitor(Request("[2001:db8:1:2:ffff::9]:80")) != chat.visitor(Request("2001:db8:1:3::3"))
+
+
+@needs_database
+def test_a_question_the_safety_filter_stops_gets_a_plain_answer(loaded):
+    class Filtered:
+        class responses:
+            create = staticmethod(lambda **_: (_ for _ in ()).throw(BadRequestError(
+                "content_filter", response=httpx.Response(400, request=httpx.Request("POST", "http://x")), body=None)))
+
+    (only,) = agent.answer("Hi", [], a_bill(), Filtered)
+    assert only["type"] == "error" and "safety filter" in only["text"]
 
 
 @needs_database

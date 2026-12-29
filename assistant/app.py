@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from ipaddress import ip_address, ip_network
 import json
 import logging
 import os
@@ -64,14 +65,21 @@ class Question(BaseModel):
 
 
 @app.get("/health")
-def health() -> dict:
+def health(request: Request) -> dict:
     refresh_if_old()
-    return {"ready": state["ready"]}
+    return {"ready": state["ready"], "you": visitor(request)}  # who the limit counts this caller as
 
 
 def visitor(request: Request) -> str:
     # Azure adds the caller's address last. Anything before it was sent by the caller and can be made up.
-    return request.headers.get("x-forwarded-for", "").split(",")[-1].strip() or (request.client.host if request.client else "")
+    last = ",".join(request.headers.getlist("x-forwarded-for")).split(",")[-1].strip() or (request.client.host if request.client else "")
+    host = last[1:].split("]")[0] if last.startswith("[") else last.split(":")[0] if last.count(":") == 1 else last  # without a port
+    try:
+        address = ip_address(host)
+    except ValueError:
+        return host
+    # A home has 2^64 IPv6 addresses to change between, so those count as one.
+    return str(ip_network(f"{address}/64", strict=False)) if address.version == 6 else str(address)
 
 
 @app.post("/ask")
