@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "src")]
 
 from intraday_power_quant.note import REASONS, adjusted, day_rows, tomorrow, why, with_wind_and_sun  # noqa: E402
-from intraday_power_quant.paper import BATTERY, BOOK, DKK, EMPTY, FIRST_EFFICIENCY, OTHERS, STRATEGIES, TOGETHER, TRADED, change_strategy, day_times, expected_demand, follow, gas_known, lab_results, orders, profit, rules_on, strategy_on, trade  # noqa: E402
+from intraday_power_quant.paper import BATTERY, BOOK, DKK, EMPTY, FIRST_EFFICIENCY, OTHERS, RESERVES, STRATEGIES, TOGETHER, TRADED, change_strategy, day_times, expected_demand, follow, gas_known, lab_results, orders, profit, reserve_pay, rules_on, strategy_on, trade, with_reserves  # noqa: E402
 from intraday_power_quant.stages import DANISH  # noqa: E402
 
 PAPER, NOTES = ROOT / "public" / "data" / "paper", ROOT / "public" / "data" / "notes"
@@ -86,7 +86,7 @@ def test_saved_orders_were_made_in_time_from_the_published_forecast(path):
     if "trades" in file:
         assert file["strategy"] == strategy_on(path.stem, LOG)
         start = earlier.get("battery", earlier["stored"][TOGETHER])
-        if file["strategy"] not in ("Power vs gas", TOGETHER, "Wind fade", "Residual demand"):  # the wind and demand are not in the file
+        if file["strategy"] not in ("Power vs gas", TOGETHER, "Wind fade", "Residual demand", RESERVES):  # the wind, demand and reserve prices are not in the file
             trades, battery = follow(file["strategy"], start, path.stem, forecasts(), file["gas"], earlier["stored"], file["efficiency"])
             np.testing.assert_allclose(file["trades"], trades, atol=2e-3)
             assert file["battery"] == pytest.approx(battery, abs=2e-3)
@@ -132,7 +132,7 @@ def test_only_a_rule_among_the_five_can_be_swapped_and_only_for_one_that_is_not(
     now, start = pd.Timestamp("2026-12-28 09:00", tz=DANISH), [{"made": "", "first_day": "2026-12-25", "strategy": TOGETHER, "note": ""}]
     log = change_strategy(start, TOGETHER, "", now, "2026-12-28", "Forecast momentum", "Wind fade")
     assert log[-1]["rules"] == ["Wind fade" if name == "Forecast momentum" else name for name in BOOK] and rules_on("2026-12-28", log) == BOOK
-    for strategy, out, into in [(TOGETHER, "Forecast momentum", "Residual demand"), (TOGETHER, "Wind fade", "Power vs gas"), (TOGETHER, "Wind fade", ""), (TOGETHER, "", "Residual demand"), ("Wind fade", "Wind fade", "Residual demand"), (TOGETHER, "Wind fade", TOGETHER)]:
+    for strategy, out, into in [(TOGETHER, "Forecast momentum", "Residual demand"), (TOGETHER, "Wind fade", "Power vs gas"), (TOGETHER, "Wind fade", ""), (TOGETHER, "", "Residual demand"), ("Wind fade", "Wind fade", "Residual demand"), (TOGETHER, "Wind fade", TOGETHER), (TOGETHER, "Wind fade", RESERVES)]:
         with pytest.raises(ValueError):
             change_strategy(log, strategy, "", now, "2026-12-28", out, into)
 
@@ -210,8 +210,8 @@ def test_the_log_of_changes_is_in_order_and_the_menu_on_github_has_every_strateg
         made = pd.Timestamp(change["made"]).tz_convert(DANISH)
         assert made < pd.Timestamp(change["first_day"], tz=DANISH) - pd.Timedelta(hours=12)
     menu = (ROOT / ".github" / "workflows" / "strategy.yml").read_text(encoding="utf-8")
-    assert [line.split('"')[1] for line in menu.splitlines() if line.strip().startswith('- "')] == [*STRATEGIES, *STRATEGIES[1:], *STRATEGIES[1:]]
-    assert all(len(set(change["rules"])) == 5 and set(change["rules"]) < set(STRATEGIES[1:]) for change in LOG if "rules" in change)
+    assert [line.split('"')[1] for line in menu.splitlines() if line.strip().startswith('- "')] == [*STRATEGIES, *BOOK, *OTHERS, *BOOK, *OTHERS]
+    assert all(len(set(change["rules"])) == 5 and set(change["rules"]) < {*BOOK, *OTHERS} for change in LOG if "rules" in change)
 
 
 def test_the_published_accounts_add_up():
@@ -224,10 +224,47 @@ def test_the_published_accounts_add_up():
         file = PAPER / f"{day:%Y-%m-%d}.json"
         if day < pd.Timestamp("2026-12-28") and file.exists():
             assert made == history["daily"][TOGETHER][(day - pd.Timestamp(history["first"])).days]
-    assert abs(sum(board["book"]) - board["traded"]["total"]) <= len(days) and set(board["rules"]) == {*BOOK, *OTHERS}
+    assert abs(sum(board["book"]) - board["traded"]["total"]) <= len(days) and set(board["rules"]) == {*BOOK, *OTHERS, RESERVES}
     assert board["live"]["days"] == (days >= board["live_from"]).sum()
     assert board["perfect_forecast"]["total"] > board["traded"]["total"]
     assert board["traded"]["last_day"] == board["book"][-1] and abs(board["traded"]["last_week"] - sum(board["book"][-7:])) <= 7
+
+
+def test_the_battery_that_trades_is_paid_for_reserves_from_the_day_it_follows_that_strategy():
+    price, days = prices(), ["2026-11-02", "2026-11-03", "2026-11-04"]
+    gas, capacity = pd.Series(28.0, days), pd.DataFrame({"fcr": 40.0, "mfrr": 30.0}, price.index[::4])
+    log = [{"first_day": days[0], "strategy": "Power vs gas"}, {"first_day": days[1], "strategy": RESERVES}]
+    daily = trade(days, price, gas, price, changes=log, capacity=capacity)[0]
+    battery = orders(days[0], price, 28.0, dict(EMPTY))[1]["Power vs gas"]
+    assert daily[TRADED].iloc[0] == daily["Power vs gas"].iloc[0]
+    for day in days[1:]:
+        power, chosen, battery = with_reserves(day, price, capacity, battery)
+        assert set(chosen) & {"fcr", "mfrr"} and reserve_pay(day, chosen, capacity) > 0
+        assert daily[TRADED][day] == pytest.approx(profit(power, price.reindex(day_times(day))) + reserve_pay(day, chosen, capacity))
+    with pytest.raises(ValueError, match="reserve prices"):
+        trade(days, price, gas, price, changes=log)
+
+
+def test_orders_with_reserves_are_saved_and_counted(tmp_path, monkeypatch):
+    import build_paper
+
+    price, day, now = prices(), "2026-11-03", pd.Timestamp("2026-11-02 04:00", tz=DANISH)
+    capacity = pd.DataFrame({"fcr": 40.0, "mfrr": 30.0}, price.index[::4])
+    (tmp_path / "forecasts").mkdir(), (tmp_path / "forecasts" / f"{day}.json").write_text("{}")
+    (tmp_path / "replay.json").write_text(json.dumps({"first": "2026-11-02", "last": "2026-11-02", "days": {name: [0] for name in EMPTY}, "live_start": EMPTY}))
+    for name, value in {"FOLDER": tmp_path, "FORECASTS": tmp_path / "forecasts", "REPLAY": tmp_path / "replay.json", "FIRST_LIVE": day, "clock": lambda: now, "inputs": lambda: None,
+                        "changes": lambda: [{"first_day": "2026-11-01", "strategy": TOGETHER}, {"first_day": day, "strategy": RESERVES}], "read": lambda name: capacity}.items():
+        monkeypatch.setattr(build_paper, name, value)
+    build_paper.place(now, price, pd.Series(28.0, [day]))
+    file = json.loads((tmp_path / f"{day}.json").read_text())
+    power, chosen, _ = with_reserves(day, price, capacity, 0.0)
+    assert file["strategy"] == RESERVES and file["reserves"] == chosen and set(chosen) != {"none"}
+    np.testing.assert_allclose(file["trades"], power, atol=1e-3)
+    assert build_paper.accounts(price).loc[day, TRADED] == pytest.approx(profit(power, price.reindex(day_times(day))) + reserve_pay(day, chosen, capacity), abs=5)
+    (tmp_path / f"{day}.json").unlink()
+    monkeypatch.setattr(build_paper, "read", lambda name: None)  # no reserve prices this morning: it still trades
+    build_paper.place(now, price, pd.Series(28.0, [day]))
+    assert set(json.loads((tmp_path / f"{day}.json").read_text())["reserves"]) == {"none"}
 
 
 def test_only_the_days_before_the_live_ones_are_shown_with_a_later_choice():
@@ -237,6 +274,19 @@ def test_only_the_days_before_the_live_ones_are_shown_with_a_later_choice():
     shown = with_earlier_days(log)
     assert [strategy_on(day, shown) for day in (START, "2026-12-24", FIRST_LIVE, "2026-12-29", "2026-12-30")] == ["Wind fade", "Wind fade", TOGETHER, TOGETHER, "Wind fade"]
     assert with_earlier_days(log[:1]) == log[:1]
+
+
+def test_the_lab_note_is_updated_while_the_traders_days_wait_for_the_imbalance_price(monkeypatch):
+    import build_paper
+
+    price, days = prices(), ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04"]
+    gas, imbalance = pd.Series(28.0, days), (price + 5).to_frame("imbalance")
+    monkeypatch.setattr(build_paper, "read", lambda name: imbalance[imbalance.index < day_times(days[2])[0]])
+    monkeypatch.setattr(build_paper, "inputs", lambda: hourly_inputs(price))
+    saved = pd.DataFrame(7.0, days, BOOK)
+    lab = build_paper.lab(days, saved, price, gas, price)
+    assert lab["battery"]["last"] == days[-1] and lab["prop"]["last"] == days[1]
+    assert all(lab["battery"]["rules"][name] == {"total": 28, "losing_days": 0} for name in BOOK)
 
 
 def test_the_lab_note_agrees_with_the_paper_trading():

@@ -1,4 +1,4 @@
-"""Collect what the daily forecast needs: prices, gas, reservoirs, imbalance prices, measured wind and sun, and weather forecasts.
+"""Collect what the daily forecast needs: prices, gas, reservoirs, imbalance prices, reserve prices, measured wind and sun, and weather forecasts.
 
     python scripts/collect_daily.py
 
@@ -100,6 +100,16 @@ def imbalance() -> pd.DataFrame:
     return keep("imbalance", table)
 
 
+def capacity() -> pd.DataFrame:
+    """What Energinet pays for reserves in western Denmark, EUR for each MW and hour. Set the morning before delivery."""
+    start, parts = since("capacity", "2025-12-30"), []
+    for dataset, time_column, price, name, area in (("FcrDK1", "HourUTC", "FCRdk_EUR", "fcr", {}), ("mFRRCapacityMarket", "TimeUTC", "UpPriceEUR", "mfrr", {"filter": json.dumps({"PriceArea": ["DK1"]})})):
+        rows = pd.DataFrame(energinet(dataset, start=start, columns=f"{time_column},{price}", **area)).set_index(time_column)[price].astype(float)
+        rows.index = pd.to_datetime(rows.index, utc=True)
+        parts.append(rows.rename(name))
+    return keep("capacity", pd.concat(parts, axis=1, sort=True))
+
+
 def measured() -> pd.DataFrame:
     """Settled wind and sun output and consumption, which come 9 to 15 days late. Only used to learn from, and to guess demand."""
     old = read("measured")
@@ -128,7 +138,7 @@ def weather(tomorrow: date) -> pd.DataFrame:
     first_run = start == WEATHER_FROM
     with ThreadPoolExecutor(1 if first_run else 4) as pool:
         parts = list(pool.map(one, [(place, model) for place in PLACES for model in WEATHER_MODELS]))
-    return keep("weather", pd.concat(parts, axis=1))
+    return keep("weather", pd.concat(parts, axis=1, sort=True))
 
 
 def reservoirs() -> pd.DataFrame:
@@ -140,7 +150,7 @@ def reservoirs() -> pd.DataFrame:
 def main() -> None:
     FOLDER.mkdir(parents=True, exist_ok=True)
     tomorrow = pd.Timestamp.now(tz="Europe/Copenhagen").date() + timedelta(days=1)
-    jobs = {"prices": lambda: prices(tomorrow), "gas": gas, "imbalance": imbalance, "measured": measured, "reservoirs": reservoirs, "weather": lambda: weather(tomorrow)}
+    jobs = {"prices": lambda: prices(tomorrow), "gas": gas, "imbalance": imbalance, "capacity": capacity, "measured": measured, "reservoirs": reservoirs, "weather": lambda: weather(tomorrow)}
 
     def run(name: str) -> None:
         try:
