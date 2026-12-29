@@ -114,6 +114,15 @@ def test_agent_looks_up_then_answers_with_its_sources(loaded):
 
 
 @needs_database
+def test_settings_that_an_older_model_refuses_are_left_out(loaded, monkeypatch):
+    for reasons in ("yes", "no"):
+        monkeypatch.setenv("ASK_MODEL_REASONS", reasons)
+        model = FakeModel("Hello.")
+        list(agent.answer("Hi", [], a_bill(), model))
+        assert ("reasoning" in model.sent[0]) == ("include" in model.sent[0]) == (reasons == "yes")
+
+
+@needs_database
 def test_agent_stops_looking_after_some_rounds(loaded):
     model = FakeModel(*[[("query_database", {"sql": "select 1"})]] * agent.STEPS, "Enough.")
     assert list(agent.answer("Loop", [], a_bill(), model))[-1]["text"] == "Enough."
@@ -200,6 +209,7 @@ def test_the_heaviest_question_costs_less_than_what_is_set_aside(loaded):
     assert list(agent.answer("x" * 500, [{"role": "user", "content": "y" * 2000}] * 6, bill, model))[-1]["type"] == "answer"
     results_sent = [item["output"] for item in model.sent[-1]["input"] if item_is_result(item)]
     assert sum(map(len, results_sent)) < agent.ALL_RESULTS + 1000 and max(map(len, results_sent)) < agent.ONE_RESULT + 100
+    print("heaviest question, DKK:", bill.spent)
     assert 0.3 < bill.spent < spending.MOST
 
 

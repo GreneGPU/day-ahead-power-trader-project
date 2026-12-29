@@ -92,6 +92,8 @@ def answer(question: str, earlier: list[dict[str, str]], bill, client=None) -> I
     client, talk = client or model_client(), Conversation()
     now = datetime.now(ZoneInfo("Europe/Copenhagen"))
     rules = f"{RULES}\n\nIt is {now:%A %d %B %Y, %H:%M} in Denmark.\n\nTables:\n{database.describe()}"
+    # The older models refuse these two settings.
+    thinking = {} if os.environ.get("ASK_MODEL_REASONS") == "no" else {"reasoning": {"effort": "low"}, "include": ["reasoning.encrypted_content"]}
     left, uses = ALL_RESULTS, 0
     messages: list[Any] = [*earlier, {"role": "user", "content": question}]
     for turn in range(STEPS + 1):
@@ -99,7 +101,7 @@ def answer(question: str, earlier: list[dict[str, str]], bill, client=None) -> I
         try:
             response = client.responses.create(
                 model=os.environ.get("ASK_MODEL", "gpt-5.4-mini"), instructions=rules, input=messages, tools=TOOLS, tool_choice="none" if done else "auto",
-                reasoning={"effort": "low"}, max_output_tokens=OUTPUT, store=False, include=["reasoning.encrypted_content"])
+                max_output_tokens=OUTPUT, store=False, **thinking)
         except APIConnectionError:  # also when it takes too long
             bill.unknown = True
             raise

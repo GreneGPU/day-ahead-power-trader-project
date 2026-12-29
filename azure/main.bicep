@@ -3,9 +3,18 @@
 param location string = resourceGroup().location
 @description('New accounts cannot create a database in every region, so it can be placed in another one.')
 param databaseLocation string = location
+@description('New accounts cannot use the models from every region either.')
+param aiLocation string = location
 param image string
 param model string
 param modelVersion string
+@description('Thousands of tokens a minute.')
+param modelCapacity int = 60
+param embeddingCapacity int = 60
+@allowed(['Standard', 'GlobalStandard', 'DataZoneStandard'])
+param modelKind string
+@allowed(['Standard', 'GlobalStandard', 'DataZoneStandard'])
+param embeddingKind string
 param site string = 'https://greneportfolio.vercel.app'
 param repository string = 'GreneGPU/day-ahead-power-trader-project'
 param questionsADay int = 20
@@ -37,22 +46,22 @@ resource appIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-3
 
 // The model that answers, and the one that turns text into vectors.
 resource ai 'Microsoft.CognitiveServices/accounts@2024-10-01' = {
-  name: 'ask-ai-${suffix}'
-  location: location
+  name: 'ask-ai-${uniqueString(resourceGroup().id, aiLocation)}'
+  location: aiLocation
   kind: 'AIServices'
   sku: { name: 'S0' }
-  properties: { customSubDomainName: 'ask-ai-${suffix}', disableLocalAuth: true, publicNetworkAccess: 'Enabled' }
+  properties: { customSubDomainName: 'ask-ai-${uniqueString(resourceGroup().id, aiLocation)}', disableLocalAuth: true, publicNetworkAccess: 'Enabled' }
 }
 resource chatModel 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = {
   parent: ai
   name: 'chat'
-  sku: { name: 'GlobalStandard', capacity: 60 } // at most 60,000 tokens a minute
+  sku: { name: modelKind, capacity: modelCapacity }
   properties: { model: { format: 'OpenAI', name: model, version: modelVersion }, versionUpgradeOption: 'OnceCurrentVersionExpired' }
 }
 resource embeddingModel 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = {
   parent: ai
   name: 'embedding'
-  sku: { name: 'GlobalStandard', capacity: 60 }
+  sku: { name: embeddingKind, capacity: embeddingCapacity }
   properties: { model: { format: 'OpenAI', name: 'text-embedding-3-small', version: '1' } }
   dependsOn: [chatModel] // Azure makes one at a time
 }
@@ -128,8 +137,12 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'ASK_QUESTIONS_A_DAY', value: string(questionsADay) }
             { name: 'ASK_QUESTIONS_EACH', value: string(questionsEach) }
             { name: 'ASK_DKK_A_MONTH', value: string(dkkAMonth) }
+            // Dollars per million tokens for gpt-5.4-mini, the most expensive one here, and 10% more for staying in one zone.
+            { name: 'ASK_DOLLARS_INPUT', value: '0.825' }
+            { name: 'ASK_DOLLARS_OUTPUT', value: '4.95' }
             { name: 'ASK_MODEL_URL', value: 'https://${ai.properties.customSubDomainName}.openai.azure.com/openai/v1/' }
             { name: 'ASK_MODEL', value: chatModel.name }
+            { name: 'ASK_MODEL_REASONS', value: startsWith(model, 'gpt-4') ? 'no' : 'yes' }
             { name: 'ASK_EMBEDDING_MODEL', value: embeddingModel.name }
             { name: 'ASK_SEARCH_URL', value: 'https://${search.name}.search.windows.net' }
             { name: 'AZURE_CLIENT_ID', value: appIdentity.properties.clientId }

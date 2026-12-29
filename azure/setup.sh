@@ -18,18 +18,43 @@ for provider in App CognitiveServices Consumption DBforPostgreSQL ManagedIdentit
   az provider register --namespace "Microsoft.$provider" --wait --only-show-errors
 done
 
-# The newest small model this account may use here. Accounts still on the free trial usually have none.
-MODEL=${MODEL:-}
-for name in ${MODEL:-gpt-5.4-mini gpt-5-mini gpt-5.4-nano}; do
-  limit=$(az cognitiveservices usage list -l "$REGION" --query "[?name.value=='OpenAI.GlobalStandard.$name'].limit | [0]" -o tsv)
-  version=$(az cognitiveservices model list -l "$REGION" --query "[?model.name=='$name' && model.format=='OpenAI'].model.version | [-1]" -o tsv)
-  if [[ -n $version && ${limit%.*} -ge 60 ]] 2>/dev/null; then MODEL=$name; break; fi
-  version=
+# A small model that this account may use, from the best to the oldest, in the first region that has one. What each account
+# may use differs a lot: a new pay-as-you-go account has some of the small models, and a free trial usually has none.
+# The names of the limits come from Azure's own list of models. Limits are in thousands of tokens a minute.
+MODEL=${MODEL:-gpt-5.4-mini gpt-5-mini gpt-5.4-nano gpt-5-nano gpt-4.1-mini}
+LEAST=${LEAST:-30}
+seen= found=
+for AI_REGION in ${AI_REGION:-$REGION germanywestcentral francecentral westeurope norwayeast polandcentral eastus2}; do
+  models=$(az cognitiveservices model list -l "$AI_REGION" -o json 2>/dev/null) || continue
+  limits=$(az cognitiveservices usage list -l "$AI_REGION" -o json 2>/dev/null) || continue
+  # Name, version, kind of deployment and limit of every OpenAI model here. "Data zone" keeps the text inside the EU, for
+  # a region in the EU, so it comes last in the list and is chosen first.
+  allowed=$(jq -rn --slurpfile models <(echo "$models") --slurpfile limits <(echo "$limits") '
+    ($limits[0] | map({key: (.name.value | ascii_downcase), value: .limit}) | from_entries) as $limit
+    | [$models[0][].model | select(.format == "OpenAI") | . as $m | .skus[]? | select(.name | IN("Standard", "GlobalStandard", "DataZoneStandard"))
+       | {name: $m.name, version: $m.version, kind: .name, limit: (($limit[.usageName // "OpenAI.\(.name).\($m.name)" | ascii_downcase] // 0) | floor)}]
+    | unique | sort_by(.version, (.kind | {Standard: 0, GlobalStandard: 1, DataZoneStandard: 2}[.])) | .[] | "\(.name) \(.version) \(.kind) \(.limit)"')
+  seen+=$(grep -E '(mini|nano|embedding-3-small) ' <<<"$allowed" | sed "s/^/  $AI_REGION /" || true)$'\n'
+  embedding=$(awk -v least="$LEAST" '$1 == "text-embedding-3-small" && $4 >= least {print $3, $4}' <<<"$allowed" | tail -1)
+  [[ -n $embedding ]] || continue
+  for name in $MODEL; do
+    found=$(awk -v name="$name" -v least="$LEAST" '$1 == name && $4 >= least' <<<"$allowed" | tail -1)
+    [[ -n $found ]] && break 2
+  done
 done
-if [[ -z ${version:-} ]]; then
-  echo "This account cannot use any of the small GPT models in $REGION yet. If it is a free trial, choose Upgrade on the subscription in the portal and run this again."
+if [[ -z $found ]]; then
+  id=$(az account show --query id -o tsv)
+  echo "No small GPT model can be used by this account yet. Nothing has been created."
+  echo "Kind of subscription: $(az rest -u "/subscriptions/$id?api-version=2022-12-01" --query subscriptionPolicies.quotaId -o tsv 2>/dev/null)"
+  echo "AI limits: $(az rest -u "/subscriptions/$id/providers/Microsoft.CognitiveServices/quotaTiers/default?api-version=2026-01-15-preview" --query properties -o json 2>/dev/null | jq -c . || true)"
+  echo "Region, model, version, kind and limit (at least $LEAST is needed, for a chat model and for text-embedding-3-small):"
+  echo "$seen"
+  echo "Send all of this to Claude."
   exit 1
 fi
+read -r MODEL version kind limit <<<"$found"
+read -r embeddingKind embeddingLimit <<<"$embedding"
+smaller() { (($1 < 60)) && echo "$1" || echo 60; }
 
 # Not every region lets a new account make a database.
 if [[ -z ${DATABASE_REGION:-} ]]; then
@@ -38,10 +63,12 @@ if [[ -z ${DATABASE_REGION:-} ]]; then
   done
 fi
 
-echo "Model: $MODEL ($version). Region: $REGION, database in $DATABASE_REGION. This takes about 10 to 15 minutes."
+echo "Model: $MODEL ($version, $kind) in $AI_REGION. App in $REGION, database in $DATABASE_REGION. This takes about 10 to 15 minutes."
 az group create -n "$GROUP" -l "$REGION" -o none
 az deployment group create -g "$GROUP" -n ask -f main.bicep -o none -p \
-  image="$IMAGE" model="$MODEL" modelVersion="$version" databaseLocation="$DATABASE_REGION" email="$EMAIL" budget="$BUDGET" dkkAMonth="$LIMIT" \
+  image="$IMAGE" model="$MODEL" modelVersion="$version" modelKind="$kind" modelCapacity="$(smaller "$limit")" \
+  embeddingKind="$embeddingKind" embeddingCapacity="$(smaller "$embeddingLimit")" aiLocation="$AI_REGION" \
+  databaseLocation="$DATABASE_REGION" email="$EMAIL" budget="$BUDGET" dkkAMonth="$LIMIT" \
   databasePassword="$(openssl rand -hex 24)" readerPassword="$(openssl rand -hex 24)"
 
 result() { az deployment group show -g "$GROUP" -n ask --query "properties.outputs.$1.value" -o tsv; }
