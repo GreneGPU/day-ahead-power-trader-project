@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 from .database import connect
 
-LIMIT = float(os.environ.get("ASK_DKK_A_MONTH", 15))
+LIMIT = float(os.environ.get("ASK_DKK_A_MONTH", 100))
 # Dollars per million tokens, for the most expensive model azure/setup.sh can choose, with 10% more for staying in the EU. Cheaper repeated input is ignored.
 INPUT, OUTPUT = float(os.environ.get("ASK_DOLLARS_INPUT", 0.825)), float(os.environ.get("ASK_DOLLARS_OUTPUT", 4.95))
 EMBEDDING = 0.022

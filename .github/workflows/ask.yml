@@ -81,4 +81,4 @@ jobs:
           subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
       - run: |
           az extension add --name containerapp --yes --only-show-errors
-          az containerapp update -g ask-the-morning-note -n ask --image "$IMAGE:$GITHUB_SHA" --set-env-vars ASK_DKK_A_MONTH=15 -o none
+          az containerapp update -g ask-the-morning-note -n ask --image "$IMAGE:$GITHUB_SHA" --set-env-vars ASK_DKK_A_MONTH=100 -o none

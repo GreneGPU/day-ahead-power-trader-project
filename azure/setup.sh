@@ -7,8 +7,8 @@ cd "$(dirname "$0")"
 GROUP=${GROUP:-ask-the-morning-note}
 REGION=${REGION:-swedencentral}
 IMAGE=${IMAGE:-ghcr.io/grenegpu/ask-the-morning-note:latest}
-BUDGET=${BUDGET:-100}
-LIMIT=${LIMIT:-15} # DKK a month for the model, and then the chat stops. The database costs 150 to 180 on top.
+BUDGET=${BUDGET:-250}
+LIMIT=${LIMIT:-100} # DKK a month for the model, and then the chat stops. The database costs 150 to 180 on top.
 EMAIL=${EMAIL:-$(az account show --query user.name -o tsv)}
 EMAIL=${EMAIL#live.com#} # how the Cloud Shell writes a private Microsoft account
 
