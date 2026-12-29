@@ -8,6 +8,7 @@ from __future__ import annotations
 from functools import lru_cache
 import os
 
+from . import spending
 from .database import connect
 
 INDEX, SIZE = "morning-note", 1536
@@ -37,6 +38,7 @@ def embed(texts: list[str]) -> list[list[float]]:
     from .agent import model_client
 
     answer = model_client().embeddings.create(model=os.environ["ASK_EMBEDDING_MODEL"], input=texts, dimensions=SIZE)
+    spending.add_embedding(answer.usage.prompt_tokens)
     return [item.embedding for item in answer.data]
 
 

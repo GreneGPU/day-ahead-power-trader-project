@@ -6,10 +6,11 @@ from functools import lru_cache
 import json
 import os
 import re
+import time
 from typing import Any, Iterator
 from zoneinfo import ZoneInfo
 
-from openai import APIConnectionError, BadRequestError
+from openai import APIConnectionError, APITimeoutError, BadRequestError, RateLimitError
 
 from . import database, search
 from .backtest import VARIABLES, run_strategy
@@ -18,6 +19,7 @@ from .backtest import VARIABLES, run_strategy
 STEPS, USES = 4, 8  # rounds of tool use before it has to answer, and uses in all
 ONE_RESULT, ALL_RESULTS = 8000, 24_000  # characters
 OUTPUT = 2000  # tokens in each round
+SECONDS, LOOKING = 60, 35  # for a whole question, and the part of it in which it may still look things up
 RULES = """You answer questions from visitors on Jakob Grene's portfolio site about forecasting and trading Danish power prices. \
 The site has a morning note with a price forecast for western Denmark (DK1), paper trading of battery strategies, and pages on oil, ships, reservoirs and blackouts.
 
@@ -59,7 +61,7 @@ def model_client():
         from azure.identity import DefaultAzureCredential, get_bearer_token_provider
 
         key = get_bearer_token_provider(DefaultAzureCredential(), "https://ai.azure.com/.default")
-    return OpenAI(base_url=os.environ["ASK_MODEL_URL"], api_key=key, timeout=60, max_retries=1)
+    return OpenAI(base_url=os.environ["ASK_MODEL_URL"], api_key=key, timeout=30, max_retries=0)  # a retry could cost money that is not counted
 
 
 class Conversation:
@@ -95,20 +97,33 @@ def answer(question: str, earlier: list[dict[str, str]], bill, client=None) -> I
     rules = f"{RULES}\n\nIt is {now:%A %d %B %Y, %H:%M} in Denmark.\n\nTables:\n{database.describe()}"
     # The older models refuse these two settings.
     thinking = {} if os.environ.get("ASK_MODEL_REASONS") == "no" else {"reasoning": {"effort": "low"}, "include": ["reasoning.encrypted_content"]}
-    left, uses = ALL_RESULTS, 0
+    left, uses, began = ALL_RESULTS, 0, time.monotonic()
+    late = {"type": "error", "text": "That took too long, so I stopped it. Try a simpler question."}
     messages: list[Any] = [*earlier, {"role": "user", "content": question}]
     for turn in range(STEPS + 1):
-        done = turn == STEPS or uses >= USES or left <= 0
+        used = time.monotonic() - began
+        if used > SECONDS - 5:
+            yield late
+            return
+        done = turn == STEPS or uses >= USES or left <= 0 or used > LOOKING
         try:
             response = client.responses.create(
                 model=os.environ.get("ASK_MODEL", "gpt-5.4-mini"), instructions=rules, input=messages, tools=TOOLS, tool_choice="none" if done else "auto",
-                max_output_tokens=OUTPUT, store=False, **thinking)
-        except APIConnectionError:  # also when it takes too long
+                max_output_tokens=OUTPUT, store=False, timeout=SECONDS - used, **thinking)
+        except APITimeoutError:
+            bill.unknown = True
+            yield late
+            return
+        except APIConnectionError:
             bill.unknown = True
             raise
+        except RateLimitError:
+            yield {"type": "error", "text": "Too many questions right now. Try again in a minute."}
+            return
         except BadRequestError as error:
             if "content_filter" not in str(error):
                 raise
+            bill.guess(rules, TOOLS, messages)  # it may be charged, but no usage comes back
             yield {"type": "error", "text": "Azure's safety filter stopped that question. Try asking about the forecast, the prices or the strategies."}
             return
         bill.add(response.usage)

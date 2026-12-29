@@ -1,0 +1,58 @@
+# The chat may be used for free on Azure for about 100 hours and 2 million requests a month. The app itself counts what the
+# model costs, but it cannot turn itself off if somebody keeps it awake. This does, and turns it on again the next month.
+name: Keep the chat free to host
+
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+    inputs:
+      try:
+        description: Turn the chat off and on again, to see that it works
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write
+
+concurrency: ask-guard
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HOURS: 90
+      REQUESTS: 1500000
+      APP: /subscriptions/20ca0fe7-6714-4ca1-a181-6905f14b2ebe/resourceGroups/ask-the-morning-note/providers/Microsoft.App/containerApps/ask
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: 2ab1fefb-799d-4eb1-a609-a67d6e398f52
+          tenant-id: 8d34d51f-dcc6-4b62-af54-47f1ee0e85c2
+          subscription-id: 20ca0fe7-6714-4ca1-a181-6905f14b2ebe
+      - env:
+          TRY: ${{ inputs.try }}
+        run: |
+          set -euo pipefail
+          from=$(date -u +%Y-%m-01T00:00:00Z)
+          used() { # metric, aggregation, what to add up
+            az monitor metrics list --resource "$APP" --metric "$1" --aggregation "$2" --interval "$3" --start-time "$from" --end-time "$(date -u +%Y-%m-%dT%H:%M:%SZ)" -o json |
+              jq "[.value[].timeseries[].data[] | .$4 // 0] | add // 0"
+          }
+          # Every quarter of an hour in which the app was awake counts in full, so this is on the high side.
+          hours=$(used Replicas Maximum PT15M maximum | jq '. / 4')
+          requests=$(used Requests Total PT1H total)
+          state=$(az rest -u "$APP?api-version=2024-03-01" --query properties.runningStatus -o tsv)
+          mine=$(az rest -u "$APP?api-version=2024-03-01" --query 'tags."stopped-by-guard"' -o tsv)
+          echo "This month: $hours hours awake (of $HOURS) and $requests requests (of $REQUESTS). The app is $state."
+          turn() { # off or on
+            [[ $1 == off ]] && action=stop tag=yes || action=start tag=no
+            az tag update --resource-id "$APP" --operation merge --tags "stopped-by-guard=$tag" -o none
+            az rest --method post -u "$APP/$action?api-version=2024-03-01" -o none
+            echo "Turned $1."
+          }
+          if [[ $TRY == true ]]; then turn off; sleep 60; turn on; exit; fi
+          if jq -en "$hours > $HOURS or $requests > $REQUESTS" >/dev/null; then
+            [[ $state == Stopped ]] || turn off
+          elif [[ $mine == yes ]]; then turn on; fi

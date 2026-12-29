@@ -34,7 +34,7 @@
     const fail=text=>box.append(make('p',text,'answer failed'));
     try{
       if(!ready)await awake;
-      const response=await fetch(`${ADDRESS}/ask`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question,earlier:earlier.slice(-6)})});
+      const response=await fetch(`${ADDRESS}/ask`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question,earlier:earlier.slice(-6)}),signal:AbortSignal.timeout(100000)});
       if(!response.ok){const {detail}=await response.json();fail(typeof detail==='string'?detail:'That question could not be sent.');return}
       const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();let rest='',answered=false;
       for(;;){

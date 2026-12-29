@@ -89,7 +89,7 @@ The code is research tooling, not financial advice or a production trading syste
 | `database.py`, `schema.sql` | Puts forecasts, prices, notes, orders and paper trading results in Postgres, from the files the site already publishes. Looks for new ones every half hour while in use. |
 | `documents.py`, `search.py` | Splits the pages and morning notes into short texts and finds the right ones for a question. On Azure that is Azure AI Search with words and vectors together, otherwise full text search in Postgres. |
 | `agent.py` | The model gets three tools: search the text, run a read-only SQL query, and test a trading rule with the strategy lab's own engine. It chooses which to use, for at most four rounds, and links to the texts it used. |
-| `app.py`, `spending.py` | The web address, with a limit on questions per visitor and per day, and a stop when the model has cost 200 DKK in a month. |
+| `app.py`, `spending.py` | The web address, with a limit on questions per visitor and per day, and one at a time, and a stop when the model has cost 15 DKK in a month. The database is the big cost, 150 to 180 DKK a month with VAT (prices from December 2026), so the whole stays under 200. `.github/workflows/ask-guard.yml` turns the app off if somebody keeps it awake for longer than Azure gives for free. |
 | `azure/` | The Azure setup as code (Bicep): Azure OpenAI, AI Search, Container Apps and PostgreSQL, with managed identity in place of keys for the model and the search. |
 
 The model writes its own SQL, so what protects the data is the database user it runs as: it can only read the public tables, for five seconds at a time.
