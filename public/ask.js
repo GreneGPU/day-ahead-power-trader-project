@@ -7,10 +7,10 @@
   const wait=ms=>new Promise(done=>setTimeout(done,ms));
 
   // The app sleeps when nobody asks, so it is woken as soon as the page opens.
+  const slow=setTimeout(()=>{$('state').textContent='Waking up. The first answer can take up to a minute.'},3000);
   const awake=(async()=>{
     for(let i=0;i<40;i++){
-      try{if((await (await fetch(`${ADDRESS}/health`)).json()).ready){ready=true;$('state').textContent='';return}}catch{/* still starting */}
-      if(i===1)$('state').textContent='Waking up. The first answer can take half a minute.';
+      try{if((await (await fetch(`${ADDRESS}/health`)).json()).ready){ready=true;clearTimeout(slow);$('state').textContent='';return}}catch{/* still starting */}
       await wait(2000);
     }
     $('state').textContent='The chat is not answering right now. The morning note has the newest forecast.';throw new Error('asleep');
