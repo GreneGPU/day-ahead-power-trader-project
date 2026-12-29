@@ -64,10 +64,11 @@ jobs:
       - run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
         env:
           TOKEN: ${{ github.token }}
+      # A builder of its own, and one plain image without extra records: GitHub refused the first push made with "docker push".
       - run: |
-          docker build -f assistant/Dockerfile -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest" \
-            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" .
-          docker push --all-tags "$IMAGE"
+          docker buildx create --use
+          docker buildx build -f assistant/Dockerfile -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest" --provenance=false --sbom=false \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --push .
       # Until Azure is set up (azure/setup.sh), it stops here.
       - uses: azure/login@v2
         if: vars.AZURE_CLIENT_ID != ''
