@@ -102,7 +102,7 @@ def note_documents(notes: list[dict], misses: list[dict], latest: str) -> list[R
                      f"With a quarter less wind the forecast would be {note['weaker_wind']}, with a quarter more {note['stronger_wind']}."]
         if miss:
             parts = ", ".join(f"{part} {value:+}" for part, value in miss["parts"].items())
-            text += [f"How it went: the forecast was {miss['forecast']} on average and the price {miss['price']}. The average miss per quarter-hour was {miss['miss']} EUR/MWh.",
+            text += [f"How it went: the forecast was {miss['forecast']} on average and the price {miss['price']}. A single quarter-hour was {miss['miss']} EUR/MWh off on average, counting too high and too low alike.",
                      f"Forecast minus price by part of the day: {parts}.",
                      f"With Energinet's own forecast of wind the miss would have been {miss['miss_with_market_wind']}, and with its forecast of wind and sun {miss['miss_with_both']}. "
                      "If that is not much smaller, wind and sun were not the reason."]
