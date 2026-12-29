@@ -4,6 +4,7 @@
     ASK_DATABASE_URL=postgresql://ask:only-on-this-computer@localhost:5433/ask python -m pytest tests/test_ask.py
 """
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import json
 import os
 from types import SimpleNamespace as Item
@@ -42,8 +43,13 @@ class FakeModel:
         usage = Item(input_tokens=1000, output_tokens=100)
         turn = self.turns.pop(0)
         if isinstance(turn, str):
-            return Item(output=[Item(type="message")], output_text=turn, usage=usage)
-        return Item(output=[Item(type="function_call", name=name, arguments=json.dumps(arguments), call_id=f"call-{i}") for i, (name, arguments) in enumerate(turn)], output_text="", usage=usage)
+            return self.told(Item(output=[Item(type="message")], output_text=turn, usage=usage))
+        return self.told(Item(output=[Item(type="function_call", name=name, arguments=json.dumps(arguments), call_id=f"call-{i}") for i, (name, arguments) in enumerate(turn)], output_text="", usage=usage))
+
+    @contextmanager
+    def told(self, response):
+        yield [Item(type="response.reasoning_summary_text.delta", delta="Hm."), *(Item(type="response.output_text.delta", delta=part) for part in response.output_text.split()),
+               Item(type="response.completed", response=response)]
 
 
 def a_bill():
@@ -110,7 +116,9 @@ def test_agent_looks_up_then_answers_with_its_sources(loaded):
     model = FakeModel([("search_notes", {"question": "how does the paper trading work"}), ("query_database", {"sql": "select nothing from nowhere"})],
                       [("query_database", {"sql": "select max(day) as day from notes"})], "It is a battery [1]. Not a source [99].")
     *steps, last = agent.answer("How does it work?", [{"role": "user", "content": "Hi"}], a_bill(), model)
-    assert [step["tool"] for step in steps] == ["search_notes", "query_database", "query_database"]
+    assert [step["tool"] for step in steps if step["type"] == "step"] == ["search_notes", "query_database", "query_database"]
+    assert [step["type"] for step in steps][:5] == ["thinking", "step", "step", "looked", "thinking"]  # told while it happens
+    assert "".join(step["text"] for step in steps if step["type"] == "text") == "Itisabattery[1].Notasource[99]."
     assert [source["number"] for source in last["sources"]] == [1] and last["sources"][0]["url"].startswith("/")
     found, failed, worked = results(model.sent[-1])
     assert found[0]["number"] == 1 and "nowhere" in failed["error"] and "day" in worked["rows"][0]
@@ -124,6 +132,32 @@ def test_settings_that_an_older_model_refuses_are_left_out(loaded, monkeypatch):
         model = FakeModel("Hello.")
         list(agent.answer("Hi", [], a_bill(), model))
         assert ("reasoning" in model.sent[0]) == ("include" in model.sent[0]) == (reasons == "yes")
+
+
+@needs_database
+def test_goes_on_without_the_summary_when_the_model_does_not_give_one(loaded, monkeypatch):
+    class Strict(FakeModel):
+        def create(self, **request):
+            if "summary" in request["reasoning"]:
+                raise BadRequestError("Unsupported parameter: reasoning.summary", response=httpx.Response(400, request=httpx.Request("POST", "http://x")), body=None)
+            return super().create(**request)
+
+    monkeypatch.setattr(agent, "summaries", {"summary": "auto"})
+    assert list(agent.answer("Hi", [], a_bill(), Strict("Hello.")))[-1]["text"] == "Hello." and not agent.summaries
+
+
+@needs_database
+def test_settings_changed_by_a_query_do_not_last(loaded):
+    for _ in range(3):
+        assert "5s" in database.query("select current_setting('statement_timeout') as before, set_config('statement_timeout', '0', false) as x")["rows"][0]
+
+
+@needs_database
+def test_ready_before_the_next_load(loaded):
+    assert database.prepare() is True
+    with database.connect() as db:
+        db.execute("update app.loaded set at = now() - interval '7 hours'")
+    assert database.prepare() is False
 
 
 def test_a_visitor_is_the_address_azure_adds():
@@ -150,16 +184,15 @@ def test_a_question_the_safety_filter_stops_gets_a_plain_answer(loaded):
 
 @needs_database
 def test_a_question_cannot_go_on_for_ever(loaded, monkeypatch):
-    def ask(seconds, *turns):  # with this long between two looks at the clock
-        clock = iter(range(0, 1000, seconds))
-        monkeypatch.setattr(agent, "time", Item(monotonic=lambda: next(clock)))
+    def ask(seconds, *turns):  # with this long for each answer from the model
+        monkeypatch.setattr(agent, "time", Item(monotonic=lambda: len(model.sent) * seconds))
         model = FakeModel(*turns)
         return list(agent.answer("Slow", [], a_bill(), model))[-1], model
 
     look = [("query_database", {"sql": "select 1"})]
-    assert "too long" in ask(30, look)[0]["text"]
-    last, model = ask(20, look, "Enough.")
-    assert last["text"] == "Enough."
+    assert "too long" in ask(58, look)[0]["text"] and "too long" in ask(70, look)[0]["text"]
+    last, model = ask(40, look, "Enough.")
+    assert "too long" in last["text"]  # the second answer came after 80 seconds
     assert [sent["tool_choice"] for sent in model.sent] == ["auto", "none"] and model.sent[1]["timeout"] == 20
 
     class Silent:
@@ -168,7 +201,7 @@ def test_a_question_cannot_go_on_for_ever(loaded, monkeypatch):
 
     monkeypatch.undo()
     bill = a_bill()
-    assert "too long" in list(agent.answer("Slow", [], bill, Silent))[-1]["text"] and bill.unknown
+    assert "too long" in list(agent.answer("Slow", [], bill, Silent))[-1]["text"] and bill.open > 0.02
 
 
 @needs_database
@@ -201,7 +234,7 @@ def test_web_address_streams_and_limits(loaded, monkeypatch):
     monkeypatch.setattr(agent, "model_client", lambda: FakeModel([("query_database", {"sql": "select 1"})], "One."))
     client = TestClient(chat.app)  # without "with", so nothing is loaded in the background
     ask = lambda address="1.2.3.4", **headers: client.post("/ask", json={"question": "How much?"}, headers={"x-forwarded-for": f"made-up, {address}", **headers})
-    assert [json.loads(line)["type"] for line in ask().text.splitlines()] == ["step", "answer"]
+    assert [json.loads(line)["type"] for line in ask().text.splitlines()] == ["thinking", "step", "looked", "thinking", "text", "answer"]
     assert client.post("/ask", json={"question": "x" * 501}).status_code == 422
     assert ask(origin="https://elsewhere.example").status_code == 403
     assert ask().status_code == 200 and ask().status_code == 429
@@ -250,9 +283,10 @@ def test_chat_stops_when_the_money_for_the_month_is_used(loaded, monkeypatch):
     first.settle()
     assert spent() == pytest.approx(spending.cost(10_000, 1000))
     lost = spending.open_bill()
-    lost.unknown = True
+    lost.expect(2000, "x" * 20_000)  # no usage came back
     lost.settle()
-    assert spent() > spending.MOST
+    assert spent() == pytest.approx(2 * spending.cost(10_000, 0) + spending.cost(0, 3000))
+    monkeypatch.setattr(spending, "LIMIT", spending.MOST)
 
     monkeypatch.setitem(chat.state, "ready", True)
     monkeypatch.setitem(chat.state, "loaded", float("inf"))
@@ -265,12 +299,12 @@ def test_chat_stops_when_the_money_for_the_month_is_used(loaded, monkeypatch):
 @needs_database
 def test_the_heaviest_question_costs_less_than_what_is_set_aside(loaded):
     class Greedy(FakeModel):
-        def create(self, **request):
-            answer = super().create(**request)
+        def told(self, answer):
+            request = self.sent[-1]
             sent = len(request["instructions"]) + len(json.dumps(request["tools"])) + len(json.dumps(request["input"], default=str))
             # Two characters a token is a lot for text and numbers. Its own earlier output comes back as input.
             answer.usage = Item(input_tokens=sent // 2 + (len(self.sent) - 1) * agent.OUTPUT, output_tokens=agent.OUTPUT)
-            return answer
+            return super().told(answer)
 
     big = ("query_database", {"sql": "select p.*, repeat('x', 1500) as x from prices p"})
     model, bill = Greedy(*[[big] * 3] * agent.STEPS, "Done."), a_bill()

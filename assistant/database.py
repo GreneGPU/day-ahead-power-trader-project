@@ -4,7 +4,10 @@
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta
+from functools import lru_cache
 import gzip
 import hashlib
 import hmac
@@ -19,6 +22,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import psycopg
 from psycopg import sql
+from psycopg_pool import ConnectionPool
 
 from .documents import page_documents, note_documents, strategy_documents
 
@@ -50,8 +54,28 @@ def read_json(name: str):
     return None if content is None else json.loads(content)
 
 
-def connect(**options) -> psycopg.Connection:
-    return psycopg.connect(os.environ["ASK_DATABASE_URL"], connect_timeout=15, **options)
+@lru_cache(maxsize=2)
+def pool(reader: bool) -> ConnectionPool:
+    """Connections that stay open. A new one takes several trips to the database, and every question needs a few."""
+    options = {"connect_timeout": 15}
+    if reader:
+        options |= {"user": READER, "password": os.environ["ASK_READER_PASSWORD"],
+                    "options": "-c default_transaction_read_only=on -c statement_timeout=5000 -c timezone=Europe/Copenhagen"}
+    return ConnectionPool(os.environ["ASK_DATABASE_URL"], kwargs=options, min_size=1, max_size=5, timeout=20, open=True,
+                          check=ConnectionPool.check_connection, reset=forget if reader else None)
+
+
+def forget(db: psycopg.Connection) -> None:
+    """A query can change the settings of its connection, so they are put back before the next one."""
+    db.execute("reset all")
+    db.execute("select pg_advisory_unlock_all()")
+    db.commit()
+
+
+@contextmanager
+def connect(reader: bool = False):
+    with pool(reader).connection() as db:
+        yield db
 
 
 def create(db: psycopg.Connection) -> None:
@@ -133,23 +157,37 @@ def load_strategies(db: psycopg.Connection) -> None:
 def load_documents(db: psycopg.Connection) -> None:
     rows = page_documents(read)
     latest = db.execute("select max(day) from notes").fetchone()[0]
-    notes = [read_json(f"notes/{day}") for day, in db.execute("select day from notes order by day")]
+    with ThreadPoolExecutor(8) as several:
+        notes = list(several.map(lambda row: read_json(f"notes/{row[0]}"), db.execute("select day from notes order by day").fetchall()))
     rows += note_documents([note for note in notes if note], read_json("notes/misses")["days"], str(latest))
     rows += strategy_documents(json.loads(read("public/strategy-presets.json")), read_json("paper/strategy")["changes"], read_json("paper/summary"))
     upsert(db, "documents", ["id", "title", "url", "day", "body"], rows, ["id"])
     db.execute("delete from documents where not id = any(%s)", [[row[0] for row in rows]])
 
 
-def load() -> None:
+LOCK = "select pg_advisory_xact_lock(20261229)"  # two copies starting together must not load at once
+
+
+def prepare() -> bool:
+    """Make the tables. True when they were filled a short while ago, so questions can be answered before the next load."""
     with connect() as db:
-        db.execute("select pg_advisory_xact_lock(20261229)")  # two copies starting together must not load at once
+        db.execute(LOCK)
         create(db)
+        return bool(db.execute("select 1 from app.loaded where at > now() - interval '6 hours'").fetchone())
+
+
+def load() -> None:
+    prepare()
+    with connect() as db:
+        db.execute(LOCK)
         load_past(db)
         load_days(db)
         load_strategies(db)
         load_documents(db)
+        db.execute("insert into app.loaded values (true, now()) on conflict (once) do update set at = excluded.at")
 
 
+@lru_cache(maxsize=1)  # the tables only change with a new version of the app
 def describe() -> str:
     """The tables in words, for the model."""
     with connect() as db:
@@ -166,12 +204,11 @@ def query(text: str) -> dict:
     """Run one SELECT that a visitor's question led to.
 
     What keeps it safe is the database user, which owns nothing and can only read the public tables. Each query gets its
-    own connection, five seconds, and a limited number of rows of limited length.
+    own transaction, five seconds, and a limited number of rows of limited length.
     """
     text = text.strip().rstrip(";")
-    options = "-c default_transaction_read_only=on -c statement_timeout=5000 -c timezone=Europe/Copenhagen"
     try:
-        with connect(user=READER, password=os.environ["ASK_READER_PASSWORD"], options=options) as db:
+        with connect(reader=True) as db:
             # A prepared statement can only hold one statement.
             rows = db.execute(f"select left(row_to_json(q)::text, {LONGEST_ROW}) from (\n{text}\n) q limit {ROWS + 1}", prepare=True).fetchall()
     except psycopg.Error as error:

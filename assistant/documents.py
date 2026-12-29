@@ -96,7 +96,7 @@ def note_documents(notes: list[dict], misses: list[dict], latest: str) -> list[R
         if note:
             effects = sorted(((name, value) for name, value in note["effects"].items() if value), key=lambda item: -abs(item[1]))
             text += [f"Forecast for {written(day)}: {note['average']} EUR/MWh on average. The day before was {note['today']}.",
-                     "What moves it from the day before, EUR/MWh: " + ", ".join(f"{name} {value:+}" for name, value in effects) + ".",
+                     "What moves it from the day before, EUR/MWh (plus raises the price, so for wind and sun plus means less of it): " + ", ".join(f"{name} {value:+}" for name, value in effects) + ".",
                      f"Wind forecast for Denmark: {note['wind']['tomorrow']} MW, against {note['wind']['today']} the day before and {note['wind']['usual']} on average in the past month.",
                      f"Temperature: {note['heat']['tomorrow']} °C, against {note['heat']['today']} the day before. Gas price: {note['gas']['now']}, against {note['gas']['week_before']} a week before.",
                      f"With a quarter less wind the forecast would be {note['weaker_wind']}, with a quarter more {note['stronger_wind']}."]
