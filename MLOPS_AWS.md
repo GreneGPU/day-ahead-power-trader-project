@@ -47,7 +47,7 @@ Use `sagemaker_jobs/batch_transform.py` for scheduled 15-minute batch forecasts.
 
 ## What is intentionally not included
 
-Kubeflow, Azure ML, Databricks, and Delta Lake are not added. They would duplicate orchestration or introduce a second cloud. Delta Lake becomes useful once the project has large, frequently updated tables and Spark/Databricks users; it is not needed for the current file-based workload.
+Kubeflow, Azure ML, Databricks, and Delta Lake are not added for the model training. They would duplicate orchestration. (Azure is used for something else, the chat in `assistant/`; see the README.) Delta Lake becomes useful once the project has large, frequently updated tables and Spark/Databricks users; it is not needed for the current file-based workload.
 
 ## Production checklist
 

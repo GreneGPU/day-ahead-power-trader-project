@@ -1,0 +1,26 @@
+# The chat and its database on your own computer:
+#   docker compose up --build
+# Without a model the database, the search and the strategy test still work, but there is nobody to write the answers.
+# For answers, set ASK_MODEL_URL (such as https://<name>.openai.azure.com/openai/v1/), ASK_MODEL and ASK_MODEL_KEY first.
+services:
+  database:
+    image: postgres:17-alpine
+    environment: {POSTGRES_USER: ask, POSTGRES_PASSWORD: only-on-this-computer, POSTGRES_DB: ask}
+    ports: ["127.0.0.1:5433:5432"]
+    volumes: [database:/var/lib/postgresql/data]
+    healthcheck: {test: [CMD-SHELL, pg_isready -U ask], interval: 2s, retries: 30}
+  chat:
+    build: {context: ., dockerfile: assistant/Dockerfile}
+    depends_on: {database: {condition: service_healthy}}
+    environment:
+      ASK_DATABASE_URL: postgresql://ask:only-on-this-computer@database/ask
+      ASK_READER_PASSWORD: only-on-this-computer-too
+      ASK_SOURCE: /repo
+      ASK_SITE: ${ASK_SITE:-http://localhost:3000}
+      ASK_MODEL_URL: ${ASK_MODEL_URL:-http://no-model.invalid/}
+      ASK_MODEL_KEY: ${ASK_MODEL_KEY:-none}
+      ASK_MODEL: ${ASK_MODEL:-gpt-5.4-mini}
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: [".:/repo:ro"]
+volumes:
+  database:
