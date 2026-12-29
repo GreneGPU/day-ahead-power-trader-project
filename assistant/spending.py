@@ -12,8 +12,8 @@ from zoneinfo import ZoneInfo
 from .database import connect
 
 LIMIT = float(os.environ.get("ASK_DKK_A_MONTH", 200))
-# Dollars per million tokens, for the most expensive model azure/setup.sh can choose. Cheaper repeated input is ignored.
-INPUT, OUTPUT = float(os.environ.get("ASK_DOLLARS_INPUT", 0.75)), float(os.environ.get("ASK_DOLLARS_OUTPUT", 4.5))
+# Dollars per million tokens, for the most expensive model azure/setup.sh can choose, with 10% more for staying in the EU. Cheaper repeated input is ignored.
+INPUT, OUTPUT = float(os.environ.get("ASK_DOLLARS_INPUT", 0.825)), float(os.environ.get("ASK_DOLLARS_OUTPUT", 4.95))
 DKK = 7.5 * 1.25  # a high exchange rate, and Danish VAT
 MOST = 1.5  # DKK for one question; the limits in agent.py keep it below this, and a test checks that
 

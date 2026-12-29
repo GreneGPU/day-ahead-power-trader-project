@@ -13,9 +13,11 @@ comment on table prices is 'One row per quarter-hour, western Denmark (DK1), EUR
 
 create or replace view days as
 select day, bool_and(live) as live, avg(forecast)::real as forecast, avg(price)::real as price,
-       avg(abs(forecast - price))::real as miss, min(price) as lowest_price, max(price) as highest_price
-from prices group by day;
-comment on view days is 'One row per Danish delivery day, EUR/MWh. forecast and price are the day''s averages. miss is the average distance between forecast and price per quarter-hour.';
+       avg(abs(forecast - price))::real as miss, min(price) as lowest_price, max(price) as highest_price,
+       avg(abs(price_day_before - price))::real as miss_day_before
+from (select now.*, before.price as price_day_before from prices now left join prices before on before.time = now.time - interval '24 hours') both_days
+group by day;
+comment on view days is 'One row per Danish delivery day, EUR/MWh. forecast and price are the day''s averages. miss is the average distance between forecast and price per quarter-hour. miss_day_before is the same distance for the simplest guess, the price at the same time the day before: compare the two only over days that have both.';
 
 create table if not exists notes (
     day date primary key,

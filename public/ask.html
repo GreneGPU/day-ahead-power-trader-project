@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ask the morning note. Jakob Grene</title>
+  <meta name="description" content="Ask about the forecast, the paper trading or the methods. The answers are looked up in the notes, the prices and the results behind this site.">
+  <link rel="canonical" href="https://greneportfolio.vercel.app/ask.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Jakob Grene">
+  <meta property="og:title" content="Ask the morning note">
+  <meta property="og:description" content="Ask about the forecast, the paper trading or the methods. The answers are looked up in the notes, the prices and the results behind this site.">
+  <meta property="og:url" content="https://greneportfolio.vercel.app/ask.html">
+  <meta property="og:image" content="https://greneportfolio.vercel.app/share.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Wind turbines at sea, drawn in text characters">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%231d2327'/%3E%3Cpath d='M5 22l7-7 5 4 10-11' fill='none' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="preload" href="/fonts/Geist-Medium.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/site.css">
+  <script src="/analytics.js" defer></script>
+  <style>
+    .page-head{padding:40px 0 0}.page-head p{margin-top:14px;max-width:68ch;font-size:18px}
+    .chat{max-width:760px;padding-block:28px 52px}
+    #talk{margin:0;padding:0;list-style:none}#talk>li{padding:22px 0;border-top:1px solid var(--line)}
+    #talk h2{font-size:20px;letter-spacing:-.01em;overflow-wrap:anywhere}
+    .answer{margin-top:12px;white-space:pre-line;overflow-wrap:anywhere;color:var(--ink)}.answer sup a{text-decoration:none}
+    .steps{margin:12px 0 0;padding:0;list-style:none;color:var(--muted);font-size:15px}.steps summary{cursor:pointer}.steps li{padding:3px 0}
+    .steps pre{margin:6px 0 8px;padding:10px 12px;overflow:auto;border:1px solid var(--line);border-radius:4px;background:var(--soft);color:var(--text);font:13px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+    .sources{margin:14px 0 0;padding:0;list-style:none;font-size:15px}
+    .ask{display:flex;gap:10px;padding-top:22px;border-top:1px solid var(--line)}.ask input{flex:1}
+    .tries{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.tries button{padding:7px 12px;border:1px solid var(--line);border-radius:4px;background:none;color:var(--text);font:15px/1.4 var(--font);text-align:left;cursor:pointer}.tries button:hover{border-color:var(--muted);color:var(--ink)}
+    .failed{color:var(--sell)}
+  </style>
+</head>
+<body>
+<a class="skip-link" href="#question">Skip to the question</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="/">Jakob Grene</a>
+    <nav class="site-nav" aria-label="Site">
+      <a href="/#lab">Try a strategy</a>
+      <a href="/morning.html">Morning note</a>
+      <a aria-current="page">Ask</a>
+      <a href="/benchmarks.html">Benchmarks</a>
+      <a href="/oil.html">Oil from space</a>
+      <a href="/ships.html">Energy ships</a>
+      <a href="/reservoirs.html">Reservoirs</a>
+      <a href="/blackouts.html">Blackouts</a>
+      <a href="https://github.com/GreneGPU/day-ahead-power-trader-project">Code</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <div class="page-head">
+    <h1>Ask the morning note</h1>
+    <p>Ask about the forecast, the paper trading or how something works. A language model looks it up in my notes, prices and results, and shows you where it looked.</p>
+  </div>
+  <div class="chat">
+    <ol id="talk" class="ph-no-capture" aria-live="polite"></ol>
+    <form class="ask" id="form">
+      <input id="question" class="ph-no-capture" name="question" maxlength="500" autocomplete="off" aria-label="Your question" placeholder="Your question" required>
+      <button class="btn btn-primary" id="send">Ask</button>
+    </form>
+    <div class="tries" id="tries">
+      <button type="button">What do you expect for the newest day, and why?</button>
+      <button type="button">Which day did the forecast miss the most?</button>
+      <button type="button">Which strategy lost the most money this year?</button>
+      <button type="button">What if a battery only traded the cheapest and priciest 5% of the day?</button>
+    </div>
+    <p class="note" id="state" role="status" style="margin-top:16px"></p>
+  </div>
+
+  <details class="more"><summary><b>How it works</b><span>What happens between the question and the answer</span></summary><div class="body">
+    <p>The model gets three tools and chooses which to use. It can search the text on this site and in the morning notes. It can write a query to a database with every forecast, price, order and result since January 2026. And it can test a trading rule with the same code as <a href="/#lab">Try a strategy</a>. It may look several times before it answers.</p>
+    <p style="margin-top:12px">The model runs on Azure OpenAI, the text search is Azure AI Search, and the database is Postgres. The queries are written by the model, so they run as a user that can read those tables and nothing else.</p>
+    <p style="margin-top:12px">It is told to use only numbers it has looked up, but it can still misread them. Open the steps under an answer to check. The morning note itself is made by my own forecast model, not by this one.</p>
+    <p style="margin-top:12px">Your question is sent to Microsoft to be answered. This site does not save it, but don&#8217;t write anything private. There is a limit on questions per day, because each one costs a little.</p>
+  </div></details>
+</main>
+<footer class="site-footer"><div class="wrap"><p>Prices and Energinet&#8217;s forecasts: <a href="https://www.energidataservice.dk/">Energi Data Service</a>. Weather forecasts: <a href="https://open-meteo.com/">Open-Meteo</a>. Research, not financial advice.</p><p><a href="https://github.com/GreneGPU/day-ahead-power-trader-project">Code on GitHub</a></p></div></footer>
+<script src="/ask.js" defer></script>
+</body>
+</html>

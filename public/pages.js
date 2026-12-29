@@ -56,7 +56,7 @@
   // Most visitors never need this data, so it waits until the end of the page is near.
   const near=new IntersectionObserver(entries=>{
     if(!entries.some(entry=>entry.isIntersecting))return;near.disconnect();
-    for(const cell of list.children)pages[cell.dataset.page]().then(found=>show(cell,found)).catch(()=>{cell.querySelector('svg').remove()});
+    for(const cell of list.children)pages[cell.dataset.page]?.().then(found=>show(cell,found)).catch(()=>{cell.querySelector('svg').remove()});
   },{rootMargin:'1200px'});
   near.observe(list);
 })();
