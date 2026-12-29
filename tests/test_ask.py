@@ -1,0 +1,148 @@
+"""The chat. The parts that need its database run when ASK_DATABASE_URL points at an empty Postgres, as on GitHub:
+
+    docker compose up -d database
+    ASK_DATABASE_URL=postgresql://ask:only-on-this-computer@localhost:5433/ask python -m pytest tests/test_ask.py
+"""
+import json
+import os
+from types import SimpleNamespace as Item
+
+import pytest
+
+pytest.importorskip("psycopg")
+pytest.importorskip("openai")
+from fastapi.testclient import TestClient  # noqa: E402
+
+from assistant import agent, app as chat, database, search  # noqa: E402
+from assistant.backtest import run_strategy  # noqa: E402
+from assistant.documents import LONGEST, page_documents  # noqa: E402
+from intraday_power_quant.mcp_server import RateLimit  # noqa: E402
+
+needs_database = pytest.mark.skipif(not os.environ.get("ASK_DATABASE_URL"), reason="no database")
+
+
+@pytest.fixture(scope="module")
+def loaded():
+    os.environ.setdefault("ASK_READER_PASSWORD", "only-in-tests")
+    database.load()
+    database.load()  # loading again must change nothing
+
+
+class FakeModel:
+    """Plays back a list of turns: tool calls as (name, arguments), or a text. Keeps what it was sent."""
+
+    def __init__(self, *turns):
+        self.turns, self.sent, self.responses = list(turns), [], self
+
+    def create(self, **request):
+        self.sent.append({**request, "input": list(request["input"])})
+        turn = self.turns.pop(0)
+        if isinstance(turn, str):
+            return Item(output=[Item(type="message")], output_text=turn)
+        return Item(output=[Item(type="function_call", name=name, arguments=json.dumps(arguments), call_id=f"call-{i}") for i, (name, arguments) in enumerate(turn)], output_text="")
+
+
+def results(request):
+    return [json.loads(item["output"]) for item in request["input"] if isinstance(item, dict) and item.get("type") == "function_call_output"]
+
+
+def test_pages_become_short_texts_with_links():
+    rows = page_documents(database.read)
+    assert len({row[0] for row in rows}) == len(rows) > 40
+    assert all(len(body) < LONGEST * 2 and "{" not in body and url.startswith("/") for _, _, url, _, body in rows)
+    assert any(title == "Morning note: How the paper trading works" and "100 MWh" in body for _, title, _, _, body in rows)
+
+
+def test_strategy_test_gives_the_same_answer_as_the_lab():
+    import api.index as site
+    from intraday_power_quant.custom_strategy import CustomStrategyRequest
+
+    ours = run_strategy(formula="signal = forecast_rank", lower=10, upper=90)
+    lab = site.custom_strategy(CustomStrategyRequest(signal="formula", formula="signal = forecast_rank", lower=10, upper=90, evaluation="full"))
+    assert ours["profit_dkk"] == round(lab["summary"]["total_cashflow"])
+    assert run_strategy(name="Night long, evening short", days=30)["days"] == 30
+    for wrong in ({"name": "nope"}, {"formula": "signal = forecast"}, {"formula": "__import__('os')", "lower": 0, "upper": 1}):
+        with pytest.raises(ValueError):
+            run_strategy(**wrong)
+
+
+@needs_database
+def test_database_holds_what_the_site_shows(loaded):
+    summary = json.loads(database.read("public/data/paper/summary.json"))
+    score = json.loads(database.read("public/data/daily/score.json"))
+    one = lambda text: json.loads(database.query(text)["rows"][0])
+    paper = one("select sum(profit_dkk) as total, count(*) as days from paper_trading")
+    assert paper["total"] == pytest.approx(summary["traded"]["total"], abs=200) and paper["days"] == len(summary["book"])
+    first = score["days"][0]
+    assert one(f"select miss from days where day = '{first['day']}'")["miss"] == pytest.approx(first["miss"], abs=0.01)
+    assert one("select min(extract(hour from time)) as first, max(extract(hour from time)) as last from prices where day = '2026-07-15'") == {"first": 0, "last": 23}
+
+
+@needs_database
+@pytest.mark.parametrize("text", [
+    "delete from prices", "with gone as (delete from prices returning 1) select * from gone", "select 1; drop table prices",
+    "select * from app.usage", "select set_config('role', session_user, true) from app.usage", "select pg_read_file('/etc/passwd')",
+    "select passwd from pg_shadow", "select 1) q; drop table prices; --", "select lo_from_bytea(0, 'x')"])
+def test_questions_cannot_change_or_reach_anything_else(loaded, text):
+    before = database.query("select count(*) from prices")
+    with pytest.raises(ValueError):
+        database.query(text)
+    assert database.query("select count(*) from prices") == before
+
+
+@needs_database
+def test_queries_are_cut_off(loaded):
+    many = database.query("select * from prices")
+    assert len(many["rows"]) == database.ROWS and many["more_rows_left_out"]
+    assert len(database.query("select repeat('x', 100000) as x")["rows"][0]) == database.LONGEST_ROW
+
+
+@needs_database
+def test_agent_looks_up_then_answers_with_its_sources(loaded):
+    model = FakeModel([("search_notes", {"question": "how does the paper trading work"}), ("query_database", {"sql": "select nothing from nowhere"})],
+                      [("query_database", {"sql": "select max(day) as day from notes"})], "It is a battery [1]. Not a source [99].")
+    *steps, last = agent.answer("How does it work?", [{"role": "user", "content": "Hi"}], model)
+    assert [step["tool"] for step in steps] == ["search_notes", "query_database", "query_database"]
+    assert [source["number"] for source in last["sources"]] == [1] and last["sources"][0]["url"].startswith("/")
+    found, failed, worked = results(model.sent[-1])
+    assert found[0]["number"] == 1 and "nowhere" in failed["error"] and "day" in worked["rows"][0]
+    assert "paper_trading(" in model.sent[0]["instructions"] and model.sent[0]["store"] is False
+
+
+@needs_database
+def test_agent_stops_looking_after_some_rounds(loaded):
+    model = FakeModel(*[[("query_database", {"sql": "select 1"})]] * agent.STEPS, "Enough.")
+    assert list(agent.answer("Loop", [], model))[-1]["text"] == "Enough."
+    assert model.sent[-1]["tool_choice"] == "none"
+
+
+@needs_database
+def test_web_address_streams_and_limits(loaded, monkeypatch):
+    monkeypatch.setitem(chat.state, "ready", True)
+    monkeypatch.setitem(chat.state, "loaded", float("inf"))
+    monkeypatch.setattr(chat, "each_visitor", RateLimit(2, 86_400))
+    monkeypatch.setattr(agent, "model_client", lambda: FakeModel([("query_database", {"sql": "select 1"})], "One."))
+    client = TestClient(chat.app)  # without "with", so nothing is loaded in the background
+    ask = lambda address="1.2.3.4", **headers: client.post("/ask", json={"question": "How much?"}, headers={"x-forwarded-for": f"made-up, {address}", **headers})
+    assert [json.loads(line)["type"] for line in ask().text.splitlines()] == ["step", "answer"]
+    assert client.post("/ask", json={"question": "x" * 501}).status_code == 422
+    assert ask(origin="https://elsewhere.example").status_code == 403
+    assert ask().status_code == 200 and ask().status_code == 429
+    monkeypatch.setattr(chat, "A_DAY", 1)
+    assert "today" in ask("5.6.7.8").json()["detail"]
+
+
+@needs_database
+def test_a_failed_answer_is_told_and_hides_the_reason(loaded, monkeypatch):
+    monkeypatch.setitem(chat.state, "ready", True)
+    monkeypatch.setitem(chat.state, "loaded", float("inf"))
+    monkeypatch.setattr(chat, "each_visitor", RateLimit(9, 86_400))
+    monkeypatch.setattr(agent, "model_client", lambda: FakeModel())
+    said = json.loads(TestClient(chat.app).post("/ask", json={"question": "How much?"}).text)
+    assert said["type"] == "error" and "pop" not in said["text"]
+
+
+@needs_database
+def test_search_finds_the_note_and_the_method(loaded):
+    assert "Oil from space" in search.search("How do you measure the oil in the tanks?")[0]["title"]
+    assert any("28 December" in item["title"] for item in search.search("morning note 28 December"))

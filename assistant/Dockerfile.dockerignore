@@ -1,0 +1,8 @@
+**
+!assistant
+!api
+!src/intraday_power_quant
+!deployment_data
+!public/strategy-presets.json
+deployment_data/default_*
+**/__pycache__

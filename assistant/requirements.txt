@@ -1,0 +1,8 @@
+fastapi>=0.117
+uvicorn>=0.35
+pandas>=2.2
+numpy>=1.26
+psycopg[binary]>=3.2
+openai>=2.0,<4
+azure-identity>=1.23
+azure-search-documents>=12.1,<13

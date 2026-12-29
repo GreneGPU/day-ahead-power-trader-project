@@ -1,0 +1,99 @@
+"""The web address of the chat. POST /ask answers with one JSON object per line: the steps first, then the answer."""
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+import json
+import logging
+import os
+import threading
+import time
+from typing import Iterator, Literal
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+
+from intraday_power_quant.mcp_server import RateLimit
+
+from . import agent, database, search
+
+log = logging.getLogger("uvicorn.error")
+SITE = os.environ.get("ASK_SITE", "https://greneportfolio.vercel.app")
+A_DAY, EACH = int(os.environ.get("ASK_QUESTIONS_A_DAY", 100)), int(os.environ.get("ASK_QUESTIONS_EACH", 15))
+FRESH = 1800  # seconds between looking for a new note
+each_visitor, loading, state = RateLimit(EACH, 86_400), threading.Lock(), {"loaded": 0.0, "ready": False}
+
+
+def refresh() -> None:
+    """Load what is new since last time. If that fails, the chat goes on with what it has."""
+    if not loading.acquire(blocking=False):
+        return
+    try:
+        database.load()
+        log.info("Loaded. New text for the search: %s", search.update_index())
+        state.update(loaded=time.monotonic(), ready=True)
+    except Exception:
+        log.exception("Could not load the newest data")
+        state["loaded"] = time.monotonic() - FRESH + 60  # try again in a minute
+    finally:
+        loading.release()
+
+
+def refresh_if_old() -> None:
+    if not state["loaded"] or time.monotonic() - state["loaded"] > FRESH:
+        threading.Thread(target=refresh, daemon=True).start()
+
+
+@asynccontextmanager
+async def start(_: FastAPI):
+    refresh_if_old()
+    yield
+
+
+app = FastAPI(title="Ask the morning note", docs_url=None, redoc_url=None, openapi_url=None, lifespan=start)
+app.add_middleware(CORSMiddleware, allow_origins=[SITE], allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
+
+
+class Message(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class Question(BaseModel):
+    question: str = Field(min_length=2, max_length=500)
+    earlier: list[Message] = Field(default_factory=list, max_length=6)
+
+
+@app.get("/health")
+def health() -> dict:
+    refresh_if_old()
+    return {"ready": state["ready"]}
+
+
+def visitor(request: Request) -> str:
+    # Azure adds the caller's address last. Anything before it was sent by the caller and can be made up.
+    return request.headers.get("x-forwarded-for", "").split(",")[-1].strip() or (request.client.host if request.client else "")
+
+
+@app.post("/ask")
+def ask(body: Question, request: Request) -> StreamingResponse:
+    if request.headers.get("origin", SITE) != SITE:
+        raise HTTPException(403, "Ask from the site.")
+    if not state["ready"]:
+        raise HTTPException(503, "Still starting. Try again in a moment.")
+    if not each_visitor.allow(visitor(request)):
+        raise HTTPException(429, f"That was {EACH} questions, which is the most for one day. Come back tomorrow.")
+    if not database.count_question(A_DAY):
+        raise HTTPException(429, "The chat has answered as many questions as it can today. Come back tomorrow.")
+    refresh_if_old()
+
+    def lines() -> Iterator[str]:
+        try:
+            for event in agent.answer(body.question, [message.model_dump() for message in body.earlier]):
+                yield json.dumps(event, ensure_ascii=False) + "\n"
+        except Exception:
+            log.exception("No answer")
+            yield json.dumps({"type": "error", "text": "Something went wrong, so there is no answer this time. Try again in a moment."}) + "\n"
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})

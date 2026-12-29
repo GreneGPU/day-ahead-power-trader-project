@@ -80,6 +80,28 @@ This repo turns the thesis notebook into a maintainable project:
 
 The code is research tooling, not financial advice or a production trading system. The current data is day-ahead price data, so execution-cost/slippage checks are proxy stress tests rather than true intraday order-book simulations.
 
+## Ask the morning note (chat)
+
+`assistant/` is a chat that answers questions from the project's own notes, prices and results. It runs as its own Docker container, apart from the site on Vercel.
+
+| Part | What it does |
+|---|---|
+| `database.py`, `schema.sql` | Puts forecasts, prices, notes, orders and paper trading results in Postgres, from the files the site already publishes. Looks for new ones every half hour while in use. |
+| `documents.py`, `search.py` | Splits the pages and morning notes into short texts and finds the right ones for a question. On Azure that is Azure AI Search with words and vectors together, otherwise full text search in Postgres. |
+| `agent.py` | The model gets three tools: search the text, run a read-only SQL query, and test a trading rule with the strategy lab's own engine. It chooses which to use, for at most six rounds, and links to the texts it used. |
+| `app.py` | The web address, with a limit per visitor and per day. |
+| `azure/` | The Azure setup as code (Bicep): Azure OpenAI, AI Search, Container Apps and PostgreSQL, with managed identity in place of keys for the model and the search. |
+
+The model writes its own SQL, so what protects the data is the database user it runs as: it can only read the public tables, for five seconds at a time.
+
+Run it on your own computer, with the database, at http://localhost:8000:
+
+```bash
+docker compose up --build
+```
+
+Without a model it loads the data but cannot write answers; `compose.yaml` says which settings to give. To set it up on Azure, see `azure/setup.sh`. `.github/workflows/ask.yml` tests it against a real Postgres, builds the image, and puts new versions from `main` on Azure once the three `AZURE_...` repository variables are set.
+
 ## Project Structure
 
 ```text
