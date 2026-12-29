@@ -22,6 +22,10 @@ permissions:
 
 env:
   IMAGE: ghcr.io/grenegpu/ask-the-morning-note
+  # Which account the new version goes to. These are names, not keys: Azure lets in only this workflow on the main branch.
+  AZURE_CLIENT_ID: 2ab1fefb-799d-4eb1-a609-a67d6e398f52
+  AZURE_TENANT_ID: 8d34d51f-dcc6-4b62-af54-47f1ee0e85c2
+  AZURE_SUBSCRIPTION_ID: 20ca0fe7-6714-4ca1-a181-6905f14b2ebe
 
 jobs:
   test:
@@ -70,14 +74,11 @@ jobs:
           docker buildx create --use
           docker buildx build -f assistant/Dockerfile -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest" --provenance=false --sbom=false \
             --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --push .
-      # Until Azure is set up (azure/setup.sh), it stops here.
       - uses: azure/login@v2
-        if: vars.AZURE_CLIENT_ID != ''
         with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      - if: vars.AZURE_CLIENT_ID != ''
-        run: |
+          client-id: ${{ env.AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.AZURE_TENANT_ID }}
+          subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
+      - run: |
           az extension add --name containerapp --yes --only-show-errors
           az containerapp update -g ask-the-morning-note -n ask --image "$IMAGE:$GITHUB_SHA" -o none
