@@ -17,6 +17,7 @@
 
 /* Try it */
 .lab-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px 32px;align-items:end;padding-top:40px}
+.lab-as{display:grid;gap:8px;justify-items:start}.as-reserve{display:flex;align-items:center;gap:9px;margin:0;color:var(--text);font-size:16px;font-weight:400;cursor:pointer}.as-reserve input{flex:none}.as-reserve[hidden]{display:none}
 .lab-head p{margin-top:10px;max-width:62ch}
 .workbench{display:grid;grid-template-columns:272px minmax(0,1fr);gap:44px;margin-top:30px}
 .rules-list{display:grid;align-content:start}

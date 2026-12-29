@@ -10,7 +10,7 @@ from intraday_power_quant.custom_strategy import CustomStrategyRequest, prepare_
 from intraday_power_quant.formulas import DAILY_FORECAST_VARIABLES
 from intraday_power_quant.lab_presets import load_presets, preset_request
 
-VARIABLES = sorted(DAILY_FORECAST_VARIABLES | {"forecast", "wind", "solar", "demand"})
+VARIABLES = sorted((DAILY_FORECAST_VARIABLES - {"best_plan_reserves"}) | {"forecast", "wind", "solar", "demand"})
 
 
 @lru_cache(maxsize=1)

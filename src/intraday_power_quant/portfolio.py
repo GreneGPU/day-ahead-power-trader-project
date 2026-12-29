@@ -151,6 +151,6 @@ def book_period_summary(book: pd.DataFrame) -> dict[str, float | int | str | Non
         "days": int(days), "rows": len(book), "total_cashflow": total, "pnl_per_day": total / max(days, 1),
         "standalone_cashflow": float(book["Standalone_Cashflow"].sum()),
         "max_drawdown": float((cumulative.cummax().clip(lower=0) - cumulative).max()) if len(book) else 0.0,
-        "win_rate": float((book.loc[active, "Cashflow"] > 0).mean()) if active.any() else None,
+        "win_rate": float(((book["Cashflow"] - book.get("Reserve_Pay", 0.0))[active] > 0).mean()) if active.any() else None,
         "capped_intervals": int(book.attrs.get("capped", 0)), "risk_off_intervals": int(book.attrs.get("risk_off", 0)),
     }

@@ -27,6 +27,7 @@
     .status{display:flex;flex-wrap:wrap;gap:0 12px;margin-top:22px;padding:12px 16px;background:var(--soft);font-size:16px}
     .status.ok{display:none}.status strong{color:var(--ink)}.status.bad strong{color:var(--sell)}
     .board{display:grid;grid-template-columns:330px minmax(0,1fr);gap:52px;margin-block:34px 64px}
+    .trade-as{display:grid;gap:8px;justify-items:start}.as-reserve{display:flex;align-items:center;gap:9px;margin:0;color:var(--text);font-size:16px;font-weight:400;cursor:pointer}.as-reserve input{flex:none}.as-reserve[hidden]{display:none}
     .board h2{font-size:22px}
     .ranking{display:grid;margin-top:12px}
     .rank-row{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:4px 6px;padding:10px 10px 11px;border:0;border-left:3px solid var(--line);background:none;color:var(--ink);font:16px/1.35 var(--font);text-align:left;cursor:pointer}
@@ -88,7 +89,8 @@
 <main class="wrap" id="benchmarks">
   <div class="page-head">
     <div><h1>Which strategy does best?</h1><p id="pageLede"></p></div>
-    <div class="switch" role="group" aria-label="Trade as"><button type="button" data-trading-setup="prop" aria-pressed="false">Trader</button><button type="button" data-trading-setup="battery" aria-pressed="true">Battery owner</button></div>
+    <div class="trade-as"><div class="switch" role="group" aria-label="Trade as"><button type="button" data-trading-setup="battery" aria-pressed="true">Battery owner</button><button type="button" data-trading-setup="prop" aria-pressed="false">Trader</button></div>
+      <label class="as-reserve" id="reserveRow" for="reserves"><input type="checkbox" id="reserves" checked> Also stand in as a reserve</label></div>
   </div>
   <div class="status" id="calculationState" role="status" aria-live="polite"><strong id="statusText">Loading results…</strong><span id="statusDetail"></span><span id="calculationElapsed"></span></div>
 
@@ -102,14 +104,16 @@
       <h2 id="bestStrategy">…</h2>
       <div class="figures">
         <div><span>Profit</span><strong id="bestCashflow">—</strong></div>
+        <div id="bestReserveItem" hidden><span>Of it as a reserve</span><strong id="bestReserve">—</strong></div>
         <div><span>Largest drop</span><strong id="bestDrawdown">—</strong></div>
         <div><span>Place</span><strong id="bestStrategyNote">—</strong></div>
       </div>
       <p class="chart-title">Price and forecast, DKK/MWh</p>
       <canvas id="priceChart" role="img" aria-label="Actual price and forecast, with buying and selling periods in a strip underneath"></canvas>
-      <div class="legend"><span style="--c:#f3f3ef">Price</span><span style="--c:#7aa7e8" id="forecastLegend">Forecast</span><span class="box" style="--c:rgba(122,167,232,.35)" id="rangeLegend" hidden>Likely range</span><span class="box" style="--c:#5fbf88" id="buyLegend">Buying</span><span class="box" style="--c:#ee7d86" id="sellLegend">Selling</span></div>
+      <div class="legend"><span style="--c:#f3f3ef">Price</span><span style="--c:#7aa7e8" id="forecastLegend">Forecast</span><span class="box" style="--c:rgba(122,167,232,.35)" id="rangeLegend" hidden>Likely range</span><span class="box" style="--c:#5fbf88" id="buyLegend">Buying</span><span class="box" style="--c:#ee7d86" id="sellLegend">Selling</span><span class="box" style="--c:#b79be0" data-reserve-key hidden>Ready, frequency reserve</span><span class="box" style="--c:#4fc0b0" data-reserve-key hidden>Ready, manual reserve</span></div>
       <p class="chart-title">Profit over time, DKK</p>
       <canvas id="cashflowChart" role="img" aria-label="Cumulative profit of the selected strategy"></canvas>
+      <p class="note" id="reserveNote" style="margin-top:12px" hidden>The lowest strip shows when the battery stands ready to help balance the grid, in whole blocks of four hours where the trades leave enough power and energy free. The trades stay the same, except in “Best plan plus reserves”, which plans them together with the reserves. The pay uses the reserve prices that were set, as if every bid had been accepted and the reserve never called, so it would be lower in reality.</p>
     </section>
   </div>
 
@@ -160,7 +164,7 @@
 
   <details class="more"><summary><b>Full comparison table</b><span>Every strategy with costs, risk and hindsight results</span></summary><div class="body">
     <p class="note">Rows marked “fixed rule” are the ready-made rules from the front page. Their settings were never tuned.</p>
-    <div class="table-wrap"><table><thead><tr><th>#</th><th>Strategy</th><th class="num">Profit in test</th><th class="num">When tuned</th><th class="num" title="Profit per day in the test as a share of profit per day when tuned">Kept in test</th><th class="num">Best in hindsight</th><th class="num">Missed</th><th class="num" id="noCostTableHeader">No-fee potential</th><th class="num">Costs</th><th class="num" id="secondaryMetricHeader">Degradation</th><th class="num">Largest drop</th><th class="num">Profit minus drop</th><th class="num" id="dailySharpeHeader">Daily Sharpe</th><th class="num">Active</th><th class="num" id="buyActionHeader">Charge</th><th class="num" id="sellActionHeader">Discharge</th></tr></thead><tbody id="strategyRows"></tbody></table></div>
+    <div class="table-wrap"><table><thead><tr><th>#</th><th>Strategy</th><th class="num">Profit in test</th><th class="num" id="reserveHeader" hidden>Of it as a reserve</th><th class="num">When tuned</th><th class="num" title="Profit per day in the test as a share of profit per day when tuned">Kept in test</th><th class="num">Best in hindsight</th><th class="num">Missed</th><th class="num" id="noCostTableHeader">No-fee potential</th><th class="num">Costs</th><th class="num" id="secondaryMetricHeader">Degradation</th><th class="num">Largest drop</th><th class="num">Profit minus drop</th><th class="num" id="dailySharpeHeader">Daily Sharpe</th><th class="num">Active</th><th class="num" id="buyActionHeader">Charge</th><th class="num" id="sellActionHeader">Discharge</th></tr></thead><tbody id="strategyRows"></tbody></table></div>
   </div></details>
 
   <details class="more"><summary><b>How each strategy works</b><span id="strategyGuideIntro"></span></summary><div class="body"><div class="strategy-guide" id="strategyGuide"></div></div></details>
@@ -250,6 +254,8 @@ function rememberSetup(setup){
   try{localStorage.setItem('power-trader-setup',setup);}catch{}
   const url=new URL(location.href);url.searchParams.set('setup',setup);history.replaceState(null,'',url);
 }
+const reserveOn=()=>state.tradingSetup==='battery'&&$('#reserves').checked, savedKey=setup=>setup==='battery'&&$('#reserves').checked?'battery_reserves':setup;
+const reserveColors={fcr:'#b79be0',mfrr:'#4fc0b0'};
 const state = { results:null, comparison:null, tradingSetup:initialSetup(), dirty:false, savedComparisons:new Map(), requestCache:new Map() };
 const dkk = new Intl.NumberFormat('en-GB',{maximumFractionDigits:0});
 const colors = { actual:'#f3f3ef', forecast:'#7aa7e8', imbalance:'#dda04f', charge:'#5fbf88', discharge:'#ee7d86', grid:'#2a2d33', muted:'#9fa0a3', green:'#5fbf88', red:'#ee7d86' };
@@ -343,12 +349,13 @@ function metricForForecast(metrics,forecast){ return metrics.find(row=>row.Model
 
 function comparisonRequest(){
   const days=selectedDays(); const roundTrip=Number($('#roundTrip').value)/100; const oneWayEfficiency=Math.sqrt(roundTrip); const dailyLoss=Number($('#dailyLossLimit').value);
-  return {forecast_col:$('#forecast').value,strategy:null,days,optimize:$('#mode').value==='optimized',test_days:10,trading_setup:state.tradingSetup,battery:{capacity_mwh:Number($('#capacity').value),power_mw:Number($('#power').value),initial_soc_mwh:0,charge_efficiency:oneWayEfficiency,discharge_efficiency:oneWayEfficiency,charge_fee_per_mwh:Number($('#chargeFee').value),discharge_fee_per_mwh:Number($('#dischargeFee').value)},prop:{initial_capital_dkk:Number($('#startingCapital').value),position_size_mwh:Number($('#positionSize').value),transaction_cost_dkk_per_mwh:Number($('#transactionCost').value),max_daily_loss_dkk:dailyLoss>0?dailyLoss:null}};
+  return {forecast_col:$('#forecast').value,strategy:null,days,optimize:$('#mode').value==='optimized',test_days:10,trading_setup:state.tradingSetup,reserves:reserveOn(),battery:{capacity_mwh:Number($('#capacity').value),power_mw:Number($('#power').value),initial_soc_mwh:0,charge_efficiency:oneWayEfficiency,discharge_efficiency:oneWayEfficiency,charge_fee_per_mwh:Number($('#chargeFee').value),discharge_fee_per_mwh:Number($('#dischargeFee').value)},prop:{initial_capital_dkk:Number($('#startingCapital').value),position_size_mwh:Number($('#positionSize').value),transaction_cost_dkk_per_mwh:Number($('#transactionCost').value),max_daily_loss_dkk:dailyLoss>0?dailyLoss:null}};
 }
 
 function controlsMatchComparison(data){
   const request=comparisonRequest(),same=(left,right)=>Math.abs(Number(left)-Number(right))<1e-8;
   if(request.forecast_col!==data.forecast_col||request.optimize!==(data.evaluation.mode==='out_of_sample_optimization')||request.days!==(data.request?.days??null))return false;
+  if(request.reserves!==Boolean(data.request?.reserves))return false;
   if(isDirectional())return same(request.prop.initial_capital_dkk,data.prop.initial_capital_dkk)&&same(request.prop.position_size_mwh,data.prop.position_size_mwh)&&same(request.prop.transaction_cost_dkk_per_mwh,data.prop.transaction_cost_dkk_per_mwh)&&request.prop.max_daily_loss_dkk==data.prop.max_daily_loss_dkk;
   return same(request.battery.capacity_mwh,data.battery.capacity_mwh)&&same(request.battery.power_mw,data.battery.power_mw)&&same(request.battery.charge_efficiency,data.battery.charge_efficiency)&&same(request.battery.discharge_efficiency,data.battery.discharge_efficiency)&&same(request.battery.charge_fee_per_mwh,data.battery.charge_fee_per_mwh)&&same(request.battery.discharge_fee_per_mwh,data.battery.discharge_fee_per_mwh);
 }
@@ -363,6 +370,7 @@ function updateSetupUI(){
   const visibleSetup=isDirectional()?'prop':'battery';
   document.querySelectorAll('[data-trading-setup]').forEach(button=>{const active=button.dataset.tradingSetup===visibleSetup;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active))});
   document.querySelectorAll('[data-setup-control]').forEach(control=>{control.hidden=!control.dataset.setupControl.split(' ').includes(state.tradingSetup)});
+  $('#reserveRow').hidden=state.tradingSetup!=='battery';
   $('#batteryNote').hidden=state.tradingSetup!=='battery'; $('#propNote').hidden=!isProp(); $('#imbalanceChartCard').hidden=!isProp(); $('#forecastLegend').hidden=false;
   $('#pageLede').textContent=isProp()?'Each strategy buys and sells 10 MWh at a time, using the same price forecast. Settings are chosen on earlier days, then tested on 20 later days.':'Each strategy runs the same battery (100 MWh, 25 MW) with the same price forecast. Settings are chosen on earlier days, then tested on 20 later days.';
   $('#whyDifferent').textContent=`The front page tests the same fixed rules over 30 days, so its profits differ from these 20 days.`;
@@ -379,13 +387,13 @@ function updateSetupUI(){
 function drawLineChart(canvas,rows,series){
   const ctx=canvas.getContext('2d'); const rect=canvas.getBoundingClientRect(); const scale=devicePixelRatio||1;
   canvas.width=Math.round(rect.width*scale); canvas.height=Math.round(rect.height*scale); ctx.scale(scale,scale);
-  const width=rect.width,height=rect.height,margin={l:66,r:16,t:18,b:38};
+  const width=rect.width,height=rect.height,margin={l:74,r:16,t:18,b:38};
   const values=[]; rows.forEach(row=>series.forEach(s=>{const v=Number(row[s.key]);if(Number.isFinite(v))values.push(v)}));
   ctx.clearRect(0,0,width,height); if(!rows.length||!values.length)return;
   // Round axis values: a 1/2/2.5/5 step that gives about five gridlines.
   let min=Math.min(...values),max=Math.max(...values); const rough=Math.max(max-min,1)/4,power=10**Math.floor(Math.log10(rough)),step=[1,2,2.5,5,10].map(m=>m*power).find(value=>value>=rough);
   min=Math.floor(min/step)*step;max=Math.ceil(max/step)*step;
-  const ribbons=series.filter(s=>s.type==='ribbon'); if(ribbons.length)margin.b+=26;
+  const ribbons=series.filter(s=>s.type==='ribbon'); if(ribbons.length)margin.b+=26; const readyStrip=series.some(s=>s.type==='reserve'); if(readyStrip)margin.b+=14;
   const innerW=width-margin.l-margin.r,innerH=height-margin.t-margin.b;
   const x=i=>margin.l+(rows.length===1?0:i/(rows.length-1))*innerW; const y=v=>margin.t+(1-(v-min)/(max-min))*innerH;
   ctx.font='13px "Segoe UI",-apple-system,Arial,sans-serif'; ctx.fillStyle=colors.muted; ctx.textAlign='right'; ctx.textBaseline='middle';
@@ -395,6 +403,11 @@ function drawLineChart(canvas,rows,series){
   ctx.lineJoin='round';
   series.forEach(s=>{
     // Positions as a strip under the prices: buys above its midline, sells below. Readable with hundreds of trades.
+    if(s.type==='reserve'){
+      const unit=innerW/Math.max(1,rows.length-1);
+      rows.forEach((row,i)=>{if(reserveColors[row.Reserve]){ctx.fillStyle=reserveColors[row.Reserve];ctx.fillRect(x(i)-unit/2,height-margin.b+27,Math.max(1,unit+.3),8)}});
+      return;
+    }
     if(s.type==='ribbon'){
       const mid=height-margin.b+15,unit=innerW/Math.max(1,rows.length-1);ctx.fillStyle=s.color;
       rows.forEach((row,i)=>{if(row.Action===s.action)ctx.fillRect(x(i)-unit/2,s.up?mid-8:mid+1,Math.max(1,unit+.3),7)});
@@ -428,6 +441,7 @@ function renderPrice(){
   const priceSeries=[{key:'Actual_Price',color:colors.actual,width:1.6},{key:'Forecast_Price',color:colors.forecast,width:1.8}];
   const buy=isProp()?colors.green:colors.charge,sell=isProp()?colors.red:colors.discharge;
   priceSeries.push({type:'ribbon',action:names.buy,up:true,color:buy},{type:'ribbon',action:names.sell,up:false,color:sell});
+  if(state.comparison?.request?.reserves)priceSeries.push({type:'reserve'});
   // The likely range belongs to the main forecast, so it is left out when another one is chosen.
   const range=state.comparison?.forecast_col==='Prediction'?state.range:null;
   if(range){rows.forEach(row=>{const at=range.byTime.get(new Date(row.HourUTC).getTime());if(at!=null){row.Range_Low=range.low[at];row.Range_High=range.high[at]}});priceSeries.unshift({type:'band',key:'Range_Low',high:'Range_High',color:'rgba(122,167,232,.24)'},{type:'band-top',key:'Range_High'})}
@@ -472,7 +486,7 @@ function renderTradeLog(){
 
 function downloadTradeLog(){
   const trades=selectedTrades(); if(!trades.length)return;
-  const columns=isProp()?['HourUTC','Action','Settlement_Basis','Actual_Price','Forecast_Price','Imbalance_Price_DKK','Imbalance_Spread_DKK','Dominating_Direction','Position','Position_MWh','Position_After_Settlement','EOD_Imbalance_Settlement','Price_Change_DKK','Gross_Cashflow','Transaction_Cost','Cashflow','Cumulative_Cashflow','Equity_DKK']:isImbalance()?['HourUTC','Action','Actual_Price','Forecast_Price','Imbalance_Price_DKK','Imbalance_Spread_DKK','Dominating_Direction','Position','Position_MWh','Gross_Cashflow','Transaction_Cost','Cashflow','Cumulative_Cashflow','Equity_DKK']:['HourUTC','Action','Actual_Price','Forecast_Price','Dispatch_MW','State_Of_Charge_MWh','Cashflow','Cumulative_Cashflow'];
+  const columns=isProp()?['HourUTC','Action','Settlement_Basis','Actual_Price','Forecast_Price','Imbalance_Price_DKK','Imbalance_Spread_DKK','Dominating_Direction','Position','Position_MWh','Position_After_Settlement','EOD_Imbalance_Settlement','Price_Change_DKK','Gross_Cashflow','Transaction_Cost','Cashflow','Cumulative_Cashflow','Equity_DKK']:isImbalance()?['HourUTC','Action','Actual_Price','Forecast_Price','Imbalance_Price_DKK','Imbalance_Spread_DKK','Dominating_Direction','Position','Position_MWh','Gross_Cashflow','Transaction_Cost','Cashflow','Cumulative_Cashflow','Equity_DKK']:['HourUTC','Action','Actual_Price','Forecast_Price','Dispatch_MW','State_Of_Charge_MWh',...(state.comparison.request?.reserves?['Reserve','Reserve_Pay']:[]),'Cashflow','Cumulative_Cashflow'];
   const csv=[columns.join(','),...trades.map(row=>columns.map(column=>`"${String(row[column]??'').replaceAll('"','""')}"`).join(','))].join('\n');
   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})); const link=document.createElement('a');
   link.href=url; link.download=`${state.comparison.selected_strategy.toLowerCase().replaceAll(' ','-')}-trade-log.csv`; link.click(); URL.revokeObjectURL(url);
@@ -489,6 +503,7 @@ function renderComparison(){
   const data=state.comparison,rows=data.strategies; syncStrategySelector(data);
   const selectedIndex=rows.findIndex(row=>row.Strategy===data.selected_strategy),selected=rows[selectedIndex];
   $('#bestStrategy').textContent=plain(selected.Strategy); $('#bestCashflow').textContent=cash(selected.Cashflow); $('#bestDrawdown').textContent=cash(selected.Max_Drawdown);
+  const ready=Boolean(data.request?.reserves); $('#bestReserveItem').hidden=$('#reserveNote').hidden=$('#reserveHeader').hidden=!ready; document.querySelectorAll('[data-reserve-key]').forEach(key=>{key.hidden=!ready}); $('#bestReserve').textContent=cash(selected.Reserve_Pay);
   $('#bestStrategyNote').textContent=`Number ${selectedIndex+1} of ${rows.length}`; $('#trainCashflow').textContent=cash(selected.Train_Cashflow);$('#trainCashflowNote').textContent=isLab(selected)?'a fixed rule, never tuned':selected.OOS_Kept_Pct==null?(selected.Train_Cashflow==null?'not tuned':'no profit when tuned'):`${fmt(selected.OOS_Kept_Pct,0)}% of it kept per day in the test`; $('#testPotentialCashflow').textContent=cash(selected.Test_Potential_Cashflow); $('#noFeePotentialCashflow').textContent=cash(selected.No_Fee_Potential_Cashflow); $('#oracleCashflow').textContent=cash(data.perfect_foresight_benchmark?.Cashflow); $('#activeIntervals').textContent=fmt(selected.Active_Intervals,0); $('#riskScore').textContent=cash(selected.Risk_Adjusted_Score);
   $('#dailySharpe').textContent=fmt(selected.Daily_Sharpe,2); $('#dailySharpeLabel').textContent=`${data.evaluation.daily_observations}-day daily Sharpe`; $('#dailySharpeHeader').textContent=`${data.evaluation.daily_observations}-day Sharpe`; $('#sharpeNote').textContent=`${data.evaluation.daily_observations} complete daily observations, annualized`; $('#modeledFees').textContent=cash(selected.Fee_Cost); $('#strategyDescription').textContent=describe(selected); $('#strategySettings').textContent=plain(selected.Settings); $('#testPotentialSettings').textContent=plain(selected.Test_Potential_Settings)||(isLab(selected)?'none tried, this is a fixed rule':'not calculated'); $('#noFeePotentialSettings').textContent=plain(selected.No_Fee_Potential_Settings)||'not calculated'; $('#cashSubtitle').textContent=`${selected.Strategy}, ${data.dataset.selected_rows.toLocaleString('en-GB')} ${data.evaluation.mode==='out_of_sample_optimization'?'unseen test':'evaluation'} intervals, ${isProp()?'daily close with imbalance fallback':'physical battery cashflow'}`;
   if(isDirectional()){$('#capitalMetricLabel').textContent='Ending equity';$('#capitalMetricValue').textContent=cash(selected.Ending_Equity_DKK);$('#capitalMetricNote').textContent=`Started with ${cash(data.prop.initial_capital_dkk)}`;$('#setupMetricLabel').textContent='Return on capital';$('#setupMetricValue').textContent=pct(selected.Return_Pct);$('#setupMetricNote').textContent=`${fmt(data.prop.position_size_mwh,1)} MWh directional position`;$('#costMetricLabel').textContent='Trading costs';$('#costMetricNote').textContent='on every change in position';$('#oracleNote').textContent='the most anyone could have made';$('#activeIntervalsNote').textContent='15-minute steps with a position';}
@@ -496,11 +511,11 @@ function renderComparison(){
   const evaluation=data.evaluation;
   if(evaluation.mode==='out_of_sample_optimization'){
     const blocks=data.strategies.find(row=>row.Walk_Forward_Blocks?.length)?.Walk_Forward_Blocks||[],testStart=new Date(evaluation.test_start).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}),testEnd=new Date(evaluation.test_end).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
-    $('#optimizationNote').textContent=`The test covers ${evaluation.daily_observations} days, ${testStart} to ${testEnd}, in ${blocks.length} ${blocks.length===1?'round':'rounds'} of ${evaluation.test_days}. Before each round, every strategy picks the settings that did best over the previous ${data.request.tune_days} days, preferring settings whose neighbours also did well. It then trades them unchanged. “Kept in test” compares the profit per day with what it made while tuning: far below 100% means it had mostly fitted noise.`;
+    $('#optimizationNote').textContent=`The test covers ${evaluation.daily_observations} days, ${testStart} to ${testEnd}, in ${blocks.length} ${blocks.length===1?'round':'rounds'} of ${evaluation.test_days}. Before each round, every strategy picks the settings that did best over the previous ${data.request.tune_days} days, preferring settings whose neighbours also did well. It then trades them unchanged. “Kept in test” compares the profit per day with what it made while tuning: far below 100% means it had mostly fitted noise.${ready?' Settings are chosen on trading alone. The columns for tuning, hindsight and perfect foresight leave out the reserve pay.':''}`;
   }else{$('#optimizationNote').textContent='Every strategy runs with its standard settings over all the days chosen above.'}
   const maxAbs=Math.max(...rows.slice(0,state.showAll?rows.length:8).map(row=>Math.abs(row.Cashflow)),1);
   $('#ranking').innerHTML=rows.slice(0,state.showAll?rows.length:8).map((row,index)=>`<button type="button" class="rank-row" data-strategy="${row.Strategy}" aria-pressed="${row.Strategy===selected.Strategy}"><span class="rank">${index+1}</span><span class="rank-name" title="${row.Strategy}"><b>${plain(row.Strategy)}</b>${labTag(row)}</span><span class="bar-track"><span class="bar ${row.Cashflow<0?'negative':''}" style="width:${row.Cashflow?Math.max(2,Math.abs(row.Cashflow)/maxAbs*100):0}%"></span></span><span class="rank-value ${row.Cashflow>0?'positive':row.Cashflow<0?'negative-text':''}">${dkk.format(Math.round(row.Cashflow)||0)}</span></button>`).join('')+(state.showAll||rows.length<=8?'':`<button type="button" class="rank-all">Show all ${rows.length}</button>`);
-  $('#strategyRows').innerHTML=rows.map((row,index)=>{const uplift=row.Test_Potential_Cashflow==null?null:row.Test_Potential_Cashflow-row.Cashflow;const secondary=isDirectional()?pct(row.Return_Pct):cash(row.Degradation_Cost);return `<tr class="strategy-row ${row.Strategy===selected.Strategy?'selected-row':''}" data-strategy="${row.Strategy}" title="Click to inspect this strategy"><td>${index+1}</td><td>${plain(row.Strategy)}${labTag(row)}</td><td class="num ${row.Cashflow>=0?'positive':'negative-text'}">${cash(row.Cashflow)}</td><td class="num">${cash(row.Train_Cashflow)}</td><td class="num ${row.OOS_Kept_Pct==null?'':row.OOS_Kept_Pct>=50?'positive':'negative-text'}">${row.OOS_Kept_Pct==null?'—':`${fmt(row.OOS_Kept_Pct,0)}%`}</td><td class="num ${row.Test_Potential_Cashflow>=0?'positive':'negative-text'}">${cash(row.Test_Potential_Cashflow)}</td><td class="num">${cash(uplift)}</td><td class="num ${row.No_Fee_Potential_Cashflow>=0?'positive':'negative-text'}">${cash(row.No_Fee_Potential_Cashflow)}</td><td class="num">${cash(row.Fee_Cost)}</td><td class="num">${secondary}</td><td class="num">${cash(row.Max_Drawdown)}</td><td class="num">${cash(row.Risk_Adjusted_Score)}</td><td class="num">${fmt(row.Daily_Sharpe,2)}</td><td class="num">${fmt(row.Active_Intervals,0)}</td><td class="num">${fmt(row.Charge_Intervals,0)}</td><td class="num">${fmt(row.Discharge_Intervals,0)}</td></tr>`}).join('');
+  $('#strategyRows').innerHTML=rows.map((row,index)=>{const uplift=row.Test_Potential_Cashflow==null?null:row.Test_Potential_Cashflow-(row.Cashflow-(row.Reserve_Pay||0));const secondary=isDirectional()?pct(row.Return_Pct):cash(row.Degradation_Cost);return `<tr class="strategy-row ${row.Strategy===selected.Strategy?'selected-row':''}" data-strategy="${row.Strategy}" title="Click to inspect this strategy"><td>${index+1}</td><td>${plain(row.Strategy)}${labTag(row)}</td><td class="num ${row.Cashflow>=0?'positive':'negative-text'}">${cash(row.Cashflow)}</td>${ready?`<td class="num">${cash(row.Reserve_Pay)}</td>`:''}<td class="num">${cash(row.Train_Cashflow)}</td><td class="num ${row.OOS_Kept_Pct==null?'':row.OOS_Kept_Pct>=50?'positive':'negative-text'}">${row.OOS_Kept_Pct==null?'—':`${fmt(row.OOS_Kept_Pct,0)}%`}</td><td class="num ${row.Test_Potential_Cashflow>=0?'positive':'negative-text'}">${cash(row.Test_Potential_Cashflow)}</td><td class="num">${cash(uplift)}</td><td class="num ${row.No_Fee_Potential_Cashflow>=0?'positive':'negative-text'}">${cash(row.No_Fee_Potential_Cashflow)}</td><td class="num">${cash(row.Fee_Cost)}</td><td class="num">${secondary}</td><td class="num">${cash(row.Max_Drawdown)}</td><td class="num">${cash(row.Risk_Adjusted_Score)}</td><td class="num">${fmt(row.Daily_Sharpe,2)}</td><td class="num">${fmt(row.Active_Intervals,0)}</td><td class="num">${fmt(row.Charge_Intervals,0)}</td><td class="num">${fmt(row.Discharge_Intervals,0)}</td></tr>`}).join('');
   $('#strategyGuide').innerHTML=rows.map((row,index)=>`<section class="guide-item"><div class="guide-heading"><span class="guide-rank">${index+1}</span><h3>${plain(row.Strategy)}${labTag(row)}</h3></div><p>${describe(row)}</p><div class="guide-result"><span>${evaluation.mode==='out_of_sample_optimization'?'OOS test':'This run'}: <strong class="${row.Cashflow>=0?'positive':'negative-text'}">${cash(row.Cashflow)}</strong></span><span>Best test-grid PnL: <strong>${cash(row.Test_Potential_Cashflow)}</strong></span><span>${isDirectional()?'Zero-cost':'No-fee'} potential: <strong>${cash(row.No_Fee_Potential_Cashflow)}</strong></span><span><strong>${fmt(row.Active_Intervals,0)}</strong> ${isProp()?'long/short intervals':'charge/discharge actions'}</span></div><div class="guide-settings">${row.Settings}</div></section>`).join('');
   renderCashflow(); renderTradeLog();
 }
@@ -530,12 +545,15 @@ function selectStrategy(name){
 }
 
 async function loadSavedDashboard(setup=state.tradingSetup){
+  const key=savedKey(setup), keep=state.comparison?.trading_setup===setup?state.comparison.selected_strategy:null;
   state.tradingSetup=setup; state.comparison=null; state.dirty=false; $('#strategy').disabled=true; $('#strategy').innerHTML='<option value="">Loading strategies…</option>'; updateSetupUI();
   $('#calculationElapsed').textContent=''; setStatus('Loading results…','loading','');
   try{
     const resultsPromise=state.results?Promise.resolve(state.results):fetch('/api/results').then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.detail||`Results HTTP ${response.status}`);return data});
-    const comparisonPromise=state.savedComparisons.has(setup)?Promise.resolve(state.savedComparisons.get(setup)):fetch(`/api/saved-comparison/${setup}`).then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.detail||`Saved comparison HTTP ${response.status}`);state.savedComparisons.set(setup,data);return data});
-    const [results,comparison]=await Promise.all([resultsPromise,comparisonPromise]); state.results=results; applyComparison(comparison,'saved');
+    const comparisonPromise=state.savedComparisons.has(key)?Promise.resolve(state.savedComparisons.get(key)):fetch(`/api/saved-comparison/${key}`).then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.detail||`Saved comparison HTTP ${response.status}`);state.savedComparisons.set(key,data);return data});
+    const [results,comparison]=await Promise.all([resultsPromise,comparisonPromise]); if(savedKey(state.tradingSetup)!==key)return; // switched while loading
+    if(keep&&comparison.strategy_series[keep]){comparison.selected_strategy=keep;comparison.selected_strategy_series=comparison.strategy_series[keep]}
+    state.results=results; applyComparison(comparison,'saved');
     if(!controlsMatchComparison(comparison))markDirty();
   }catch(error){setStatus('Saved results unavailable','bad',error.message);$('#calculationElapsed').textContent='Failed'}
 }
@@ -564,7 +582,7 @@ function setTradingSetup(setup){
   loadSavedDashboard(setup);
 }
 
-$('#run').addEventListener('click',loadDashboard); $('#strategy').addEventListener('change',event=>selectStrategy(event.target.value)); $('#downloadLog').addEventListener('click',downloadTradeLog);
+$('#reserves').addEventListener('change',()=>loadSavedDashboard()); $('#run').addEventListener('click',loadDashboard); $('#strategy').addEventListener('change',event=>selectStrategy(event.target.value)); $('#downloadLog').addEventListener('click',downloadTradeLog);
 document.querySelectorAll('#forecast,#mode,#window').forEach(control=>control.addEventListener('change',markDirty));
 document.querySelectorAll('.controls input').forEach(control=>control.addEventListener('input',markDirty));
 document.querySelectorAll('[data-trading-setup]').forEach(button=>button.addEventListener('click',()=>setTradingSetup(button.dataset.tradingSetup)));

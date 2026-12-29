@@ -41,8 +41,9 @@ def main() -> None:
     dollar = rates.groupby(rates.index.str[:7]).mean()
     start = f"{pd.Period(START[:7], 'M') - 1}"  # the month before the strategies' first day
     history = json.loads((FOLDER / "history.json").read_text(encoding="utf-8"))
+    a_year = lambda daily: {name: round(sum(days) / len(days) * 365) for name, days in daily.items()}  # noqa: E731
     write(FOLDER / "market.json", {
-        "profit_a_year": {name: round(sum(days) / len(days) * 365) for name, days in history["daily"].items()}, "profit_from": history["first"], "profit_to": history["last"],
+        "profit_a_year": a_year(history["daily"]), "with_reserves": {"profit_a_year": a_year(history["with_reserves"]["daily"])}, "profit_from": history["first"], "profit_to": history["last"],
         "battery": {"price_dkk": round(USD_PER_KWH * BATTERY.capacity_mwh * 1000 * dollar[PRICED_IN], -5), "life_years": LIFE_YEARS, "running": RUNNING, "fade": FADE},
         "shares": {"average": round(yearly(total_return(shares, f"{pd.Period(start, 'M') - 12 * AVERAGE_YEARS}", start), 12 * AVERAGE_YEARS), 4), "average_years": AVERAGE_YEARS}})
     print((FOLDER / "market.json").read_text(encoding="utf-8"))

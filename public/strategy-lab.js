@@ -19,7 +19,9 @@
   const presets = [];
   const shownName=name=>name.replaceAll(' · ',', ');
   // The rules offered first; the rest open with "Show all".
-  const featured=['Forecast momentum','Best plan for the forecast','Cheapest 20% / priciest 20%','Two rounds a day','Night long, evening short','Wind fade','Power vs gas','Residual demand'];
+  const featured=['Cheapest 20% / priciest 20%','Best plan for the forecast','Best plan plus reserves','Forecast momentum','Two rounds a day','Night long, evening short','Wind fade','Power vs gas','Residual demand'];
+  let showAll=false;
+  const reserveRule=()=>el('labSignal').value==='formula'&&/\bbest_plan_reserves\b/.test(el('labFormula').value);
   function buildLibrary() {
     const list=el('strategyLibrary'), order=[...featured,...presets.map(p=>p.name).filter(name=>!featured.includes(name))];
     list.replaceChildren(...order.map((name,position)=>{
@@ -28,8 +30,8 @@
       note.textContent=p.desc;option.append(shownName(p.name),note);option.addEventListener('click',()=>applyPreset(p));
       return option;
     }));
-    const more=document.createElement('button');more.type='button';more.className='rules-more';more.textContent=`Show all ${presets.length} rules`;
-    more.addEventListener('click',()=>{list.querySelectorAll('.rule-option').forEach(option=>{option.hidden=false;});more.remove();});
+    const more=document.createElement('button');more.type='button';more.className='rules-more';more.textContent='Show all rules';
+    more.addEventListener('click',()=>{showAll=true;more.remove();updateFields();});
     list.append(more);
   }
   function matchesPreset(p) {
@@ -49,6 +51,7 @@
     el('labName').value=p.name; el('labDirection').value=p.direction; el('labLower').value=p.lower; el('labUpper').value=p.upper;
     el('labSizing').value=p.sizing||'fixed';
     el('labForecast').value=p.forecast||'Prediction';
+    if(p.reserves)el('labReserves').checked=true;
     if(p.sizing){el('labOuterLower').value=p.outerLower;el('labOuterUpper').value=p.outerUpper;el('labMaxSize').value=p.maxSize;}
     updateFields(); dirty(); el('labForm').requestSubmit();
   }
@@ -81,7 +84,7 @@
   // the same rule run again replaces its earlier copy, so it is never counted twice. With ``slot`` the run
   // replaces that book slot; with makeCurrent false the replay keeps showing the current run.
   function insertRun(data,{makeCurrent=true,slot=null}={}) {
-    const signature=(data.trading_setup||'')+'|'+data.intervals.map(row=>row.HourUTC).join('|');
+    const signature=(data.trading_setup||'')+'|'+(data.settings.reserves?'reserves':'')+'|'+data.intervals.map(row=>row.HourUTC).join('|');
     if(runs.length && runs[0].signature!==signature) runs.length=0;
     data.runId=String(++runSerial); data.signature=signature;
     data.ruleKey=ruleKey(data.request);
@@ -101,7 +104,9 @@
   // A rule's identity is everything in its request except the display name.
   function ruleKey(request) {const {name,...rule}=request||{};return JSON.stringify(rule);}
   function positionName(value) {return value>0?'Bought':value<0?'Sold':'None';}
-  const isBattery=run=>run?.trading_setup==='battery';
+  const isBattery=run=>run?.trading_setup==='battery', isReserve=run=>Boolean(run?.settings?.reserves);
+  const reserveNames={fcr:'Frequency',mfrr:'Manual'}, reserveColors={fcr:'#b79be0',mfrr:'#4fc0b0'};
+  const reservePay=rows=>rows.reduce((total,row)=>total+(row.Reserve_Pay||0),0);
   // +1 buys (long / charge), -1 sells (short / discharge), 0 flat or idle.
   function direction(row) {return row?.Position!==undefined?Math.sign(row.Position):row?.Action==='charge'?1:row?.Action==='discharge'?-1:0;}
   // Chart and reading times are Danish local time.
@@ -116,18 +121,26 @@
     el('replayPosition').textContent=battery?`${dir>0?'Charging':dir<0?'Selling':'Idle'}, ${format(Math.round(row?.State_Of_Charge_MWh||0))} MWh`
       :dir?`${positionName(dir)} ${format(Math.abs(row.Position_MWh))} MWh`:'None';
     el('replayPosition').className=dir>0?'positive':dir<0?'negative':'';
+    el('replayReserveItem').hidden=!isReserve(result);
+    if(isReserve(result)){
+      el('replayReserve').textContent=reserveNames[row?.Reserve]?`${reserveNames[row.Reserve]}, ${format(result.summary.reserve_mw)} MW`:'None';
+      el('replayReservePay').textContent=`${format(Math.round(reservePay(result.intervals.slice(0,replayCursor))))} DKK so far`;
+    }
     el('replayNetCashflow').textContent=format(Math.round(profit));
     el('replayNetCashflow').className=profit>0?'positive':profit<0?'negative':'';
   }
   const caveats={
     trader:'These are paper profits, useful for comparing rules and not as expected returns. All prices for a day are set in one auction the day before, so nobody could buy at 10:00 and sell at 10:15 at these prices.',
-    battery:'A battery could trade at these prices by bidding in the auction the day before. Grid and trading fees are included, but not what the battery costs or how it wears.'};
+    battery:'A battery could trade at these prices by bidding in the auction the day before. Grid and trading fees are included, but not what the battery costs or how it wears.',
+    reserves:' Pay for standing in as a reserve would be lower in reality, because not every bid is accepted and a large one lowers the price.'};
   // One sentence with the result of the whole test, so nobody has to wait for the replay.
   function outcome(run) {
     const days=dailyPnl(run), total=Math.round(run.intervals.at(-1).Cumulative_Cashflow), down=days.filter(value=>value<0).length;
     const from=dateOnly.format(new Date(run.intervals[0].HourUTC)), to=dateOnly.format(new Date(run.intervals.at(-1).HourUTC));
+    const extra=isReserve(run)?Math.round(reservePay(run.intervals)):0, blocks=isReserve(run)?run.intervals.filter(row=>row.Reserve!=='none').length/16:0;
+    const ready=!isReserve(run)?'':blocks?` ${format(extra)} DKK of the income is pay for standing ready as a reserve, in ${format(Math.round(blocks))} blocks of four hours.`:' Its trades never left room to stand in as a reserve.';
     return `From ${from} to ${to} ${isBattery(run)?'the battery':'this rule'} would have ${total<0?'lost':'made'} ${format(Math.abs(total))} DKK on paper, `
-      +(down?`losing money on ${down} of ${days.length} days.`:`with no losing days in ${days.length}.`);
+      +(down?`losing money on ${down} of ${days.length} days.`:`with no losing days in ${days.length}.`)+ready;
   }
   // How the same ready-made rule has done up to now, on the simpler daily model. Only with the settings the lab opens
   // with, because the daily job works it out for those.
@@ -144,8 +157,8 @@
       &&(r.sizing==='fixed'||(r.outer_lower===p.outerLower&&r.outer_upper===p.outerUpper&&r.max_multiplier===p.maxSize)));
     const found=since[battery?'battery':'prop'];
     if(!preset||!found)return;
-    const day=value=>dateOnly.format(new Date(`${value}T12:00Z`)), own=found.rules[preset.name];
-    if(own)note.textContent=`And up to now: from ${day(since.first)} to ${day(found.last)} it would have ${own.total<0?'lost':'made'} ${format(Math.abs(own.total))} DKK, losing money on ${own.losing_days} of ${found.days} days. That uses the simpler model behind the daily forecast, so the two results are not directly comparable.${preset.forecast?' Here the rule compares that model’s quarter-hours with its own hourly average.':/demand/.test(preset.formula||'')?' It has no demand forecast, so demand is taken from the same hour three and four weeks earlier.':''}`;
+    const day=value=>dateOnly.format(new Date(`${value}T12:00Z`)), all=found.rules[preset.name],own=r.reserves?all?.with_reserves:all;
+    if(own&&own.total!=null)note.textContent=`And up to now: from ${day(since.first)} to ${day(found.last)} it would have ${own.total<0?'lost':'made'} ${format(Math.abs(own.total))} DKK, losing money on ${own.losing_days} of ${found.days} days.${r.reserves?` ${format(own.reserve)} DKK of the income is pay as a reserve.`:''} That uses the simpler model behind the daily forecast, so the two results are not directly comparable.${preset.forecast?' Here the rule compares that model’s quarter-hours with its own hourly average.':/demand/.test(preset.formula||'')?' It has no demand forecast, so demand is taken from the same hour three and four weeks earlier.':''}`;
     else return;
     note.hidden=false;
   }
@@ -174,11 +187,13 @@
     const prop = el('labSetup').value === 'prop';
     rememberSetup(el('labSetup').value);
     if (!prop) el('labSizing').value = 'fixed';
+    el('labReserveRow').hidden = prop; el('labReserves').disabled = busy;
     el('labSizing').disabled = busy || !prop;
     document.querySelectorAll('[data-setup]').forEach(button => {button.setAttribute('aria-pressed', String(button.dataset.setup === el('labSetup').value)); button.disabled = busy;});
     el('strategyLibrary').querySelectorAll('[data-preset]').forEach(card => {
       const sizingOnly = Boolean(presets[Number(card.dataset.preset)].sizing);
       card.disabled = !prop && sizingOnly;
+      card.hidden = (prop && Boolean(presets[Number(card.dataset.preset)].reserves)) || !(showAll || featured.includes(presets[Number(card.dataset.preset)].name));
       card.title = !prop && sizingOnly ? 'Only for the trader: a battery has a fixed size' : '';
     });
     const formula = el('labSignal').value === 'formula';
@@ -252,6 +267,7 @@
       throw new Error('The extreme limits must lie outside the low and high limits.');
     const efficiency = Math.sqrt(number('labEfficiency') / 100);
     return {
+      reserves:el('labSetup').value === 'battery' && el('labReserves').checked,
       sizing, ...(sizing === 'fixed' ? {} : {outer_lower:number('labOuterLower'), outer_upper:number('labOuterUpper'), max_multiplier:number('labMaxSize')}),
       name:el('labName').value.trim() || 'Custom strategy', trading_setup:el('labSetup').value,
       forecast_col:el('labForecast').value, signal:el('labSignal').value,
@@ -297,7 +313,7 @@
     // whole test), then scrolls, so the lines use the chart's width from the start.
     const slots=Math.max(2,Math.min(span,total,Math.max(96,pos*1.06))), origin=Math.max(0,pos-slots);
     const start=Math.max(0,Math.floor(origin)), rows=result.intervals.slice(start,cursor);
-    const left=65,right=rect.width-16,width=right-left,top=16,priceBottom=rect.height*.55,signalTop=rect.height*.67,bottom=rect.height-28;
+    const ready=isReserve(result), left=65,right=rect.width-16,width=right-left,top=16,priceBottom=rect.height*(ready?.53:.55),signalTop=rect.height*(ready?.7:.67),bottom=rect.height-28;
     ctx.fillStyle='#9fa0a3';ctx.fillText('Signal, and the limits where the rule acts',left,signalTop-14);
     if (!rows.length) return;
     const extent=values=>{const lo=Math.min(...values),hi=Math.max(...values),pad=Math.max((hi-lo)*.12,1);return [lo-pad,hi+pad];};
@@ -330,6 +346,7 @@
       const dir=direction(row);
       ctx.fillStyle=dir>0?`rgba(95,191,136,${alpha})`:dir<0?`rgba(238,125,134,${alpha})`:'rgba(255,255,255,0)';
       ctx.fillRect(x(i)-band/2,top,band,priceBottom-top);ctx.fillRect(x(i)-band/2,signalTop,band,bottom-signalTop);
+      if(ready){ctx.fillStyle=reserveColors[row.Reserve]||'#1d1f24';ctx.fillRect(x(i)-band/2,priceBottom+7,band+.5,9);}
     });
     // Copenhagen midnight separators, labelled when there is room.
     result.dayLabels ||= result.intervals.map(row=>dayLabel.format(new Date(row.HourUTC)));
@@ -374,7 +391,7 @@
     ctx.fillStyle='#9fa0a3';ctx.textAlign='left';ctx.fillText(stamp(rows[0]),left,rect.height-11);
     ctx.textAlign='right';ctx.fillText(stamp(atHead?rows.at(-1):row),Math.min(right,Math.max(left+200,markerX)),rect.height-11);
     if(!atHead){  // hovering: the values at that moment
-      const label=`Price ${compact(row.Actual_Price)}${Number.isFinite(forecast)?`, forecast ${compact(forecast)}${Number.isFinite(lows[inspected])?` (${compact(lows[inspected])} to ${compact(highs[inspected])})`:''}`:''}`, wide=ctx.measureText(label).width;
+      const label=`Price ${compact(row.Actual_Price)}${Number.isFinite(forecast)?`, forecast ${compact(forecast)}${Number.isFinite(lows[inspected])?` (${compact(lows[inspected])} to ${compact(highs[inspected])})`:''}`:''}${ready?reserveNames[row.Reserve]?`, ${reserveNames[row.Reserve].toLowerCase()} reserve, ${compact(row.Reserve_Pay*4)} DKK an hour`:', not a reserve':''}`, wide=ctx.measureText(label).width;
       const at=Math.min(right-wide,Math.max(left,markerX+8));ctx.fillStyle='rgba(21,22,26,.92)';ctx.fillRect(at-4,top,wide+8,20);
       ctx.fillStyle='#f3f3ef';ctx.textAlign='left';ctx.fillText(label,at,top+15);
     }
@@ -387,7 +404,9 @@
     const prop=!isBattery(result), s=ReplayMath.stats(windowed,result.settings.prop.initial_capital_dkk);
     renderReplay();
     el('labResults').hidden=false; el('labResults').classList.remove('stale'); el('labExport').disabled=false;
-    el('labResultTitle').textContent=shownName(result.name); el('rangeLegend').hidden=el('rangeNote').hidden=!result.factors?.low?.some(Number.isFinite); el('labCaveat').textContent=isBattery(result)?caveats.battery:caveats.trader; el('labOutcome').textContent=outcome(result); showSince();
+    el('labResultTitle').textContent=shownName(result.name); el('rangeLegend').hidden=el('rangeNote').hidden=!result.factors?.low?.some(Number.isFinite); el('labCaveat').textContent=isBattery(result)?caveats.battery+(isReserve(result)?caveats.reserves:''):caveats.trader;
+    document.querySelectorAll('[data-reserve-key]').forEach(key=>{key.hidden=!isReserve(result);}); el('reserveNote').hidden=!isReserve(result);
+    el('reserveNoteRule').textContent=/\bbest_plan_reserves\b/.test(result.request?.formula||'')?', but this rule planned them with the reserves in mind':''; el('labOutcome').textContent=outcome(result); showSince();
     draw();
     // The detail sections only do their work while they are open.
     renderRobustness(); renderPortfolio();
@@ -436,13 +455,15 @@
     const hours=new Map();
     for(const row of rows){
       const cash=row.Cashflow||0,cost=row.Transaction_Cost||0,exposure=row.Position_MWh||0,dayEnd=Boolean(row.Is_Day_End);
-      if(direction(row)){active++;if(cash>0)wins++;}
+      if(direction(row)){active++;if(cash-(row.Reserve_Pay||0)>0)wins++;}
       if(cash>0)gains+=cash;else losses-=cash;
       if(isBattery(result))turnover+=Math.abs(row.Dispatch_MW||0)*0.25;
       else{turnover+=Math.abs(exposure-previous)+(dayEnd?Math.abs(exposure):0);previous=dayEnd?0:exposure;}
       costs+=cost;gross+=cash+cost;
       const hour=row.HourUTC.slice(0,13);hours.set(hour,(hours.get(hour)||0)+cash);
     }
+    el('rkReserveItem').hidden=!isReserve(result);
+    if(isReserve(result)){el('rkReserve').textContent=format(Math.round(reservePay(rows)));el('rkReserveNote').textContent=`DKK, ready in ${format(rows.filter(row=>row.Reserve!=='none').length/4)} of ${format(rows.length/4)} hours`;}
     el('rkWin').textContent=active?`${format(wins/active*100)}%`:'—';
     el('rkPf').textContent=losses>0?format(gains/losses):'—';
     // Sharpe always covers the run's whole test period, not the chart window or the replay position: a
@@ -731,7 +752,27 @@
       book.net[t]=-dispatch;book.cost[t]=cost;book.cash[t]=cash;book.soc[t]=soc;book.netTurnover[t]=Math.abs(dispatch)*step;
       book.standalone[t]=standalone;book.standaloneCost[t]=standaloneCost;book.grossTurnover[t]=grossTurnover;
     }
+    if(isReserve(members[0]))standReady(book,cfg,members[0]);
     return book;
+  }
+  // Pay for what the shared battery leaves free, mirrored by stand_ready in reserves.py: 10 MW in whole blocks of four hours.
+  function standReady(book,cfg,run) {
+    const f=run.factors, n=book.cash.length, mw=run.summary.reserve_mw, before=t=>t?book.soc[t-1]:Math.min(Math.max(cfg.initial_soc_mwh||0,0),cfg.capacity_mwh);
+    const held=mw*1.25, room=mw*.5, limits={
+      fcr:[cfg.power_mw-held,cfg.power_mw-held,room/cfg.discharge_efficiency,cfg.capacity_mwh-room*cfg.charge_efficiency],
+      mfrr:[cfg.power_mw,cfg.power_mw-mw,mw*2/cfg.discharge_efficiency,cfg.capacity_mwh]};
+    book.reserve=0;
+    for(let from=0,to;from<n;from=to){
+      to=from+1;while(to<n&&f.block[to]===f.block[from])to++;
+      if(f.block[from]<0)continue;
+      let low=before(from),high=low,bought=0,sold=0,best=null,promised=0;
+      for(let t=from;t<to;t++){low=Math.min(low,book.soc[t]);high=Math.max(high,book.soc[t]);bought=Math.max(bought,book.net[t]);sold=Math.max(sold,-book.net[t]);}
+      for(const kind of ['fcr','mfrr']){
+        const [buy,sell,least,most]=limits[kind],known=f[`${kind}_before`][from];
+        if(bought<=buy+1e-6&&sold<=sell+1e-6&&low>=least-1e-6&&high<=most+1e-6&&known>promised){best=kind;promised=known;}
+      }
+      if(best)for(let t=from;t<to;t++){const pay=(f[`${best}_pay`][t]||0)*mw/4;book.cash[t]+=pay;book.reserve+=pay;}
+    }
   }
   function sum(values,from,to){let total=0;for(let i=from;i<to;i++)total+=values[i];return total;}
   function renderPortfolio() {
@@ -759,7 +800,7 @@
         picker.setAttribute('aria-label',`Strategy in book slot ${i+1}`);picker.style.color=runColors[i];
         const current=presets.findIndex(p=>p.name===run.name);
         if(current<0){const custom=document.createElement('option');custom.value='';custom.textContent=run.name;picker.append(custom);}
-        presets.forEach((p,j)=>{const option=document.createElement('option');option.value=String(j);option.textContent=shownName(p.name);option.disabled=Boolean(p.sizing)&&isBattery(run);picker.append(option);});
+        presets.forEach((p,j)=>{const option=document.createElement('option');option.value=String(j);option.textContent=shownName(p.name);option.disabled=Boolean(p.sizing)&&isBattery(run)||Boolean(p.reserves)&&!isReserve(run);picker.append(option);});
         picker.value=current<0?'':String(current);
         picker.addEventListener('change',()=>replaceSlot(i,presets[Number(picker.value)],picker));
         name.append(picker);
@@ -825,6 +866,7 @@
     table.append(thead,tbody);
     const rule=rollingSettings(), notes=['Volatility, correlation and diversification are measured on the same days as the result, so read them as a description, not a forecast.'];
     if(battery)notes.push('There is one battery here but one per rule in “run separately”, so the combination moves less energy.');
+    if(book.reserve!=null)notes.push(`Over the whole test the one battery is paid ${format(Math.round(book.reserve))} DKK for standing in as a reserve with what the rules together leave free.`);
     if(rolling)notes.push(`Each day’s weights use only the ${path.window} days before it: a rule’s share of the profit moves its weight up to ${Math.round(rule.tilt*100)}% of the way from equal, and never above ${format(rule.cap)}. This helps while the same rules keep winning and hurts when they take turns.`);
     el('pfNotes').textContent=notes.join(' ');
     drawPortfolio(book,from,to);
@@ -862,6 +904,7 @@
     const payload={...request(),name:p.name,signal:p.signal||'formula',formula:p.formula||'signal = -wind',lookback:p.lookback||4,
       direction:p.direction,lower:p.lower,upper:p.upper,forecast_col:p.forecast||'Prediction',sizing:p.sizing||'fixed',fundamental_records:null,signal_records:null};
     delete payload.outer_lower;delete payload.outer_upper;delete payload.max_multiplier;
+    if(p.reserves)payload.reserves=true;
     if(p.sizing)Object.assign(payload,{outer_lower:p.outerLower,outer_upper:p.outerUpper,max_multiplier:p.maxSize});
     return payload;
   }
@@ -1070,8 +1113,18 @@
   });
   document.querySelectorAll('[data-setup]').forEach(button=>button.addEventListener('click',()=>{
     if(busy||readingFile||el('labSetup').value===button.dataset.setup)return;
-    el('labSetup').value=button.dataset.setup;updateFields();dirty();el('labForm').requestSubmit();
+    el('labSetup').value=button.dataset.setup;withoutReserves();updateFields();dirty();el('labForm').requestSubmit();
   }));
+  // The plan made around the reserves means nothing without them, so its place is taken by the plain best plan.
+  function withoutReserves() {
+    if(!reserveRule()||(el('labSetup').value==='battery'&&el('labReserves').checked))return;
+    const plain=presets.find(p=>p.name==='Best plan for the forecast');
+    el('labFormula').value=plain.formula;el('labName').value=plain.name;el('labLower').value=plain.lower;el('labUpper').value=plain.upper;el('labDirection').value=plain.direction;
+  }
+  el('labReserves').addEventListener('change',()=>{
+    if(busy||readingFile)return;
+    withoutReserves();updateFields();dirty();el('labForm').requestSubmit();
+  });
   el('pfWeighting').addEventListener('change',()=>{if(result)renderPortfolio();});
   el('signalCanvas').addEventListener('mousemove',event=>{
     const bounds=el('signalCanvas').getBoundingClientRect();drawSignal((event.clientX-bounds.left-65)/(bounds.width-81));
@@ -1081,6 +1134,6 @@
   el('labFormula').addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();el('labForm').requestSubmit();}});
   window.addEventListener('resize',()=>{draw();if(result)renderPortfolio();}); updateFields();
   fetch('/strategy-presets.json').then(response=>{if(!response.ok)throw new Error(`HTTP ${response.status}`);return response.json();})
-    .then(list=>{presets.push(...list);buildLibrary();applyPreset(presets.find(p=>p.name==='Forecast momentum'));})  // the lab opens on this rule
+    .then(list=>{presets.push(...list);buildLibrary();applyPreset(presets.find(p=>p.name==='Cheapest 20% / priciest 20%'));})  // the lab opens on this rule
     .catch(error=>{status(`The ready-made rules could not load (${error.message}).`,true);el('labForm').requestSubmit();});
 })();
