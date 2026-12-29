@@ -27,17 +27,18 @@ class Bill:
     """What one question costs."""
 
     def __init__(self, month: date):
-        self.month, self.spent, self.unknown = month, 0.0, False
+        self.month, self.spent, self.open = month, 0.0, 0.0
+
+    def expect(self, output_tokens: int, *sent) -> None:
+        """The most a call can cost. It counts if no usage comes back: after an error, or when the visitor leaves."""
+        self.open = cost(sum(len(str(part)) for part in sent) // 2, output_tokens)  # two characters a token is more than it is
 
     def add(self, usage) -> None:
+        self.open = 0.0
         self.spent += cost(usage.input_tokens, usage.output_tokens)
 
-    def guess(self, *sent) -> None:
-        self.spent += cost(sum(len(str(part)) for part in sent) // 2, 0)  # two characters a token is more than it is
-
     def settle(self) -> None:
-        # If a call got no reply it may still be charged, so then all that was set aside is kept.
-        final = max(self.spent, MOST) if self.unknown else self.spent
+        final = self.spent + self.open
         with connect() as db:
             db.execute("update app.spending set dkk = dkk + %s where month = %s", [final - MOST, self.month])
 

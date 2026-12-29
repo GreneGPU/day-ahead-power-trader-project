@@ -25,7 +25,7 @@ create table if not exists notes (
     wind_denmark real, wind_abroad real, sun real, temperature real, gas real, weekday real, other real,
     if_weaker_wind real, if_stronger_wind real
 );
-comment on table notes is 'The morning note for each delivery day, EUR/MWh. day_before is the average price of the day before. wind_denmark to other say how much each reason moves the forecast from the day before. if_weaker_wind and if_stronger_wind are the forecast with a quarter less or more Danish wind.';
+comment on table notes is 'The morning note for each delivery day, EUR/MWh. day_before is the average price of the day before. wind_denmark to other are what each reason adds to the price forecast against the day before, not amounts of wind or sun: wind_denmark +20 means the wind changes in a way that raises the price by 20, which is LESS wind, and -20 means more wind. if_weaker_wind and if_stronger_wind are the forecast with a quarter less or more Danish wind.';
 
 create table if not exists strategies (name text primary key, description text not null, in_use boolean not null);
 comment on table strategies is 'The paper trading strategies. in_use: one of those trading together now.';
@@ -59,3 +59,4 @@ alter table app.visitors add column if not exists busy_until timestamptz;
 -- What the model has cost, in DKK. See spending.py.
 create table if not exists app.spending (month date primary key, dkk double precision not null);
 create table if not exists app.indexed (id text primary key);
+create table if not exists app.loaded (once boolean primary key default true, at timestamptz not null);

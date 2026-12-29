@@ -29,6 +29,8 @@ def refresh() -> None:
     if not loading.acquire(blocking=False):
         return
     try:
+        if not state["ready"]:
+            state["ready"] = database.prepare()
         database.load()
         log.info("Loaded. New text for the search: %s", search.update_index())
         state.update(loaded=time.monotonic(), ready=True)
@@ -44,9 +46,19 @@ def refresh_if_old() -> None:
         threading.Thread(target=refresh, daemon=True).start()
 
 
+def warm_up() -> None:
+    """Sign in to the model and the search now, so the first question does not have to wait for it."""
+    try:
+        if os.environ.get("ASK_SEARCH_URL"):
+            search.search("morning note", 1)
+    except Exception:
+        log.exception("Could not warm up")
+
+
 @asynccontextmanager
 async def start(_: FastAPI):
     refresh_if_old()
+    threading.Thread(target=warm_up, daemon=True).start()
     yield
 
 
@@ -89,7 +101,7 @@ def ask(body: Question, request: Request) -> StreamingResponse:
     if not state["ready"]:
         raise HTTPException(503, "Still starting. Try again in a moment.")
     who = visitor(request)
-    reached = database.count_question(who, EACH, A_DAY, agent.SECONDS + 15)
+    reached = database.count_question(who, EACH, A_DAY, agent.SECONDS + 30)
     if reached == "busy":
         raise HTTPException(429, "One question at a time, please. Wait for the first answer.")
     if reached == "visitor":

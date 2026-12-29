@@ -25,12 +25,19 @@ def with_postgres(question: str, count: int) -> list[dict]:
 
 
 @lru_cache(maxsize=1)
-def clients():
+def identity():
+    """On Azure the app signs in as itself, so there is no key to leak."""
     from azure.identity import DefaultAzureCredential
+
+    return DefaultAzureCredential()
+
+
+@lru_cache(maxsize=1)
+def clients():
     from azure.search.documents import SearchClient
     from azure.search.documents.indexes import SearchIndexClient
 
-    address, credential = os.environ["ASK_SEARCH_URL"], DefaultAzureCredential()
+    address, credential = os.environ["ASK_SEARCH_URL"], identity()
     return SearchIndexClient(address, credential), SearchClient(address, INDEX, credential)
 
 

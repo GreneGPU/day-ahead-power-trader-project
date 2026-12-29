@@ -32,6 +32,10 @@
     .ask{display:flex;gap:10px;padding-top:22px;border-top:1px solid var(--line)}.ask input{flex:1}
     .tries{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.tries button{padding:7px 12px;border:1px solid var(--line);border-radius:4px;background:none;color:var(--text);font:15px/1.4 var(--font);text-align:left;cursor:pointer}.tries button:hover{border-color:var(--muted);color:var(--ink)}
     .failed{color:var(--sell)}
+    .thoughts{margin-top:12px;color:var(--muted);font-size:15px}.thoughts summary{cursor:pointer}.thoughts p{margin-top:6px;padding-left:14px;border-left:1px solid var(--line);white-space:pre-line}
+    .now{display:flex;align-items:center;gap:10px;margin-top:12px;color:var(--text);font-size:15px}.now::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--blue);animation:now 1.4s ease-in-out infinite}
+    @keyframes now{50%{opacity:.25}}@media(prefers-reduced-motion:reduce){.now::before{animation:none}}
+    .ask input:disabled,.ask .btn:disabled{opacity:.55;cursor:default}
   </style>
 </head>
 <body>
