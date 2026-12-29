@@ -8,6 +8,7 @@ GROUP=${GROUP:-ask-the-morning-note}
 REGION=${REGION:-swedencentral}
 IMAGE=${IMAGE:-ghcr.io/grenegpu/ask-the-morning-note:latest}
 BUDGET=${BUDGET:-100}
+LIMIT=${LIMIT:-200} # DKK a month for the model, and then the chat stops
 EMAIL=${EMAIL:-$(az account show --query user.name -o tsv)}
 EMAIL=${EMAIL#live.com#} # how the Cloud Shell writes a private Microsoft account
 
@@ -40,7 +41,7 @@ fi
 echo "Model: $MODEL ($version). Region: $REGION, database in $DATABASE_REGION. This takes about 10 to 15 minutes."
 az group create -n "$GROUP" -l "$REGION" -o none
 az deployment group create -g "$GROUP" -n ask -f main.bicep -o none -p \
-  image="$IMAGE" model="$MODEL" modelVersion="$version" databaseLocation="$DATABASE_REGION" email="$EMAIL" budget="$BUDGET" \
+  image="$IMAGE" model="$MODEL" modelVersion="$version" databaseLocation="$DATABASE_REGION" email="$EMAIL" budget="$BUDGET" dkkAMonth="$LIMIT" \
   databasePassword="$(openssl rand -hex 24)" readerPassword="$(openssl rand -hex 24)"
 
 result() { az deployment group show -g "$GROUP" -n ask --query "properties.outputs.$1.value" -o tsv; }
