@@ -81,6 +81,7 @@
     <p>The model gets three tools and chooses which to use. It can search the text on this site and in the morning notes. It can write a query to a database with every forecast, price, order and result since January 2026. And it can test a trading rule with the same code as <a href="/#lab">Try a strategy</a>. It may look several times before it answers.</p>
     <p style="margin-top:12px">The model runs on Azure OpenAI, the text search is Azure AI Search, and the database is Postgres. The queries are written by the model, so they run as a user that can read those tables and nothing else.</p>
     <p style="margin-top:12px">It is told to use only numbers it has looked up, but it can still misread them. Open the steps under an answer to check. The morning note itself is made by my own forecast model, not by this one.</p>
+    <p style="margin-top:12px">Before a change to the chat goes live, the new version has to answer <a href="https://github.com/GreneGPU/day-ahead-power-trader-project/blob/main/tests/ask_quality.py">20 questions with known answers</a>. If it gets one wrong, the old version stays.</p>
     <p style="margin-top:12px">Your question is sent to Microsoft to be answered. This site does not save it, but don&#8217;t write anything private. There is a limit on questions per day, because each one costs a little.</p>
   </div></details>
 </main>

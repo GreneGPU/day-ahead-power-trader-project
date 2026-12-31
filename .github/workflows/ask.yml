@@ -11,6 +11,7 @@ on:
       - "deployment_data/**"
       - "public/strategy-presets.json"
       - "tests/test_ask.py"
+      - "tests/ask_quality.py"
       - "compose.yaml"
       - ".github/workflows/ask.yml"
   pull_request:
@@ -39,7 +40,7 @@ jobs:
           cache: pip
           cache-dependency-path: assistant/requirements.txt
       - run: pip install -r assistant/requirements.txt pytest httpx ruff
-      - run: ruff check --select E9,F assistant tests/test_ask.py
+      - run: ruff check --select E9,F assistant tests/test_ask.py tests/ask_quality.py
       - run: az bicep build --file azure/main.bicep --stdout > /dev/null
       - run: az bicep build --file azure/database.bicep --stdout > /dev/null
       - run: docker compose up -d --wait database
@@ -58,7 +59,7 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: test
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     concurrency: ask-publish
     permissions:
       contents: read
@@ -72,13 +73,64 @@ jobs:
       # A builder of its own, and one plain image without extra records: GitHub refused the first push made with "docker push".
       - run: |
           docker buildx create --use
-          docker buildx build -f assistant/Dockerfile -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest" --provenance=false --sbom=false \
+          docker buildx build -f assistant/Dockerfile -t "$IMAGE:$GITHUB_SHA" --provenance=false --sbom=false \
             --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --push .
       - uses: azure/login@v2
         with:
           client-id: ${{ env.AZURE_CLIENT_ID }}
           tenant-id: ${{ env.AZURE_TENANT_ID }}
           subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
-      - run: |
+      # Our own copy of the data, to know the right answers.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: assistant/requirements.txt
+      - run: pip install -q -r assistant/requirements.txt && docker compose up -d --wait database
+      # The new version starts beside the live one, where no visitor gets it.
+      - name: Start the new version
+        id: new
+        env:
+          REVISION: r${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
           az extension add --name containerapp --yes --only-show-errors
-          az containerapp update -g ask-the-morning-note -n ask --image "$IMAGE:$GITHUB_SHA" --set-env-vars ASK_DKK_A_MONTH=100 -o none
+          az configure --defaults group=ask-the-morning-note
+          live=$(az containerapp show -n ask --query "properties.configuration.ingress.traffic[?weight==\`100\`].revisionName | [0]" -o tsv)
+          [[ -n $live ]] || live=$(az containerapp show -n ask --query properties.latestReadyRevisionName -o tsv)
+          [[ -n $live ]]
+          echo "live=$live" >> "$GITHUB_OUTPUT"
+          az containerapp revision set-mode -n ask --mode multiple -o none
+          az containerapp ingress traffic set -n ask --revision-weight "$live=100" -o none
+          key=$(openssl rand -hex 24)
+          echo "::add-mask::$key"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          echo "revision=ask--$REVISION" >> "$GITHUB_OUTPUT"
+          az containerapp update -n ask --image "$IMAGE:$GITHUB_SHA" --revision-suffix "$REVISION" \
+            --set-env-vars ASK_DKK_A_MONTH=100 "ASK_TEST_KEY=$key" "ASK_TEST_UNTIL=$(($(date +%s) + 1500))" -o none
+          echo "address=https://$(az containerapp revision show -n ask --revision "ask--$REVISION" --query properties.fqdn -o tsv)" >> "$GITHUB_OUTPUT"
+      - name: Ask it 20 questions with known answers
+        run: python tests/ask_quality.py "$ADDRESS"
+        env:
+          ADDRESS: ${{ steps.new.outputs.address }}
+          ASK_TEST_KEY: ${{ steps.new.outputs.key }}
+          ASK_DATABASE_URL: postgresql://ask:only-on-this-computer@localhost:5433/ask
+          ASK_READER_PASSWORD: only-in-tests
+          ASK_SOURCE: https://raw.githubusercontent.com/${{ github.repository }}/main
+          PYTHONPATH: src:.
+      - name: Give it to the visitors
+        env:
+          NEW: ${{ steps.new.outputs.revision }}
+          LIVE: ${{ steps.new.outputs.live }}
+        run: |
+          set -euo pipefail
+          az containerapp ingress traffic set -n ask --revision-weight "$NEW=100" -o none
+          az containerapp revision deactivate -n ask --revision "$LIVE" -o none || echo "The old version still runs, but gets no visitors."
+          docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE:$GITHUB_SHA"
+      - name: Keep the old version
+        if: (failure() || cancelled()) && steps.new.outputs.revision
+        env:
+          NEW: ${{ steps.new.outputs.revision }}
+        run: |
+          weight=$(az containerapp show -n ask --query "properties.configuration.ingress.traffic[?revisionName=='$NEW'].weight | [0]" -o tsv)
+          if [[ $weight == 100 ]]; then echo "The new version is already live."; else az containerapp revision deactivate -n ask --revision "$NEW" -o none; fi

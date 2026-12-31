@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+import hmac
 from ipaddress import ip_address, ip_network
 import json
 import logging
@@ -21,7 +22,7 @@ log = logging.getLogger("uvicorn.error")
 SITE = os.environ.get("ASK_SITE", "https://greneportfolio.vercel.app")
 A_DAY, EACH = int(os.environ.get("ASK_QUESTIONS_A_DAY", 20)), int(os.environ.get("ASK_QUESTIONS_EACH", 5))
 FRESH = 1800  # seconds between looking for a new note
-loading, state = threading.Lock(), {"loaded": 0.0, "ready": False}
+loading, state = threading.Lock(), {"loaded": 0.0, "ready": False, "fresh": False}
 
 
 def refresh() -> None:
@@ -33,7 +34,7 @@ def refresh() -> None:
             state["ready"] = database.prepare()
         database.load()
         log.info("Loaded. New text for the search: %s", search.update_index())
-        state.update(loaded=time.monotonic(), ready=True)
+        state.update(loaded=time.monotonic(), ready=True, fresh=True)
     except Exception:
         log.exception("Could not load the newest data")
         state["loaded"] = time.monotonic() - FRESH + 60  # try again in a minute
@@ -79,7 +80,7 @@ class Question(BaseModel):
 @app.get("/health")
 def health(request: Request) -> dict:
     refresh_if_old()
-    return {"ready": state["ready"], "you": visitor(request)}  # who the limit counts this caller as
+    return {"ready": state["ready"], "loaded": state["fresh"], "you": visitor(request)}  # who the limit counts this caller as
 
 
 def visitor(request: Request) -> str:
@@ -94,14 +95,20 @@ def visitor(request: Request) -> str:
     return str(ip_network(f"{address}/64", strict=False)) if address.version == 6 else str(address)
 
 
+def is_test(request: Request) -> bool:
+    """The questions a new version has to get right do not use up the visitors' questions. The key is made for one test and soon stops working."""
+    key, until = os.environ.get("ASK_TEST_KEY", ""), float(os.environ.get("ASK_TEST_UNTIL") or 0)
+    return len(key) >= 32 and time.time() < until and hmac.compare_digest(key.encode(), request.headers.get("x-test-key", "").encode())
+
+
 @app.post("/ask")
 def ask(body: Question, request: Request) -> StreamingResponse:
     if request.headers.get("origin", SITE) != SITE:
         raise HTTPException(403, "Ask from the site.")
     if not state["ready"]:
         raise HTTPException(503, "Still starting. Try again in a moment.")
-    who = visitor(request)
-    reached = database.count_question(who, EACH, A_DAY, agent.SECONDS + 30)
+    who, test = visitor(request), is_test(request)
+    reached = None if test else database.count_question(who, EACH, A_DAY, agent.SECONDS + 30)
     if reached == "busy":
         raise HTTPException(429, "One question at a time, please. Wait for the first answer.")
     if reached == "visitor":
@@ -110,7 +117,8 @@ def ask(body: Question, request: Request) -> StreamingResponse:
         raise HTTPException(429, "The chat has answered as many questions as it can today. Come back tomorrow.")
     bill = spending.open_bill()
     if not bill:
-        database.answered(who)
+        if not test:
+            database.answered(who)
         raise HTTPException(429, "The chat has used up its money for this month. It is back on the first of the next.")
     refresh_if_old()
 
@@ -123,6 +131,7 @@ def ask(body: Question, request: Request) -> StreamingResponse:
             yield json.dumps({"type": "error", "text": "Something went wrong, so there is no answer this time. Try again in a moment."}) + "\n"
         finally:
             bill.settle()
-            database.answered(who)
+            if not test:
+                database.answered(who)
 
     return StreamingResponse(lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
