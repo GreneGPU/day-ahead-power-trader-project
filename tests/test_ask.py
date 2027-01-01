@@ -21,6 +21,7 @@ from starlette.datastructures import Headers  # noqa: E402
 from assistant import agent, app as chat, database, search, spending  # noqa: E402
 from assistant.backtest import run_strategy  # noqa: E402
 from assistant.documents import LONGEST, page_documents  # noqa: E402
+from tests import ask_quality  # noqa: E402
 
 needs_database = pytest.mark.skipif(not os.environ.get("ASK_DATABASE_URL"), reason="no database")
 
@@ -253,6 +254,42 @@ def test_web_address_streams_and_limits(loaded, monkeypatch):
     assert [count("9.9.9.9", 0), count("9.9.9.9")] == [None, "visitor"]
     monkeypatch.setattr(chat, "A_DAY", 2)
     assert "today" in ask("5.6.7.8").json()["detail"]
+
+
+@needs_database
+def test_the_quality_test_does_not_use_up_the_visitors_questions(loaded, monkeypatch):
+    monkeypatch.setitem(chat.state, "ready", True)
+    monkeypatch.setitem(chat.state, "loaded", float("inf"))
+    monkeypatch.setattr(agent, "model_client", lambda: FakeModel("One."))
+    monkeypatch.setattr(database, "count_question", lambda *_: "visitor")
+    ask = lambda key: TestClient(chat.app).post("/ask", json={"question": "How much?"}, headers={"x-test-key": key}).status_code
+    key = "k" * 48
+    assert [ask(""), ask(key)] == [429, 429]  # a chat without a key takes none, not even an empty one
+    monkeypatch.setenv("ASK_TEST_KEY", key)
+    monkeypatch.setenv("ASK_TEST_UNTIL", "1")
+    assert ask(key) == 429  # too late
+    monkeypatch.setenv("ASK_TEST_UNTIL", "99999999999")
+    assert [ask(key), ask("wrong"), ask("")] == [200, 429, 429]
+
+
+@needs_database
+def test_quality_test_tells_right_from_wrong(loaded):
+    with database.connect() as db:
+        cases = {case.question: case for case in ask_quality.cases(db, run_strategy)}
+        days, miss, simple = db.execute("select count(*), avg(miss), avg(miss_day_before) from days where miss is not null and miss_day_before is not null").fetchone()
+        one_day = db.execute("select miss, miss_day_before from days where day = '2026-12-30'").fetchone()
+    assert len(cases) == 20
+    better = cases["Is your forecast better than guessing the day before's price?"]
+    said = lambda text, *urls: {"type": "answer", "text": text, "sources": [{"url": url} for url in urls]}
+    right = said(f"Yes, over {days} days it missed by {miss:.1f}, against {simple:.1f}.")
+    wrong = said("Yes. On 30 December it missed by {:.1f}, against {:.1f}.".format(*one_day))  # what the chat once said
+    assert not ask_quality.problems(better, right) and ask_quality.problems(better, wrong)
+    assert ask_quality.problems(better, {"type": "error", "text": "That took too long"})
+    turns = lambda *answers: ask_quality.try_case(better, lambda _, left=iter(answers): (next(left), 1.0))[0]
+    assert turns(right) and turns(wrong, right, right) and not turns(wrong, wrong) and not turns(wrong, right, wrong)
+    assert {13.96e6, 1004.02, 82.6} <= set(ask_quality.numbers("13.96 million, 1,004.02 and 82,6"))
+    oil = cases["How do you measure the oil in the tanks from space?"]
+    assert ask_quality.problems(oil, said("From shadows in satellite images.")) == ["does not link to /oil.html"]
 
 
 @needs_database
