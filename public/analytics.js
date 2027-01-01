@@ -26,6 +26,25 @@
     // Storage can be blocked; the visit is then simply not marked.
   }
 
+  // Remembers in this browser which CV link a visitor first came from, so a later visit without the link is still
+  // tagged with cv_campaign. Visitors from before this was added are recognised by the first address PostHog kept.
+  const CV_KEY = 'power-trader-cv';
+  const cvCampaign = address => {
+    try {
+      const query = new URL(address).searchParams;
+      return query.get('utm_source') === 'cv' ? query.get('utm_campaign') || 'cv' : null;
+    } catch {
+      return null;
+    }
+  };
+  let cv = cvCampaign(window.location.href);
+  try {
+    if (cv) localStorage.setItem(CV_KEY, cv);
+    else cv = localStorage.getItem(CV_KEY);
+  } catch {
+    // Storage can be blocked; only visits through the link are then tagged.
+  }
+
   if (['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)) return;
 
   async function startAnalytics() {
@@ -62,6 +81,8 @@
         // Tags every event, including the first pageview and replay data, from a browser marked internal.
         before_send: event => {
           if (internal && event) event.properties = {...event.properties, internal_user: true};
+          cv ||= cvCampaign(window.posthog.get_property?.('$initial_person_info')?.u);
+          if (cv && event) event.properties = {...event.properties, cv_campaign: cv};
           return event;
         },
       });
