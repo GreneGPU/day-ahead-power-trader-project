@@ -110,6 +110,56 @@ def note_documents(notes: list[dict], misses: list[dict], latest: str) -> list[R
     return rows
 
 
+# What the news said about a day. Everything else in the explanations is worked out from data.
+REPORTED = {
+    "2026-12-03": "Reported by Watt-Logic (6 December 2026): high pressure left Europe with almost no wind, cloud and fog held back solar power, and colder weather raised the use of power and gas. "
+                  "German gas power plants ran at their highest level in ten months. In 11 countries the average price for the day was above 500 EUR/MWh.",
+    "2026-12-04": "This was the second day of the same windless spell. See the explanation for 3 December 2026."}
+UNSEEN = ("The model knows the weather forecasts, gas prices, reservoirs and the prices of the days before. It does not see how much power people use, the coming day's prices abroad, or outages at power plants and cables.")
+
+
+def miss_documents(found: dict | None) -> list[Row]:
+    """Why the forecast missed by a lot on some days, from public/data/notes/big_misses.json."""
+    if not found or not found["days"]:
+        return []
+    by_size = sorted(found["days"], key=lambda day: -day["miss"])
+    rows = [row(f"Why the forecast missed by a lot on {written(day['day'])}", "/morning.html", day["day"], miss_text(day, place, found)) for place, day in enumerate(by_size, 1)]
+    low, calm = [day for day in by_size if day["forecast"] < day["price"]], [day for day in by_size if day["own_wind"] < 0.75 * day["usual_wind"]]
+    blame = [day for day in by_size if day["miss_with_both"] < 0.75 * day["miss"]]
+    text = [f"Since January 2026 a quarter-hour was {found['average_miss']} EUR/MWh off on average, over {found['scored_days']} days. On {len(by_size)} of them it was {found['at_least']} or more.",
+            f"On {len(low)} of those {len(by_size)} days the forecast was too low, so the big misses are mostly high prices that the model did not expect." if len(low) > len(by_size) / 2 else "",
+            f"On {len(calm)} of them the wind forecast for Denmark was at least a quarter below what was usual.",
+            f"On {len(blame)} of them Energinet's own forecast of wind and sun would have removed a quarter or more of the miss. On the rest another weather forecast would have helped little: what the model did not see was how strongly the price would react.",
+            "The largest, as the average distance per quarter-hour in EUR/MWh: " + "; ".join(f"{written(day['day'])} {day['miss']} (forecast {day['forecast']}, price {day['price']})" for day in by_size[:10]) + ".", UNSEEN]
+    return [row("The days the forecast missed the most, and what they have in common", "/morning.html", None, "\n".join(filter(None, text))), *rows]
+
+
+def miss_text(day: dict, place: int, found: dict) -> str:
+    low, top, helped = day["forecast"] < day["price"], day["top"], 1 - day["miss_with_both"] / day["miss"]
+    part, off = max(day["parts"].items(), key=lambda item: abs(item[1]))
+    abroad = {"DE": "Germany", "NO2": "southern Norway", "SE3": "central Sweden"}
+    moved = day["price"] - day["day_before"]
+    along = [abroad[area] for area, (before, after) in day["abroad"].items() if area in abroad and (after - before) * moved > 0 and abs(after - before) > abs(moved) / 2]
+    learned, missing = day["learned"], day.get("missing", {})
+    text = [f"The forecast was {day['forecast']} EUR/MWh on average and the price was {day['price']}, so it was too {'low' if low else 'high'}. A quarter-hour was {day['miss']} off on average, "
+            f"{'the largest miss' if place == 1 else f'number {place} of the largest misses'} since January 2026 (usually {found['average_miss']}).",
+            f"It was worst in the {part}, {abs(off)} too {'low' if off < 0 else 'high'}. The highest price was {top['price']} at {top['time']}, where the forecast said {top['forecast']}.",
+            f"The price went from {day['day_before']} the day before to {day['price']}. The model expected {day['forecast']}: it saw {'the direction' if (day['forecast'] - day['day_before']) * moved > 0 else 'the opposite direction'}, but not the size.",
+            f"Wind in Denmark: the model's own forecast was {day['own_wind']} MW and Energinet's {day['market_wind']}, against {day['usual_wind']} usually in the month before. "
+            f"Forecast wind abroad was {day['wind_abroad'][1]} m/s, against {day['wind_abroad'][0]} usually.",
+            f"Was the weather forecast to blame? With Energinet's wind and sun the miss would have been {day['miss_with_both']} in place of {day['miss']}. "
+            + (f"So about {helped:.0%} of it came from the wind and sun forecast." if helped >= 0.25 else "So that was not the main reason: Energinet expected much the same weather, and the model did not see how strongly the price would react to it."),
+            "Average price the day before and that day: " + ", ".join(f"{abroad[area]} {before} and {after}" for area, (before, after) in day["abroad"].items() if area in abroad) + "."
+            + (f" Prices moved the same way in {', '.join(along)}, so it was not only a Danish event." if along else " The neighbours did not move as much, so it was mostly local."),
+            f"The model had learned from {learned['hours']:,} earlier hours, and in {learned['above'] or 'none'} of them the price was as high as this day's average. The highest was {learned['highest']}. A model like this "
+            "answers with something like what it has seen, so it seldom forecasts a price that is rare in it." if low and learned["above"] < 0.02 * learned["hours"] else "",
+            f"Temperature: {day['heat'][1]} °C, against {day['heat'][0]} usually. Gas price: {day['gas']} EUR/MWh.",
+            "Known to be out of use before the auction, against the usual in the month before: " + ", ".join(
+                f"{label} {missing[name][1]} MW (usually {missing[name][0]})" for name, label in (("plants", "power plants in western Denmark"), ("cables_in", "cables into it")) if name in missing) + "." if missing else "",
+            UNSEEN, REPORTED.get(day["day"], "")]
+    return "\n".join(filter(None, text))
+
+
 def strategy_documents(presets: list[dict], changes: list[dict], summary: dict) -> list[Row]:
     rows = []
     for preset in presets:

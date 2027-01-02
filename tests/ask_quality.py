@@ -1,4 +1,4 @@
-"""Asks a running chat 20 questions with known answers. A new version only goes live when it gets all of them right.
+"""Asks a running chat 22 questions with known answers. A new version only goes live when it gets all of them right.
 
     ASK_DATABASE_URL=... python tests/ask_quality.py https://address-of-the-chat
 
@@ -59,6 +59,10 @@ def short(length: int) -> Check:
     return lambda answer: f"is longer than {length} characters" if len(answer["text"]) > length else None
 
 
+# The chat speaks for the site, so it says "The price was 90" and not "The site says the price was 90".
+DIRECT = never(r"\b(the|this|my|your) (site|website|notes?|morning note|text|database)( itself)? (also )?(says?|states?|shows?|reports?|mentions?|gives?)\b|according to (the|this) (site|website|notes?|morning note|text|database)")
+
+
 def on(day) -> Check:
     return says(rf"\b{day.day}(st|nd|rd|th|\.)?( of)? {day:%B}|{day:%B} {day.day}\b|{day}")
 
@@ -84,6 +88,8 @@ def cases(db, run_strategy) -> list[Case]:
         Case("Is your forecast better than guessing the day before's price?", [number(miss), number(simple), number(days, 0)]),
         Case("How large is the average miss of the forecast on the live days only?", [number(live)]),
         Case("On which day of 2026 was the forecast furthest off, and by how much on average?", [on(worst), number(worst_miss, 0.6)]),
+        Case("Why was the average error so high on 3 December?", [says("wind"), says(r"german|abroad|europe|region|neighbou?r"), says(r"too low|below|under|higher than"), number(265, 0.6), links("/morning.html")]),
+        Case("What do the days with the biggest forecast misses have in common?", [says(r"too low|under|high prices|spike"), says("wind"), links("/morning.html")]),
         Case("What was the highest price of a single quarter-hour in 2026, and on which day?", [number(top, 0.6), on(top_day)]),
         Case("What was the average power price in June 2026?", [number(june)]),
         Case("On how many days in 2026 was the price below zero at least once?", [number(negative, 0)]),
@@ -132,7 +138,7 @@ def wait_until_loaded(address: str) -> None:
 def problems(case: Case, answer: dict) -> list[str]:
     if answer["type"] == "error" and "safety filter" not in answer["text"]:
         return [answer["text"]]
-    return [problem for check in case.checks if (problem := check(answer))]
+    return [problem for check in [*case.checks, DIRECT] if (problem := check(answer))]
 
 
 def try_case(case: Case, get: Callable[[str], tuple[dict, float]]) -> tuple[bool, list[tuple[dict, float, list[str]]]]:

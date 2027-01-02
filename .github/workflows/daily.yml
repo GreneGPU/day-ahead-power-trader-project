@@ -53,6 +53,9 @@ jobs:
         continue-on-error: true
       - run: python scripts/build_note.py
         continue-on-error: true
+      # Why the forecast missed, for days with a big miss. The chat reads it.
+      - run: python scripts/build_big_misses.py
+        continue-on-error: true
       # Kept even if the forecast failed, so the next try does not start over.
       - uses: actions/cache/save@v4
         if: always()

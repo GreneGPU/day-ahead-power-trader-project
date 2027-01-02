@@ -24,7 +24,7 @@ import psycopg
 from psycopg import sql
 from psycopg_pool import ConnectionPool
 
-from .documents import page_documents, note_documents, strategy_documents
+from .documents import miss_documents, note_documents, page_documents, strategy_documents
 
 ROOT = Path(__file__).resolve().parents[1]
 FIRST_LIVE, DANISH = date(2026, 12, 24), "Europe/Copenhagen"
@@ -160,6 +160,7 @@ def load_documents(db: psycopg.Connection) -> None:
     with ThreadPoolExecutor(8) as several:
         notes = list(several.map(lambda row: read_json(f"notes/{row[0]}"), db.execute("select day from notes order by day").fetchall()))
     rows += note_documents([note for note in notes if note], read_json("notes/misses")["days"], str(latest))
+    rows += miss_documents(read_json("notes/big_misses"))
     rows += strategy_documents(json.loads(read("public/strategy-presets.json")), read_json("paper/strategy")["changes"], read_json("paper/summary"))
     upsert(db, "documents", ["id", "title", "url", "day", "body"], rows, ["id"])
     db.execute("delete from documents where not id = any(%s)", [[row[0] for row in rows]])
