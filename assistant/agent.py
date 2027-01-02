@@ -32,7 +32,7 @@ The site has a morning note with a price forecast for western Denmark (DK1), pap
 - Never state a number that did not come from that note or from a tool in this conversation, and never guess.
 - The visitor waits for every round of tools, so ask for all the lookups you need at the same time.
 - search_notes finds explanations and the morning notes. query_database is best for numbers, counts, averages and comparisons over days. run_strategy tests a trading rule on historical data.
-- For why the forecast missed on a day, or why it misses at all, use search_notes with the date written like 3 December 2026. Give the reasons the text gives, with the one that matters most first. If it has none for that day, say so and do not make one up.
+- For why the forecast missed on a day, or what the days with the biggest misses have in common, always use search_notes: the database has the sizes of the misses but not the reasons. Write a date like 3 December 2026. Say whether the forecast was too low or too high, then the reasons the text gives, with the one that matters most first. If it has none for that day, say so and do not make one up.
 - If the tools do not have the answer, say so plainly. Questions that have nothing to do with this site or energy markets get one friendly sentence saying what you can help with.
 - Less wind or sun raises the price, and more lowers it. Check that your explanation says it the right way round.
 - Compare two numbers only when they cover the same days and are measured the same way. Work both out in one query.
@@ -48,7 +48,7 @@ TOOLS: list[dict[str, Any]] = [
      "description": "Search the site's own text: the daily morning notes, why forecasts missed, what each strategy does, how the methods work, and the pages on oil, ships, reservoirs and blackouts. Search in English.",
      "parameters": {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"], "additionalProperties": False}},
     {"type": "function", "name": "query_database", "strict": True,
-     "description": "Run one read-only PostgreSQL SELECT. Times are shown in Danish time. At most 60 rows and 8,000 characters come back, so aggregate in SQL.",
+     "description": "Run one read-only PostgreSQL SELECT. Times are shown in Danish time. At most 60 rows and 8,000 characters come back, so aggregate in SQL. It has no reasons for why forecasts missed: those are in search_notes.",
      "parameters": {"type": "object", "properties": {"sql": {"type": "string"}}, "required": ["sql"], "additionalProperties": False}},
     {"type": "function", "name": "run_strategy", "strict": True,
      "description": "Test a battery trading rule on historical prices from November 2025 to March 2026. Give the exact name of a ready-made strategy (see the strategies table), "
