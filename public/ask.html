@@ -26,14 +26,13 @@
     #talk{margin:0;padding:0;list-style:none}#talk>li{padding:22px 0;border-top:1px solid var(--line)}
     #talk h2{font-size:20px;letter-spacing:-.01em;overflow-wrap:anywhere}
     .answer{margin-top:12px;white-space:pre-line;overflow-wrap:anywhere;color:var(--ink)}.answer sup a{text-decoration:none}
-    .steps{margin:12px 0 0;padding:0;list-style:none;color:var(--muted);font-size:15px}.steps summary{cursor:pointer}.steps li{padding:3px 0}
-    .steps pre{margin:6px 0 8px;padding:10px 12px;overflow:auto;border:1px solid var(--line);border-radius:4px;background:var(--soft);color:var(--text);font:13px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+    .work{margin-top:12px;color:var(--muted);font-size:15px}.work summary{cursor:pointer}.work p{margin-top:8px;white-space:pre-line}.work>div{padding-left:14px;border-left:1px solid var(--line);margin-top:8px}.work .step{color:var(--text)}
+    .work pre{margin:6px 0 8px;padding:10px 12px;overflow:auto;border:1px solid var(--line);border-radius:4px;background:var(--soft);color:var(--text);font:13px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
     .sources{margin:14px 0 0;padding:0;list-style:none;font-size:15px}
     .ask{display:flex;gap:10px;padding-top:22px;border-top:1px solid var(--line)}.ask input{flex:1}
     .tries{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.tries button{padding:7px 12px;border:1px solid var(--line);border-radius:4px;background:none;color:var(--text);font:15px/1.4 var(--font);text-align:left;cursor:pointer}.tries button:hover{border-color:var(--muted);color:var(--ink)}
     .failed{color:var(--sell)}
-    .thoughts{margin-top:12px;color:var(--muted);font-size:15px}.thoughts summary{cursor:pointer}.thoughts p{margin-top:6px;padding-left:14px;border-left:1px solid var(--line);white-space:pre-line}
-    .now{display:flex;align-items:center;gap:10px;margin-top:12px;color:var(--text);font-size:15px}.now::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--blue);animation:now 1.4s ease-in-out infinite}
+    .now{display:flex;align-items:center;gap:10px;color:var(--text)}.now::after{content:"▸";color:var(--muted)}[open]>.now::after{content:"▾"}.now::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--blue);animation:now 1.4s ease-in-out infinite}
     @keyframes now{50%{opacity:.25}}@media(prefers-reduced-motion:reduce){.now::before{animation:none}}
     .ask input:disabled,.ask .btn:disabled{opacity:.55;cursor:default}
   </style>
@@ -80,8 +79,8 @@
   <details class="more"><summary><b>How it works</b><span>What happens between the question and the answer</span></summary><div class="body">
     <p>The model gets three tools and chooses which to use. It can search the text on this site and in the morning notes. It can write a query to a database with every forecast, price, order and result since January 2026. And it can test a trading rule with the same code as <a href="/#lab">Try a strategy</a>. It may look several times before it answers.</p>
     <p style="margin-top:12px">The model runs on Azure OpenAI, the text search is Azure AI Search, and the database is Postgres. The queries are written by the model, so they run as a user that can read those tables and nothing else.</p>
-    <p style="margin-top:12px">It is told to use only numbers it has looked up, but it can still misread them. Open the steps under an answer to check. The morning note itself is made by my own forecast model, not by this one.</p>
-    <p style="margin-top:12px">Before a change to the chat goes live, the new version has to answer <a href="https://github.com/GreneGPU/day-ahead-power-trader-project/blob/main/tests/ask_quality.py">20 questions with known answers</a>. If it gets one wrong, the old version stays.</p>
+    <p style="margin-top:12px">It is told to use only numbers it has looked up, but it can still misread them. Open “What it thought and looked up” above an answer to check. The morning note itself is made by my own forecast model, not by this one.</p>
+    <p style="margin-top:12px">Before a change to the chat goes live, the new version has to answer <a href="https://github.com/GreneGPU/day-ahead-power-trader-project/blob/main/tests/ask_quality.py">22 questions with known answers</a>. If it gets one wrong, the old version stays.</p>
     <p style="margin-top:12px">Your question is sent to Microsoft to be answered. This site does not save it, but don&#8217;t write anything private. There is a limit on questions per day, because each one costs a little.</p>
   </div></details>
 </main>

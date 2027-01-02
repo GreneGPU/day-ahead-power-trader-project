@@ -109,7 +109,7 @@ jobs:
           az containerapp update -n ask --image "$IMAGE:$GITHUB_SHA" --revision-suffix "$REVISION" \
             --set-env-vars ASK_DKK_A_MONTH=100 "ASK_TEST_KEY=$key" "ASK_TEST_UNTIL=$(($(date +%s) + 1500))" -o none
           echo "address=https://$(az containerapp revision show -n ask --revision "ask--$REVISION" --query properties.fqdn -o tsv)" >> "$GITHUB_OUTPUT"
-      - name: Ask it 20 questions with known answers
+      - name: Ask it 22 questions with known answers
         run: python tests/ask_quality.py "$ADDRESS"
         env:
           ADDRESS: ${{ steps.new.outputs.address }}

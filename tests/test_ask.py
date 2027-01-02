@@ -20,7 +20,7 @@ from starlette.datastructures import Headers  # noqa: E402
 
 from assistant import agent, app as chat, database, search, spending  # noqa: E402
 from assistant.backtest import run_strategy  # noqa: E402
-from assistant.documents import LONGEST, page_documents  # noqa: E402
+from assistant.documents import LONGEST, miss_documents, page_documents  # noqa: E402
 from tests import ask_quality  # noqa: E402
 
 needs_database = pytest.mark.skipif(not os.environ.get("ASK_DATABASE_URL"), reason="no database")
@@ -278,7 +278,7 @@ def test_quality_test_tells_right_from_wrong(loaded):
         cases = {case.question: case for case in ask_quality.cases(db, run_strategy)}
         days, miss, simple = db.execute("select count(*), avg(miss), avg(miss_day_before) from days where miss is not null and miss_day_before is not null").fetchone()
         one_day = db.execute("select miss, miss_day_before from days where day = '2026-12-30'").fetchone()
-    assert len(cases) == 20
+    assert len(cases) == 22
     better = cases["Is your forecast better than guessing the day before's price?"]
     said = lambda text, *urls: {"type": "answer", "text": text, "sources": [{"url": url} for url in urls]}
     right = said(f"Yes, over {days} days it missed by {miss:.1f}, against {simple:.1f}.")
@@ -290,6 +290,9 @@ def test_quality_test_tells_right_from_wrong(loaded):
     assert {13.96e6, 1004.02, 82.6} <= set(ask_quality.numbers("13.96 million, 1,004.02 and 82,6"))
     oil = cases["How do you measure the oil in the tanks from space?"]
     assert ask_quality.problems(oil, said("From shadows in satellite images.")) == ["does not link to /oil.html"]
+    for text in ("The site says the price was 90.", "According to the morning note, it was 90."):
+        assert ask_quality.DIRECT(said(text))
+    assert not ask_quality.DIRECT(said("The price was 90 [1]."))
 
 
 @needs_database
@@ -358,3 +361,14 @@ def test_the_heaviest_question_costs_less_than_what_is_set_aside(loaded):
 
 def item_is_result(item):
     return isinstance(item, dict) and item.get("type") == "function_call_output"
+
+
+def test_the_big_misses_are_explained():
+    found = database.read_json("notes/big_misses")
+    rows = miss_documents(found)
+    assert len(rows) == len(found["days"]) + 1 and miss_documents(None) == []
+    worst = next(row for row in rows if row[3] == "2026-12-03")
+    assert "3 December 2026" in worst[1]
+    for words in ("too low", "the largest miss", "Germany 2", "Watt-Logic"):
+        assert words in worst[4]
+    assert all("nan" not in row[4] and "None" not in row[4] for row in rows)

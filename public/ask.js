@@ -35,11 +35,11 @@
 
   async function ask(question){
     if(busy)return;lock(true);$('tries').hidden=true;$('question').value='';
-    const box=make('li'),thoughts=make('details','','thoughts'),thought=make('p'),steps=make('ul','','steps'),writing=make('p','','answer'),status=make('p','','now');
-    thoughts.open=true;thoughts.hidden=true;thoughts.append(make('summary','Thinking'),thought);
-    box.setAttribute('aria-busy','true');box.append(make('h2',question),thoughts,steps,writing,status);$('talk').append(box);box.scrollIntoView({block:'nearest'});
+    const box=make('li'),work=make('details','','work'),status=make('summary','','now'),log=make('div'),writing=make('p','','answer');let thought=null;
+    work.append(status,log);
+    box.setAttribute('aria-busy','true');box.append(make('h2',question),work,writing);$('talk').append(box);box.scrollIntoView({block:'nearest'});
     const fail=text=>{writing.remove();box.append(make('p',text,'answer failed'))};
-    // What it is doing right now, and for how many seconds.
+    // What it is doing right now, and for how many seconds. A click on it shows everything it thought and looked up.
     const began=Date.now();let doing=ready?'Thinking':'Waking up';
     const tick=()=>{const seconds=Math.floor((Date.now()-began)/1000);status.textContent=seconds?`${doing} · ${seconds} s`:doing};
     const say=text=>{doing=text;tick()},clock=setInterval(tick,250);tick();
@@ -54,22 +54,24 @@
         const lines=(rest+value).split('\n');rest=lines.pop();
         for(const line of lines){
           const event=JSON.parse(line);
-          if(event.type==='thinking'){thoughts.hidden=false;thought.textContent=(thought.textContent+event.text).replace(/\*\*/g,'').replace(/\n\s*/g,'\n').trimStart();say('Thinking')}
+          if(event.type==='thinking'){
+            if(!thought){thought=make('p');thought.raw='';log.append(thought)}
+            thought.raw+=event.text;thought.textContent=thought.raw.replace(/\*\*/g,'').replace(/\n\s*/g,'\n').trim();
+            say([...thought.raw.matchAll(/\*\*([^*]+)\*\*/g)].at(-1)?.[1]||'Thinking');
+          }
           else if(event.type==='text'){write(written+event.text);say('Writing')}
-          else if(event.type==='looked'){if(thought.textContent)thought.textContent+='\n';say('Reading what it found')}
+          else if(event.type==='looked')say('Reading what it found');
           else if(event.type==='step'){
-            write('');say(NOW[event.tool]||'Looking it up');
-            const item=make('li');
-            if(event.tool==='query_database'){const more=make('details');more.append(make('summary',DOING[event.tool]),make('pre',event.detail));item.append(more)}
-            else item.textContent=`${DOING[event.tool]||'Used'} ${event.tool==='search_notes'?`“${event.detail}”`:event.detail}`;
-            steps.append(item);
+            write('');thought=null;say(NOW[event.tool]||'Looking it up');
+            if(event.tool==='query_database')log.append(make('p',`${DOING[event.tool]}:`,'step'),make('pre',event.detail));
+            else log.append(make('p',`${DOING[event.tool]||'Used'} ${event.tool==='search_notes'?`“${event.detail}”`:event.detail}`,'step'));
           }else if(event.type==='answer'){answered=true;writing.remove();show(box,event);earlier.push({role:'user',content:question},{role:'assistant',content:event.text.replace(/\s?\[\d+\]/g,'').slice(0,2000)})}
           else{answered=true;fail(event.text)}
         }
       }
       if(!answered)fail('The answer was cut off. Try asking again.');
     }catch{fail('The chat could not be reached. Try again in a moment.')}
-    finally{clearInterval(clock);status.remove();thoughts.open=false;thoughts.firstChild.textContent='What it thought';box.removeAttribute('aria-busy');lock(false);if(matchMedia('(hover:hover)').matches)$('question').focus({preventScroll:true})}
+    finally{clearInterval(clock);if(log.childElementCount){status.className='';status.textContent='What it thought and looked up'}else work.remove();box.removeAttribute('aria-busy');lock(false);if(matchMedia('(hover:hover)').matches)$('question').focus({preventScroll:true})}
   }
   $('form').addEventListener('submit',event=>{event.preventDefault();const question=$('question').value.trim();if(question.length>1)ask(question)});
   $('tries').addEventListener('click',event=>{const button=event.target.closest('button');if(button)ask(button.textContent)});

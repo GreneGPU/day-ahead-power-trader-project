@@ -102,7 +102,7 @@ docker compose up --build
 
 Without a model it loads the data but cannot write answers; `compose.yaml` says which settings to give. To set it up on Azure, see `azure/setup.sh`. `.github/workflows/ask.yml` tests it against a real Postgres, builds the image, and puts new versions from `main` on Azure.
 
-A change to the chat is started next to the live version on Azure and asked 20 questions with known answers (`tests/ask_quality.py`). The answers are worked out from the same data, and plain rules decide what is right. Visitors only get the new version if all 20 are right. The answers are shown under each run of the "Ask the morning note" workflow.
+A change to the chat is started next to the live version on Azure and asked 22 questions with known answers (`tests/ask_quality.py`). The answers are worked out from the same data, and plain rules decide what is right. Visitors only get the new version if all 22 are right. The answers are shown under each run of the "Ask the morning note" workflow.
 
 ## Project Structure
 
