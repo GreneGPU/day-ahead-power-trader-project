@@ -12,7 +12,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sys
-from urllib.parse import urlencode
 
 import pandas as pd
 
@@ -21,7 +20,7 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 
 from build_daily_test import HISTORY, START, tables  # noqa: E402
 from build_note import FOLDER, FORECASTS, market_forecast  # noqa: E402
-from collect_daily import fetch, read  # noqa: E402
+from collect_daily import read  # noqa: E402
 from collect_outages import load_messages  # noqa: E402
 from intraday_power_quant.daily import NEIGHBOURS, fit_hours  # noqa: E402
 from intraday_power_quant.note import LEVEL_DAYS, adjusted, why  # noqa: E402
@@ -33,13 +32,6 @@ FILE = FOLDER / "big_misses.json"
 BIG, USUAL = 40, 30  # EUR/MWh, and the days before that count as usual
 
 
-def germany(first: pd.Timestamp, last: pd.Timestamp) -> pd.DataFrame:
-    """Germany's wind power, and the power it needed besides wind and sun, in MW. Measured, from energy-charts.info (CC BY 4.0)."""
-    data = fetch("https://api.energy-charts.info/public_power?" + urlencode({"country": "de", "start": f"{first:%Y-%m-%d}", "end": f"{last - pd.Timedelta(hours=1):%Y-%m-%d}"}))
-    table = pd.DataFrame({kind["name"]: kind["data"] for kind in data["production_types"]}, pd.to_datetime(data["unix_seconds"], unit="s", utc=True)).astype(float)
-    return pd.DataFrame({"wind": table["Wind onshore"] + table["Wind offshore"], "rest": table["Residual load"]})
-
-
 def facts(day: pd.Timestamp, forecast: pd.Series, hours: pd.DataFrame, price: pd.Series, areas: pd.DataFrame, missing: pd.DataFrame | None, market: pd.DataFrame, trained: pd.Timestamp) -> dict | None:
     after, before, earlier = day + pd.DateOffset(days=1), day - pd.DateOffset(days=1), day - pd.DateOffset(days=USUAL)
     market = market[market.index < after]
@@ -49,14 +41,12 @@ def facts(day: pd.Timestamp, forecast: pd.Series, hours: pd.DataFrame, price: pd
     mean = lambda table, a, b: float(within(table, a, b).mean())
     real, top = price.reindex(forecast.index), price.reindex(forecast.index).idxmax()
     learned = hours["price"][hours.index < trained].dropna()
-    abroad = germany(earlier, after)
     return {**why(day, forecast, price, adjusted(hours, fit_hours(hours, trained), day, after, market)),
             "day_before": round(mean(price, before, day), 1), "top": {"time": f"{top.tz_convert(DANISH):%H:%M}", "price": round(float(real.max()), 1), "forecast": round(float(forecast[top]), 1)},
             "abroad": {area: [round(mean(areas[area], before, day), 1), round(mean(areas[area], day, after), 1)] for area in NEIGHBOURS},
             "usual_wind": round(mean(hours["wind"], earlier, day)), "heat": [round(mean(hours["heat"], earlier, day), 1), round(mean(hours["heat"], day, after), 1)],
             "gas": round(float(within(hours["gas"], day, after).iloc[0]), 1),
-            "germany_wind": [round(mean(abroad["wind"], earlier, day)), round(mean(abroad["wind"], day, after))],
-            "germany_rest": [round(mean(abroad["rest"], earlier, day)), round(mean(abroad["rest"], day, after))],
+            "wind_abroad": [round(mean(hours["wind_abroad"], earlier, day), 1), round(mean(hours["wind_abroad"], day, after), 1)],  # m/s at 100 m, Germany and the Netherlands
             "learned": {"hours": len(learned), "above": int((learned >= float(real.mean())).sum()), "highest": round(float(learned.max()), 1)},
             **({} if missing is None else {"missing": {name: [round(mean(missing[name], earlier, day)), round(mean(missing[name], day, after))] for name in ("plants", "cables_in")}})}
 
@@ -78,11 +68,7 @@ def main() -> None:
         trained = day if day >= live.index[0] else START + pd.DateOffset(days=(day.tz_localize(None) - START.tz_localize(None)).days // 14 * 14)
         quarters = pd.date_range(day - pd.DateOffset(days=USUAL), day + pd.DateOffset(days=1), freq="15min", inclusive="left").tz_convert("UTC")
         missing = missing_capacity(message_rows(messages), quarters) if messages else None
-        try:
-            found = facts(day, forecast[days == day], hours, price, areas, missing, market, trained)
-        except OSError as error:  # the next run tries this day again
-            print(f"::warning::{day:%Y-%m-%d}: {error!r}", flush=True)
-            continue
+        found = facts(day, forecast[days == day], hours, price, areas, missing, market, trained)
         if found:
             kept[found["day"]] = found
             print(json.dumps(found), flush=True)
